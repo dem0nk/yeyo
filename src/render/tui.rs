@@ -38,9 +38,12 @@ const PICKER_KEYS: [(&str, &str); 4] = [
     ("esc", "close"),
 ];
 
+/// What the key handler wants the loop to do next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flow {
+    /// Keep running.
     Continue,
+    /// Leave the view.
     Quit,
 }
 
@@ -58,6 +61,7 @@ struct Following {
     stream: Stream,
 }
 
+/// State of the live view: latest packet, streams, conversations and scrolling.
 #[derive(Debug, Default)]
 pub struct View {
     capture_filter: Option<String>,
@@ -78,6 +82,7 @@ pub struct View {
 }
 
 impl View {
+    /// A view that shows this capture filter in the filter bar.
     pub fn new(capture_filter: Option<&str>) -> Self {
         Self {
             capture_filter: capture_filter.map(one_line),
@@ -85,11 +90,13 @@ impl View {
         }
     }
 
+    /// Also shows this display filter in the filter bar.
     pub fn with_display_filter(mut self, expr: Option<&str>) -> Self {
         self.display_filter = expr.map(one_line);
         self
     }
 
+    /// Shows a packet and records it into its conversation; ignored while paused.
     pub fn packet(&mut self, len: u32, packet: &Packet<'_>) {
         self.packets += 1;
         if self.paused {
@@ -126,6 +133,7 @@ impl View {
         self.payload = payload;
     }
 
+    /// Shows a frame that couldn't be parsed; ignored while paused or following.
     pub fn bad(&mut self, len: u32, err: &YeyoError) {
         self.packets += 1;
         if self.paused || matches!(self.mode, Mode::Following(_)) {
@@ -139,14 +147,17 @@ impl View {
         self.payload.clear();
     }
 
+    /// Text of the stream box as shown now: live or followed.
     pub fn stream(&self) -> String {
         self.shown_stream().text()
     }
 
+    /// Marks the capture as ended.
     pub fn end(&mut self) {
         self.ended = true;
     }
 
+    /// Handles a key press.
     pub fn key(&mut self, key: KeyEvent) -> Flow {
         // Some terminals also report key releases and repeats.
         if key.kind != KeyEventKind::Press {
@@ -183,6 +194,7 @@ impl View {
         Flow::Continue
     }
 
+    /// Draws the whole view into `frame`.
     pub fn draw(&self, frame: &mut Frame) {
         let [filter, packet, payload, stream, footer] = Layout::vertical([
             Constraint::Length(4),
@@ -449,6 +461,14 @@ fn one_line(expr: &str) -> String {
     printable(expr.as_bytes()).replace('\n', " ")
 }
 
+/// Runs the live view until the user quits.
+///
+/// `capture_filter` is shown in the filter bar, and only packets matching
+/// `display_filter` are shown. The terminal is restored even if drawing fails.
+///
+/// # Errors
+///
+/// [`YeyoError::Output`] if the terminal can't be set up, drawn or read.
 pub fn show_tui(
     feed: &Feed,
     link_type: LinkType,

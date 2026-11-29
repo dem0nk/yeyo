@@ -3,6 +3,10 @@ use unicode_width::UnicodeWidthChar;
 const TAB: &str = "    ";
 const HIDDEN: char = '.';
 
+/// Turns untrusted bytes into text that is safe to print to a terminal.
+///
+/// Invalid UTF-8, control characters and bidirectional overrides become `.`,
+/// tabs become four spaces and CRLF becomes LF.
 pub fn printable(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     let mut out = String::with_capacity(text.len());
@@ -20,6 +24,7 @@ pub fn printable(bytes: &[u8]) -> String {
     out
 }
 
+/// Formats a byte count for people, e.g. `512 B` or `1.5 KiB`.
 pub fn human_bytes(bytes: u64) -> String {
     const UNITS: [&str; 6] = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
     if bytes < 1024 {
@@ -35,6 +40,7 @@ pub fn human_bytes(bytes: u64) -> String {
     format!("{value:.1} {}", UNITS[unit])
 }
 
+/// Splits text into rows at most `width` columns wide, also breaking at newlines.
 pub fn wrap(text: &str, width: usize) -> Vec<String> {
     wrap_tagged(&[((), text)], width)
         .into_iter()
@@ -42,6 +48,7 @@ pub fn wrap(text: &str, width: usize) -> Vec<String> {
         .collect()
 }
 
+/// Like [`wrap`], but keeps each piece's tag so styling survives row breaks.
 pub fn wrap_tagged<T: Copy + PartialEq>(
     parts: &[(T, &str)],
     width: usize,

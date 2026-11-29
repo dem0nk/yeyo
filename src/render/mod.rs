@@ -1,3 +1,9 @@
+//! Showing packets: a live full-screen view when stdout is a terminal
+//! ([`show_tui`]), one line per packet otherwise ([`print_lines`]).
+//!
+//! Payload text goes through [`printable`] first, so captured bytes can't control
+//! the terminal.
+
 mod conversations;
 mod highlight;
 mod lines;

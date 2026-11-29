@@ -1,3 +1,5 @@
+//! IPv4 headers, with options and fragment fields.
+
 use std::net::Ipv4Addr;
 
 use crate::error::{Layer, YeyoError};
@@ -9,21 +11,39 @@ const MORE_FRAGMENTS: u16 = 0x2000;
 const OFFSET_MASK: u16 = 0x1fff;
 const OFFSET_UNIT: u16 = 8;
 
+/// An IPv4 header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ipv4Header {
+    /// Header length in bytes, including options (20-60).
     pub header_len: usize,
+    /// Length of the whole datagram as declared.
     pub total_length: u16,
+    /// Identifier shared by the fragments of one datagram.
     pub identification: u16,
+    /// The don't-fragment flag.
     pub dont_fragment: bool,
+    /// More fragments follow this one.
     pub more_fragments: bool,
+    /// Offset of this fragment's data, in bytes.
     pub fragment_offset: u16,
+    /// Time to live.
     pub ttl: u8,
+    /// Protocol of the payload, e.g. 6 for TCP.
     pub protocol: u8,
+    /// Source address.
     pub src: Ipv4Addr,
+    /// Destination address.
     pub dst: Ipv4Addr,
 }
 
 impl Ipv4Header {
+    /// Parses an IPv4 header and its options.
+    ///
+    /// # Errors
+    ///
+    /// [`YeyoError::Truncated`] if the header is cut short, [`YeyoError::Malformed`]
+    /// for a version other than 4, a header length under 20, or a total length
+    /// smaller than the header.
     pub fn parse(bytes: &[u8]) -> Result<Ipv4Header, YeyoError> {
         if bytes.len() < MIN_HEADER_LEN {
             return Err(YeyoError::Truncated {

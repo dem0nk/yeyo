@@ -1,3 +1,5 @@
+//! Ethernet II headers, including stacked VLAN tags.
+
 use crate::error::{Layer, YeyoError};
 
 const HEADER_LEN: usize = 14;
@@ -7,23 +9,38 @@ const TPID_8021AD: u16 = 0x88a8;
 // Pre-802.1ad Q-in-Q tag, still sent by some switches.
 const TPID_QINQ_LEGACY: u16 = 0x9100;
 
+/// One 802.1Q or 802.1ad VLAN tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VlanTag {
+    /// Priority code point (0-7).
     pub priority: u8,
+    /// Drop eligible indicator.
     pub drop_eligible: bool,
+    /// VLAN identifier (0-4095).
     pub id: u16,
 }
 
+/// An Ethernet II header and any VLAN tags after it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EthernetHeader {
+    /// Destination hardware address.
     pub dst_mac: [u8; 6],
+    /// Source hardware address.
     pub src_mac: [u8; 6],
+    /// VLAN tags, outermost first.
     pub vlans: Vec<VlanTag>,
+    /// Type of the payload after the last tag, e.g. `0x0800` for IPv4.
     pub ethertype: u16,
+    /// Bytes used by the header and its tags.
     pub header_len: usize,
 }
 
 impl EthernetHeader {
+    /// Parses an Ethernet header and any stacked VLAN tags.
+    ///
+    /// # Errors
+    ///
+    /// [`YeyoError::Truncated`] if the header or a tag is cut short.
     pub fn parse(bytes: &[u8]) -> Result<EthernetHeader, YeyoError> {
         if bytes.len() < HEADER_LEN {
             return Err(YeyoError::Truncated {

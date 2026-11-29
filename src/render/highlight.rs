@@ -13,12 +13,18 @@ const VERSION_PREFIX: &str = "HTTP/1.";
 const STATUS_LINE_LEN: usize = 12;
 const TOKEN_SYMBOLS: &[u8] = b"!#$%&'*+-.^_`|~";
 
+/// How a piece of payload text is highlighted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
+    /// Ordinary text.
     Plain,
+    /// HTTP method, or the version and code of a status line.
     Method,
+    /// HTTP header name.
     Header,
+    /// Form or query-string key.
     Key,
+    /// A likely credential: auth headers, cookies, password or token values.
     Secret,
 }
 
@@ -38,6 +44,23 @@ impl Pieces {
     }
 }
 
+/// Splits text into highlighted pieces that join back into exactly `text`.
+///
+/// Recognizes HTTP start lines, header names (only between a start line and the
+/// blank line), `key=value` form and query pairs, and likely secrets.
+///
+/// # Examples
+///
+/// ```
+/// use yeyo::render::{Mark, marks};
+///
+/// let pieces = marks("user=ann&password=hunter2");
+/// assert!(pieces.contains(&(Mark::Key, "password")));
+/// assert!(pieces.contains(&(Mark::Secret, "hunter2")));
+///
+/// let joined: String = pieces.iter().map(|(_, text)| *text).collect();
+/// assert_eq!(joined, "user=ann&password=hunter2");
+/// ```
 pub fn marks(text: &str) -> Vec<(Mark, &str)> {
     let mut pieces = Pieces { ranges: Vec::new() };
     let mut in_headers = false;

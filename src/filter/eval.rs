@@ -15,6 +15,10 @@ struct Context<'p, 'a> {
 }
 
 impl Filter {
+    /// Whether `packet` passes this filter.
+    ///
+    /// HTTP fields are only dissected when the filter uses them. A field the packet
+    /// doesn't have makes its comparison false.
     pub fn matches(&self, packet: &Packet<'_>) -> bool {
         // Dissecting is the costly part, so it only runs when the filter asks for HTTP.
         let http = if self.uses_http {

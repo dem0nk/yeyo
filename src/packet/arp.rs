@@ -1,29 +1,48 @@
+//! ARP for Ethernet/IPv4: who-has requests and is-at replies.
+
 use crate::error::{Layer, YeyoError};
 use std::net::Ipv4Addr;
 
+/// Size of an Ethernet/IPv4 ARP message.
 pub const LEN: usize = 28;
 const HARDWARE_ETHERNET: u16 = 1;
 const PROTOCOL_IPV4: u16 = 0x0800;
 const MAC_LEN: u8 = 6;
 const IPV4_LEN: u8 = 4;
 
+/// What an ARP message asks or answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Operation {
+    /// Who has this IP address? (operation 1)
     Request,
+    /// This IP address is at this MAC address. (operation 2)
     Reply,
+    /// Any other operation code.
     Other(u16),
 }
 
+/// An Ethernet/IPv4 ARP message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Arp {
+    /// Request, reply or other.
     pub operation: Operation,
+    /// Hardware address of the sender.
     pub sender_mac: [u8; 6],
+    /// IP address of the sender.
     pub sender_ip: Ipv4Addr,
+    /// Hardware address asked about; zero in requests.
     pub target_mac: [u8; 6],
+    /// IP address asked about.
     pub target_ip: Ipv4Addr,
 }
 
 impl Arp {
+    /// Parses an ARP message.
+    ///
+    /// # Errors
+    ///
+    /// [`YeyoError::Truncated`] under 28 bytes, [`YeyoError::Malformed`] for
+    /// anything other than Ethernet/IPv4 ARP.
     pub fn parse(bytes: &[u8]) -> Result<Arp, YeyoError> {
         if bytes.len() < LEN {
             return Err(YeyoError::Truncated {

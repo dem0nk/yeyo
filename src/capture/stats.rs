@@ -1,15 +1,22 @@
 use std::fmt;
 
+/// Counters reported when a capture ends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stats {
+    /// Frames read by yeyo.
     pub captured: u64,
+    /// Kernel counters; `None` when reading a file.
     pub kernel: Option<KernelStats>,
 }
 
+/// Counters from the kernel for a live capture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KernelStats {
+    /// Packets that passed the capture filter.
     pub received: u32,
+    /// Packets dropped because the capture buffer was full.
     pub dropped: u32,
+    /// Packets dropped by the network interface or its driver.
     pub if_dropped: u32,
 }
 

@@ -1,10 +1,14 @@
-// Same ceiling as tcpdump and Wireshark.
+/// Largest snapshot length, and the default: whole packets. Same ceiling as tcpdump.
 pub const MAX_SNAPLEN: u32 = 262_144;
 
+/// Settings for opening a live capture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
+    /// Bytes kept per packet; 0 or anything above [`MAX_SNAPLEN`] means the maximum.
     pub snaplen: u32,
+    /// Also capture traffic addressed to other hosts (promiscuous mode).
     pub promisc: bool,
+    /// Kernel buffer size in KiB, or `None` for libpcap's default.
     pub buffer_kib: Option<u32>,
 }
 

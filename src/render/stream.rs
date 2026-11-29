@@ -3,9 +3,12 @@ use std::collections::VecDeque;
 // Keeps memory and redraw time bounded on long captures.
 const STREAM_LIMIT: usize = 64 * 1024;
 
+/// Which end of a conversation sent some text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
+    /// The side that opened the conversation.
     Client,
+    /// The other side.
     Server,
 }
 
@@ -15,6 +18,7 @@ struct Chunk {
     text: String,
 }
 
+/// Payload text in arrival order, tagged by side, keeping the last 64 KiB.
 #[derive(Debug, Default)]
 pub struct Stream {
     chunks: VecDeque<Chunk>,
@@ -22,6 +26,7 @@ pub struct Stream {
 }
 
 impl Stream {
+    /// Appends text from one side, dropping the oldest text past the cap; empty text is ignored.
     pub fn push(&mut self, side: Option<Side>, text: String) {
         if text.is_empty() {
             return;
@@ -31,19 +36,23 @@ impl Stream {
         self.trim();
     }
 
+    /// Removes all text.
     pub fn clear(&mut self) {
         self.chunks.clear();
         self.len = 0;
     }
 
+    /// Bytes of text held.
     pub fn len(&self) -> usize {
         self.len
     }
 
+    /// Whether no text is held.
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
+    /// All text, joined.
     pub fn text(&self) -> String {
         self.chunks
             .iter()
@@ -51,6 +60,7 @@ impl Stream {
             .collect()
     }
 
+    /// Each chunk with its side, oldest first.
     pub fn parts(&self) -> Vec<(Option<Side>, &str)> {
         self.chunks
             .iter()

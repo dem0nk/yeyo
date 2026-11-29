@@ -2,11 +2,16 @@ use crate::error::YeyoError;
 use pcap::{ConnectionStatus, Device};
 use std::fmt;
 
+/// A capture interface as listed by `-D`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Interface {
+    /// Name used with `-i`, e.g. `en0`.
     pub name: String,
+    /// Description from libpcap, if it has one.
     pub description: Option<String>,
+    /// Status labels such as `Up`, `Running`, `Wireless` and `Connected`.
     pub labels: Vec<&'static str>,
+    /// Whether this is the interface picked when `-i` is not given.
     pub default: bool,
 }
 
@@ -26,6 +31,12 @@ impl fmt::Display for Interface {
     }
 }
 
+/// Returns the named device, or the first usable one when `name` is `None`.
+///
+/// # Errors
+///
+/// [`YeyoError::NoDevice`] if no interface is up and connected, or a capture
+/// error if libpcap can't list devices.
 pub fn device(name: Option<&str>) -> Result<Device, YeyoError> {
     match name {
         Some(name) => Ok(Device::from(name)),
@@ -33,6 +44,11 @@ pub fn device(name: Option<&str>) -> Result<Device, YeyoError> {
     }
 }
 
+/// Picks the first device that is up, running, connected and not loopback.
+///
+/// # Errors
+///
+/// [`YeyoError::NoDevice`] if none qualifies.
 pub fn first_connected(devices: Vec<Device>) -> Result<Device, YeyoError> {
     devices
         .into_iter()
@@ -40,10 +56,16 @@ pub fn first_connected(devices: Vec<Device>) -> Result<Device, YeyoError> {
         .ok_or(YeyoError::NoDevice)
 }
 
+/// Lists every capture interface, marking the default one.
+///
+/// # Errors
+///
+/// A capture error if libpcap can't list devices.
 pub fn interfaces() -> Result<Vec<Interface>, YeyoError> {
     Ok(describe(Device::list()?))
 }
 
+/// Turns libpcap devices into [`Interface`] rows, marking the one [`first_connected`] would pick.
 pub fn describe(devices: Vec<Device>) -> Vec<Interface> {
     let default = devices.iter().position(is_usable);
     devices

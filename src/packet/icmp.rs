@@ -1,7 +1,10 @@
+//! ICMP and ICMPv6 messages: type, code, and echo identifier and sequence.
+
 use crate::error::{Layer, YeyoError};
 
+/// Smallest ICMP message: type, code, checksum and a 4-byte rest-of-header.
 pub const V4_MIN_LEN: usize = 8;
-// ICMPv6 only guarantees type, code and checksum; ICMPv4 always has a 4-byte rest-of-header.
+/// Smallest ICMPv6 message: type, code and checksum.
 pub const V6_MIN_LEN: usize = 4;
 const ECHO_LEN: usize = 8;
 
@@ -32,29 +35,48 @@ const V6_NAMES: [(u8, &str); 11] = [
     (137, "redirect"),
 ];
 
+/// Which ICMP a message belongs to; their type numbers differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Version {
+    /// ICMP for IPv4 (protocol 1).
     V4,
+    /// ICMPv6 (next header 58).
     V6,
 }
 
+/// Identifier and sequence number of an echo request or reply (ping).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Echo {
+    /// Identifier, usually per ping process.
     pub id: u16,
+    /// Sequence number, counting up per echo.
     pub seq: u16,
 }
 
+/// An ICMP or ICMPv6 message header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Icmp {
+    /// ICMP for IPv4, or ICMPv6.
     pub version: Version,
+    /// Message type, e.g. 8 for an IPv4 echo request.
     pub kind: u8,
+    /// Subtype within the type.
     pub code: u8,
+    /// Checksum as sent; not verified.
     pub checksum: u16,
+    /// Echo fields, for echo requests and replies only.
     pub echo: Option<Echo>,
+    /// Bytes this header uses; the rest is payload.
     pub header_len: usize,
 }
 
 impl Icmp {
+    /// Parses an ICMP or ICMPv6 header.
+    ///
+    /// # Errors
+    ///
+    /// [`YeyoError::Truncated`] under the minimum length, or under 8 bytes for an
+    /// echo message.
     pub fn parse(version: Version, bytes: &[u8]) -> Result<Icmp, YeyoError> {
         let (layer, min) = match version {
             Version::V4 => (Layer::Icmp, V4_MIN_LEN),
@@ -114,6 +136,7 @@ impl Icmp {
         })
     }
 
+    /// Common name of the message type, e.g. `"echo request"`; `None` if unknown.
     pub fn name(&self) -> Option<&'static str> {
         let names: &[(u8, &str)] = match self.version {
             Version::V4 => &V4_NAMES,

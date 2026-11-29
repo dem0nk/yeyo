@@ -8,6 +8,7 @@ use std::thread::{self, JoinHandle};
 // libpcap's kernel buffer absorbs short bursts.
 const QUEUE_LEN: usize = 4096;
 
+/// A running capture: frames arrive from a worker thread over a bounded channel.
 pub struct Feed {
     frames: Receiver<Frame>,
     worker: JoinHandle<Result<Stats, YeyoError>>,
@@ -15,6 +16,7 @@ pub struct Feed {
 }
 
 impl Capture {
+    /// Moves the capture onto its own thread and returns the receiving end.
     pub fn spawn(mut self) -> Feed {
         let stop = self.stopper();
         let (sender, frames) = mpsc::sync_channel(QUEUE_LEN);
@@ -35,14 +37,30 @@ impl Capture {
 }
 
 impl Feed {
+    /// Waits for the next frame; `None` once the capture has ended.
     pub fn recv(&self) -> Option<Frame> {
         self.frames.recv().ok()
     }
 
+    /// Returns the next frame without waiting.
+    ///
+    /// # Errors
+    ///
+    /// `TryRecvError::Empty` when no frame is ready, `TryRecvError::Disconnected`
+    /// once the capture has ended.
     pub fn try_recv(&self) -> Result<Frame, TryRecvError> {
         self.frames.try_recv()
     }
 
+    /// Stops the capture, waits for its thread and returns the statistics.
+    ///
+    /// # Errors
+    ///
+    /// The first error the capture thread hit, such as a read or savefile failure.
+    ///
+    /// # Panics
+    ///
+    /// Re-raises a panic from the capture thread.
     pub fn finish(self) -> Result<Stats, YeyoError> {
         self.stop.stop();
         // Dropping the receiver unblocks a worker waiting on a full queue.

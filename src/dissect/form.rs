@@ -4,6 +4,11 @@ const FORM_TYPE: &str = "application/x-www-form-urlencoded";
 // Bounds the work a hostile body can cause.
 const MAX_PAIRS: usize = 64;
 
+/// Decodes an `application/x-www-form-urlencoded` body into key/value pairs.
+///
+/// Returns `None` for any other content type. `+` and `%XX` escapes are decoded,
+/// broken escapes are kept as typed, invalid UTF-8 is replaced, and at most 64
+/// pairs are read.
 pub fn form(http: &Http) -> Option<Vec<(String, String)>> {
     let content_type = http.content_type()?;
     let media_type = content_type.split(';').next().unwrap_or("").trim();

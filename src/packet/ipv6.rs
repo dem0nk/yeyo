@@ -1,7 +1,10 @@
+//! IPv6 headers and the extension-header chain.
+
 use std::net::Ipv6Addr;
 
 use crate::error::{Layer, YeyoError};
 
+/// Size of the fixed IPv6 header.
 pub const HEADER_LEN: usize = 40;
 const VERSION: u8 = 6;
 
@@ -15,25 +18,44 @@ const EXTENSION_MIN_LEN: usize = 8;
 const FRAGMENT_OFFSET_MASK: u16 = 0xfff8;
 const MORE_FRAGMENTS: u16 = 0x0001;
 
+/// Fields of an IPv6 fragment header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ipv6Fragment {
+    /// Offset of this fragment's data, in bytes.
     pub offset: u16,
+    /// More fragments follow this one.
     pub more_fragments: bool,
+    /// Identifier shared by the fragments of one packet.
     pub identification: u32,
 }
 
+/// An IPv6 header and its extension-header chain.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ipv6Header {
+    /// Declared bytes after the fixed header; 0 for jumbograms.
     pub payload_length: u16,
+    /// Protocol after the extension headers, e.g. 6 for TCP.
     pub protocol: u8,
+    /// Hop limit.
     pub hop_limit: u8,
+    /// Source address.
     pub src: Ipv6Addr,
+    /// Destination address.
     pub dst: Ipv6Addr,
+    /// Bytes used by the fixed header and its extension headers.
     pub header_len: usize,
+    /// Fragment header fields, if the packet is a fragment.
     pub fragment: Option<Ipv6Fragment>,
 }
 
 impl Ipv6Header {
+    /// Parses an IPv6 header and walks its extension headers.
+    ///
+    /// # Errors
+    ///
+    /// [`YeyoError::Truncated`] if the header or an extension header is cut short,
+    /// [`YeyoError::Malformed`] for a version other than 6, a misplaced hop-by-hop
+    /// header, or extension headers longer than the payload length.
     pub fn parse(bytes: &[u8]) -> Result<Ipv6Header, YeyoError> {
         if bytes.len() < HEADER_LEN {
             return Err(YeyoError::Truncated {

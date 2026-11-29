@@ -2,10 +2,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MICROS_PER_SEC: u64 = 1_000_000;
 
+/// One captured packet as libpcap delivered it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
+    /// Captured bytes; shorter than `len` when the snaplen cut the packet.
     pub data: Vec<u8>,
+    /// Length of the packet on the wire.
     pub len: u32,
+    /// Capture time, or `None` if the timestamp was invalid.
     pub time: Option<SystemTime>,
 }
 

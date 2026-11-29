@@ -1,3 +1,10 @@
+//! Parsing raw frames into typed headers.
+//!
+//! [`Packet::parse`] reads the link layer ([`link::LinkType`]), then IPv4, IPv6 or
+//! ARP, then TCP, UDP, ICMP or ICMPv6, and leaves the rest as the payload.
+//! Lengths are checked before every read: a short header is
+//! [`YeyoError::Truncated`], a nonsensical one [`YeyoError::Malformed`].
+
 use crate::error::{Layer, YeyoError};
 use arp::Arp;
 use ethernet::EthernetHeader;
@@ -28,42 +35,68 @@ const PROTO_TCP: u8 = 6;
 const PROTO_UDP: u8 = 17;
 const PROTO_ICMPV6: u8 = 58;
 
+/// The link layer a packet arrived on.
 pub enum Link {
+    /// An Ethernet header.
     Ethernet(EthernetHeader),
+    /// BSD loopback; its header holds nothing else of use.
     Loopback,
+    /// Raw IP, with no link header.
     Raw,
 }
 
+/// An IPv4 or IPv6 header.
 pub enum IpHeader {
+    /// IPv4.
     V4(Ipv4Header),
+    /// IPv6.
     V6(Ipv6Header),
 }
 
+/// The network layer of a packet.
 pub enum Network {
+    /// IPv4 or IPv6.
     Ip(IpHeader),
+    /// An ARP message; no transport layer follows.
     Arp(Arp),
 }
 
+/// The transport layer of a packet.
 pub enum Transport {
+    /// TCP.
     Tcp(TcpHeader),
+    /// UDP.
     Udp(UdpHeader),
+    /// ICMP over IPv4.
     Icmp(Icmp),
+    /// ICMPv6.
     Icmpv6(Icmp),
+    /// Any other IP protocol, by number; its bytes are the payload.
     Other(u8),
 }
 
+/// One parsed frame, borrowing its payload from the captured bytes.
 pub struct Packet<'a> {
+    /// The link layer.
     pub link: Link,
+    /// `None` for frames that are neither IP nor ARP, or whose network header was cut.
     pub network: Option<Network>,
+    /// `None` for later fragments, ARP, non-IP frames, or a cut transport header.
     pub transport: Option<Transport>,
+    /// Bytes after the last parsed header, trimmed to the declared IP length.
     pub payload: &'a [u8],
+    /// Whether a header was cut off by the capture; only [`Packet::parse_partial`] sets it.
     pub cut: bool,
 }
 
+/// Protocol and socket addresses of a TCP or UDP packet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Endpoints {
+    /// IP protocol number: 6 for TCP, 17 for UDP.
     pub protocol: u8,
+    /// Source address and port.
     pub src: SocketAddr,
+    /// Destination address and port.
     pub dst: SocketAddr,
 }
 
@@ -91,10 +124,66 @@ impl Mode {
 }
 
 impl<'a> Packet<'a> {
+    /// Parses a frame from its link layer to its payload.
+    ///
+    /// # Errors
+    ///
+    /// [`YeyoError::Truncated`] or [`YeyoError::Malformed`], naming the first broken
+    /// layer.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use yeyo::packet::{Packet, Transport};
+    /// use yeyo::packet::link::LinkType;
+    ///
+    /// // A raw IPv4 + UDP packet from 10.0.0.1:5353 to 10.0.0.2:53 carrying "hi".
+    /// let mut bytes = vec![0x45, 0, 0, 30, 0, 0, 0, 0, 64, 17, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2];
+    /// bytes.extend_from_slice(&[0x14, 0xe9, 0, 53, 0, 10, 0, 0, b'h', b'i']);
+    ///
+    /// let packet = Packet::parse(LinkType::Raw, &bytes)?;
+    /// assert!(matches!(packet.transport, Some(Transport::Udp(_))));
+    /// assert_eq!(packet.payload, b"hi");
+    ///
+    /// assert!(Packet::parse(LinkType::Raw, &bytes[..10]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn parse(link_type: LinkType, bytes: &'a [u8]) -> Result<Packet<'a>, YeyoError> {
         layers(link_type, bytes, Mode::Strict)
     }
 
+    /// Like [`parse`](Self::parse), for a frame the capture cut short.
+    ///
+    /// Use it when fewer bytes were captured than were on the wire (a small
+    /// snaplen). A header that runs off the end is kept as far as it goes instead of
+    /// failing: TCP keeps its ports and flags, ICMP its type and code, and other
+    /// layers are `None`. The packet then has [`cut`](Packet::cut) set and an empty
+    /// payload.
+    ///
+    /// # Errors
+    ///
+    /// [`YeyoError::Malformed`] as for `parse`, and [`YeyoError::Truncated`] when
+    /// even the link header is cut.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use yeyo::packet::Packet;
+    /// use yeyo::packet::link::LinkType;
+    ///
+    /// // A raw IPv4 + UDP packet cut after 25 bytes, inside the UDP header.
+    /// let bytes = [
+    ///     0x45, 0, 0, 30, 0, 0, 0, 0, 64, 17, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2,
+    ///     0x14, 0xe9, 0, 53, 0,
+    /// ];
+    ///
+    /// assert!(Packet::parse(LinkType::Raw, &bytes).is_err());
+    /// let packet = Packet::parse_partial(LinkType::Raw, &bytes)?;
+    /// assert!(packet.cut);
+    /// assert!(packet.ip().is_some());
+    /// assert!(packet.transport.is_none());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn parse_partial(link_type: LinkType, bytes: &'a [u8]) -> Result<Packet<'a>, YeyoError> {
         layers(link_type, bytes, Mode::Partial)
     }
@@ -241,6 +330,7 @@ fn fixed_transport(protocol: u8, bytes: &[u8]) -> Option<Transport> {
 }
 
 impl Packet<'_> {
+    /// The IP header, if the network layer is IPv4 or IPv6.
     pub fn ip(&self) -> Option<&IpHeader> {
         match &self.network {
             Some(Network::Ip(ip)) => Some(ip),
@@ -248,6 +338,7 @@ impl Packet<'_> {
         }
     }
 
+    /// The ARP message, if this is ARP.
     pub fn arp(&self) -> Option<&Arp> {
         match &self.network {
             Some(Network::Arp(arp)) => Some(arp),
@@ -255,6 +346,7 @@ impl Packet<'_> {
         }
     }
 
+    /// Protocol and both socket addresses, for TCP and UDP packets only.
     pub fn endpoints(&self) -> Option<Endpoints> {
         let ip = self.ip()?;
         let (src_port, dst_port) = match self.transport.as_ref()? {
@@ -271,6 +363,7 @@ impl Packet<'_> {
 }
 
 impl IpHeader {
+    /// Source address.
     pub fn src(&self) -> IpAddr {
         match self {
             IpHeader::V4(h) => IpAddr::V4(h.src),
@@ -278,6 +371,7 @@ impl IpHeader {
         }
     }
 
+    /// Destination address.
     pub fn dst(&self) -> IpAddr {
         match self {
             IpHeader::V4(h) => IpAddr::V4(h.dst),
@@ -285,6 +379,7 @@ impl IpHeader {
         }
     }
 
+    /// Protocol after the IP header (after any extension headers for IPv6).
     pub fn protocol(&self) -> u8 {
         match self {
             IpHeader::V4(h) => h.protocol,
@@ -292,6 +387,7 @@ impl IpHeader {
         }
     }
 
+    /// Whether this is a fragment after the first, which carries no transport header.
     pub fn is_later_fragment(&self) -> bool {
         match self {
             IpHeader::V4(h) => h.fragment_offset > 0,

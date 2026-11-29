@@ -1,17 +1,31 @@
+//! The error type shared by every stage.
+
 use std::{fmt, path::PathBuf};
 
+/// A protocol layer, named in parse errors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layer {
+    /// Ethernet II header.
     Ethernet,
+    /// 802.1Q or 802.1ad VLAN tag.
     Vlan,
+    /// BSD loopback header.
     Loopback,
+    /// ARP message.
     Arp,
+    /// IPv4 header.
     Ipv4,
+    /// IPv6 fixed header.
     Ipv6,
+    /// IPv6 extension header.
     Ipv6Extension,
+    /// TCP header.
     Tcp,
+    /// UDP header.
     Udp,
+    /// ICMP (IPv4) message.
     Icmp,
+    /// ICMPv6 message.
     Icmpv6,
 }
 
@@ -33,39 +47,69 @@ impl fmt::Display for Layer {
     }
 }
 
+/// Every error yeyo reports, from opening a capture to parsing a filter.
+///
+/// Its `Display` text is the message printed after `yeyo: `.
 #[derive(Debug, PartialEq, Eq)]
 pub enum YeyoError {
+    /// libpcap reported an error.
     Capture(pcap::Error),
+    /// The capture's link-layer type (DLT number) isn't one yeyo can parse.
     UnsupportedLinkType(i32),
+    /// A header needs more bytes than were captured.
     Truncated {
+        /// Layer whose header is cut short.
         layer: Layer,
+        /// Bytes the header needs.
         needed: usize,
+        /// Bytes available.
         got: usize,
     },
+    /// A header holds values that make no sense, such as a wrong version.
     Malformed {
+        /// Layer whose header is broken.
         layer: Layer,
+        /// What is wrong, worded for the user.
         reason: String,
     },
+    /// No interface is up and connected to capture on.
     NoDevice,
+    /// A path isn't valid UTF-8, which libpcap requires.
     InvalidPath(PathBuf),
+    /// The savefile (`-w`) is the file being read (`-r`).
     SameFile(PathBuf),
+    /// The Ctrl+C handler couldn't be installed.
     Signal(String),
+    /// A BPF capture filter didn't compile.
     CaptureFilter {
+        /// The filter as given.
         expr: String,
+        /// libpcap's explanation.
         reason: String,
     },
+    /// A capture device couldn't be opened.
     Open {
+        /// Interface name.
         device: String,
+        /// libpcap's explanation.
         reason: String,
     },
+    /// Opening a device needs privileges yeyo doesn't have.
     PermissionDenied {
+        /// Interface name.
         device: String,
+        /// libpcap's explanation.
         reason: String,
     },
+    /// Writing to the terminal or stdout failed.
     Output(String),
+    /// A `-Y` display filter is invalid.
     DisplayFilter {
+        /// The filter as given.
         expr: String,
+        /// Character position of the problem, counting from 1.
         column: usize,
+        /// What is wrong.
         reason: String,
     },
 }

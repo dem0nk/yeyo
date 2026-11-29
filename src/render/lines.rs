@@ -7,16 +7,23 @@ use crate::packet::link::LinkType;
 use std::io::{self, ErrorKind, Write};
 use std::time::{Duration, SystemTime};
 
+/// Writes one summary line per packet, timed in seconds since the first timed packet.
 pub struct Lines<W> {
     out: W,
     start: Option<SystemTime>,
 }
 
 impl<W: Write> Lines<W> {
+    /// Writes lines to `out`.
     pub fn new(out: W) -> Self {
         Lines { out, start: None }
     }
 
+    /// Writes one packet's line: time, summary and wire length.
+    ///
+    /// # Errors
+    ///
+    /// Any write error from `out`.
     pub fn packet(
         &mut self,
         time: Option<SystemTime>,
@@ -27,6 +34,11 @@ impl<W: Write> Lines<W> {
         writeln!(self.out, "{time} {} len {len}", summary(packet))
     }
 
+    /// Writes a line for a frame that couldn't be parsed.
+    ///
+    /// # Errors
+    ///
+    /// Any write error from `out`.
     pub fn bad(&mut self, time: Option<SystemTime>, len: u32, err: &YeyoError) -> io::Result<()> {
         let time = self.elapsed(time);
         writeln!(self.out, "{time} bad packet: {err}, len {len}")
@@ -46,6 +58,14 @@ impl<W: Write> Lines<W> {
     }
 }
 
+/// Prints a line for each frame from `feed` to stdout until the capture ends.
+///
+/// With a filter, only matching packets are printed and unparseable frames are
+/// skipped. A closed pipe (`yeyo | head`) ends it quietly.
+///
+/// # Errors
+///
+/// [`YeyoError::Output`] if stdout can't be written.
 pub fn print_lines(
     feed: &Feed,
     link_type: LinkType,

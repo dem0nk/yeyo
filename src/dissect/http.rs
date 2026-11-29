@@ -1,3 +1,4 @@
+/// Request methods recognized at the start of an HTTP/1.x request.
 pub const METHODS: [&str; 9] = [
     "GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS", "PATCH", "CONNECT", "TRACE",
 ];
@@ -7,26 +8,45 @@ const VERSION_PREFIX: &str = "HTTP/1.";
 const STATUS_DIGITS: usize = 3;
 const TOKEN_SYMBOLS: &[u8] = b"!#$%&'*+-.^_`|~";
 
+/// One `Name: value` header line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Header<'a> {
+    /// Header name as sent; compare it case-insensitively.
     pub name: &'a str,
+    /// Value with surrounding spaces and tabs trimmed.
     pub value: &'a str,
 }
 
+/// An HTTP/1.x message read from a single packet's payload.
+///
+/// It borrows from the payload. There is no TCP reassembly, so headers or a body
+/// that continue in later packets are cut off.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Http<'a> {
+    /// A request such as `GET /index.html HTTP/1.1`.
     Request {
+        /// Request method, one of [`METHODS`].
         method: &'a str,
+        /// Request target as sent, including any query string.
         path: &'a str,
+        /// Protocol version, e.g. `HTTP/1.1`.
         version: &'a str,
+        /// Headers in order, at most 64; malformed lines are skipped.
         headers: Vec<Header<'a>>,
+        /// Bytes after the blank line, as far as this packet goes.
         body: &'a [u8],
     },
+    /// A response such as `HTTP/1.1 200 OK`.
     Response {
+        /// Protocol version, e.g. `HTTP/1.1`.
         version: &'a str,
+        /// Three-digit status code.
         status: u16,
+        /// Reason phrase; may be empty.
         reason: &'a str,
+        /// Headers in order, at most 64; malformed lines are skipped.
         headers: Vec<Header<'a>>,
+        /// Bytes after the blank line, as far as this packet goes.
         body: &'a [u8],
     },
 }
@@ -45,6 +65,22 @@ enum Start<'a> {
 }
 
 impl<'a> Http<'a> {
+    /// Parses a payload that starts with an HTTP/1.x request or status line.
+    ///
+    /// Returns `None` if it doesn't, or if the start line or a header line isn't
+    /// UTF-8. Lines may end in CRLF or a bare LF.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use yeyo::dissect::Http;
+    ///
+    /// let http = Http::parse(b"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n").expect("a request");
+    /// assert_eq!(http.method(), Some("GET"));
+    /// assert_eq!(http.host(), Some("example.com"));
+    ///
+    /// assert!(Http::parse(b"\x16\x03\x01 encrypted").is_none());
+    /// ```
     pub fn parse(payload: &'a [u8]) -> Option<Http<'a>> {
         let (first, rest) = next_line(payload)?;
         let start = start_line(std::str::from_utf8(first).ok()?)?;
@@ -93,6 +129,7 @@ impl<'a> Http<'a> {
         })
     }
 
+    /// The request method; `None` for a response.
     pub fn method(&self) -> Option<&'a str> {
         match self {
             Http::Request { method, .. } => Some(method),
@@ -100,18 +137,21 @@ impl<'a> Http<'a> {
         }
     }
 
+    /// All parsed headers, in order.
     pub fn headers(&self) -> &[Header<'a>] {
         match self {
             Http::Request { headers, .. } | Http::Response { headers, .. } => headers,
         }
     }
 
+    /// The body bytes captured in this packet.
     pub fn body(&self) -> &'a [u8] {
         match self {
             Http::Request { body, .. } | Http::Response { body, .. } => body,
         }
     }
 
+    /// The first header with this name, compared case-insensitively.
     pub fn header(&self, name: &str) -> Option<&'a str> {
         self.headers()
             .iter()
@@ -119,10 +159,12 @@ impl<'a> Http<'a> {
             .map(|header| header.value)
     }
 
+    /// The `Host` header.
     pub fn host(&self) -> Option<&'a str> {
         self.header("Host")
     }
 
+    /// The `Content-Type` header.
     pub fn content_type(&self) -> Option<&'a str> {
         self.header("Content-Type")
     }
