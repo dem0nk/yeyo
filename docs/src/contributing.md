@@ -1,0 +1,88 @@
+# Contributing
+
+Thanks for taking a look. yeyo is small and readable by design, which makes it a
+good place to poke at Rust and packet internals.
+
+## Dev setup
+
+```bash
+# prerequisites: Rust via https://rustup.rs, plus libpcap
+xcode-select --install              # macOS (libpcap ships with the system)
+sudo apt install libpcap-dev        # Debian/Ubuntu
+
+git clone https://github.com/dem0nk/yeyo.git
+cd yeyo
+cargo build
+```
+
+Run the checks before pushing; all three must pass:
+
+```bash
+cargo fmt --all
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+The tests need no network access or root: they build packets from bytes and
+read small `.pcap` files written to a temp directory.
+
+## Conventions
+
+These keep the codebase consistent. See **[Architecture](architecture.md)** for
+the reasons.
+
+- **Return `Result`, don't crash.** No `unwrap()`, `panic!` or
+  `std::process::exit()` outside tests. Malformed packets and bad filters are
+  errors to return, not reasons to stop.
+- **No `unsafe`, no pointer casts.** Parse `&[u8]` with length checks before
+  every index.
+- **One concern per module.** Capture code stays in `capture/`, rendering in
+  `render/`, and so on. Don't reach across stages.
+- **Bound the work.** Anything driven by packet contents (header counts, loops,
+  buffers) gets a named limit.
+- **Clean untrusted text.** Anything from the network goes through
+  `printable()` in `src/render/text.rs` before it is drawn.
+- **Comments explain why, sparingly.** Name magic numbers as constants instead
+  of commenting them.
+
+## Tests
+
+- Tests live in `tests/`, one folder per module (`tests/packet/`,
+  `tests/filter/`, …), with one file per source file. Shared byte-building
+  helpers are in `tests/common/mod.rs`.
+- Name tests `test_<what>_<variant>_<ok|err>` and return
+  `Result<(), Box<dyn std::error::Error>>`.
+- Try to break the code: boundaries (one byte short, exactly the limit),
+  hostile input, and every error path. Packet parsing also has `proptest`
+  checks in `tests/packet/fuzz.rs`.
+- Run one module's tests with `cargo test --test packet`, or one file with
+  `cargo test --test packet ipv4::`.
+
+## Where things go
+
+| You want to…                        | Work in…                                         |
+|-------------------------------------|--------------------------------------------------|
+| Support a new link/network/transport header | `src/packet/` (+ a `Layer` in `src/error.rs`) |
+| Parse a new application protocol    | `src/dissect/`                                   |
+| Add a filter field or operator      | `src/filter/` (`parser.rs` `FIELDS`, `eval.rs`)  |
+| Change the live view or plain lines | `src/render/`                                    |
+| Change CLI flags / wiring           | `src/main.rs`                                    |
+
+## Adding a feature: rough flow
+
+1. Open an issue describing it (especially new protocols or fields).
+2. Keep the change inside the right module.
+3. Add tests with sample byte buffers. Packet parsing is very testable: feed
+   bytes, assert the parsed struct or the error.
+4. Update the docs page if it's user-facing (**[Usage](usage.md)**,
+   **[Filters](filters.md)**).
+5. Run `cargo fmt`, clippy and `cargo test`, then open a PR.
+
+## Commit / PR style
+
+- [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`,
+  `fix:`, `test:`, `docs:`, `refactor:`), one logical change each.
+- Reference the issue number in the PR description.
+- Note any new dependency and why it's needed; yeyo keeps its dependency list
+  lean.
+

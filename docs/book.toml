@@ -1,0 +1,10 @@
+[book]
+title = "yeyo"
+description = "A packet sniffer written in Rust"
+authors = ["Akshay"]
+language = "en"
+src = "src"
+
+[output.html]
+git-repository-url = "https://github.com/dem0nk/yeyo"
+edit-url-template = "https://github.com/dem0nk/yeyo/edit/master/docs/{path}"

@@ -2,6 +2,12 @@
 name = "yeyo"
 version = "0.1.0"
 edition = "2024"
+description = "Packet sniffer with a live terminal view and Wireshark-style display filters"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/dem0nk/yeyo"
+readme = "README.md"
+keywords = ["pcap", "sniffer", "network", "tui", "packet"]
+categories = ["command-line-utilities", "network-programming"]
 
 [dependencies]
 clap = { version = "4.6.7", features = ["derive"] }

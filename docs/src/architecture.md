@@ -1,0 +1,99 @@
+# Architecture
+
+yeyo is a linear pipeline. Each stage does one job and passes typed data to the
+next. `render` never talks to libpcap, and `packet` never knows libpcap exists.
+
+```
+capture  →  packet  →  dissect  →  filter  →  render
+```
+
+| Stage   | Module         | Responsibility                                                     |
+|---------|----------------|--------------------------------------------------------------------|
+| capture | `src/capture`  | Open an interface or file with libpcap, apply the BPF filter, save with `-w`, run on its own thread |
+| packet  | `src/packet`   | Parse raw bytes: Ethernet/VLAN, loopback, raw IP, IPv4, IPv6, TCP, UDP, ICMP, ICMPv6, ARP |
+| dissect | `src/dissect`  | Parse payloads: HTTP/1.x requests and responses, urlencoded forms  |
+| filter  | `src/filter`   | Lex, parse and evaluate `-Y` display-filter expressions            |
+| render  | `src/render`   | The live TUI (ratatui), or one line per packet when piped          |
+
+`main.rs` parses the arguments and wires the stages together. Errors for every
+stage live in one `YeyoError` type in `src/error.rs`.
+
+## How a packet flows
+
+```
+          raw bytes off the wire (or from a .pcap file)
+                  │
+   capture ───────┤  libpcap + optional BPF filter; worker thread → channel
+                  ▼
+   packet  ───────┤  [link][IP / ARP][TCP/UDP/ICMP ..][payload]  → Packet
+                  ▼
+   filter  ───────┤  does it match the -Y expression?  yes / no
+                  │     └─ dissect runs here only if the filter uses http.*
+                  ▼
+   render  ───────┤  TUI: latest packet, payload, conversation stream
+                  │  or:  one summary line per packet
+                  ▼
+                screen
+```
+
+- **Threads.** Capture runs on its own thread and sends frames over a bounded
+  channel (4096 frames). The TUI drains the channel between redraws (about 10
+  per second) and handles keys in the same loop, so a flood of packets can't
+  block quitting.
+- **Borrowed parsing.** A `Packet<'a>` and an `Http<'a>` point into the
+  captured bytes instead of copying them.
+- **Conversations.** The TUI keeps a table of the 128 most recent TCP/UDP
+  conversations. Each is keyed so that both directions share one entry, and
+  each keeps up to 64 KiB of text. Following a conversation copies that
+  history, so later eviction doesn't affect what you're watching.
+
+## Design conventions
+
+- **Errors are values.** Fallible functions return `Result<T, YeyoError>`.
+  `main` is the only place that prints an error and picks the exit code.
+- **No unsafe, no pointer casts.** Byte buffers are parsed as bounds-checked
+  `&[u8]` slices. A short packet is a `Truncated` error, a nonsensical one is
+  `Malformed`. Neither crashes yeyo; property tests feed the parser random and
+  mutated bytes to check this.
+- **Bounded work on hostile input.** HTTP headers (64), form pairs (64), filter
+  length (1024) and nesting (32), the stream (64 KiB) and the conversation
+  table (128) all have caps.
+- **Untrusted text is cleaned.** Control and bidirectional-override characters
+  in payloads, hostnames and filter text are shown as `.`, so captured data
+  can't take over the terminal.
+- **Packets are data, not side effects.** Parsing builds a `Packet`; only the
+  render stage produces output.
+
+## Repo layout
+
+```
+yeyo/
+├── Cargo.toml
+├── src/
+│   ├── lib.rs           # declares the modules
+│   ├── main.rs          # CLI args, wiring, running
+│   ├── error.rs         # YeyoError and Layer
+│   ├── capture/         # device.rs, feed.rs (thread), frame.rs, options.rs, stats.rs
+│   ├── packet/          # ethernet, ipv4, ipv6, tcp, udp, icmp, arp, link
+│   ├── dissect/         # http.rs, form.rs
+│   ├── filter/          # lexer.rs, parser.rs, eval.rs
+│   └── render/          # tui.rs, lines.rs, summary.rs, stream.rs,
+│                        # conversations.rs, picker.rs, highlight.rs, text.rs, theme.rs
+├── tests/               # one folder per module (tests/packet/, tests/filter/, …),
+│                        # shared helpers in tests/common/
+└── docs/                # this book (mdBook)
+```
+
+## Known limits
+
+- No TCP stream reassembly: the stream box is in arrival order, and HTTP is
+  read from single packets.
+- HTTP/1.x only; HTTPS payloads are encrypted and show as unreadable text.
+- ARP is parsed for Ethernet/IPv4 only.
+- Link types: Ethernet, BSD loopback, raw IP.
+
+## Origin
+
+Ported and expanded from a 2010 C libpcap tutorial (`sniffer.c`). The C version
+printed headers and a hex dump inline during capture. yeyo adds typed parsing,
+a display-filter engine, payload dissection and a live view, in safe Rust.
