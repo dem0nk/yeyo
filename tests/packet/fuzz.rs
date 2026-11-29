@@ -27,6 +27,7 @@ proptest! {
         bytes in prop::collection::vec(any::<u8>(), 0..1500),
     ) {
         let _ = Packet::parse(link, &bytes);
+        let _ = Packet::parse_partial(link, &bytes);
     }
 
     #[test]
@@ -41,5 +42,6 @@ proptest! {
         }
         let len = cut.index(bytes.len() + 1);
         let _ = Packet::parse(LinkType::Ethernet, &bytes[..len]);
+        let _ = Packet::parse_partial(LinkType::Ethernet, &bytes[..len]);
     }
 }

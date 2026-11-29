@@ -492,7 +492,7 @@ fn run(
 fn drain(feed: &Feed, link_type: LinkType, filter: Option<&Filter>, view: &mut View) {
     for _ in 0..MAX_FRAMES_PER_TICK {
         match feed.try_recv() {
-            Ok(frame) => match (Packet::parse(link_type, &frame.data), filter) {
+            Ok(frame) => match (super::parse(link_type, &frame), filter) {
                 (Ok(packet), Some(filter)) if !filter.matches(&packet) => {}
                 (Ok(packet), _) => view.packet(frame.len, &packet),
                 (Err(_), Some(_)) => {}

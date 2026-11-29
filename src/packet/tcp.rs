@@ -39,6 +39,19 @@ pub struct TcpHeader {
 
 impl TcpHeader {
     pub fn parse(bytes: &[u8]) -> Result<TcpHeader, YeyoError> {
+        let header = Self::parse_fixed(bytes)?;
+        if bytes.len() < header.header_len {
+            return Err(YeyoError::Truncated {
+                layer: Layer::Tcp,
+                needed: header.header_len,
+                got: bytes.len(),
+            });
+        }
+        Ok(header)
+    }
+
+    // Reads the 20 fixed bytes only, for headers whose options were cut off.
+    pub(crate) fn parse_fixed(bytes: &[u8]) -> Result<TcpHeader, YeyoError> {
         if bytes.len() < MIN_HEADER_LEN {
             return Err(YeyoError::Truncated {
                 layer: Layer::Tcp,
@@ -54,14 +67,6 @@ impl TcpHeader {
                 reason: format!("header length {header_len}, minimum {MIN_HEADER_LEN}"),
             });
         }
-        if bytes.len() < header_len {
-            return Err(YeyoError::Truncated {
-                layer: Layer::Tcp,
-                needed: header_len,
-                got: bytes.len(),
-            });
-        }
-
         Ok(TcpHeader {
             src_port: u16::from_be_bytes([bytes[0], bytes[1]]),
             dst_port: u16::from_be_bytes([bytes[2], bytes[3]]),

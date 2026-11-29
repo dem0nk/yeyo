@@ -53,7 +53,7 @@ pub fn print_lines(
 ) -> Result<(), YeyoError> {
     let mut lines = Lines::new(io::stdout().lock());
     while let Some(frame) = feed.recv() {
-        let written = match (Packet::parse(link_type, &frame.data), filter) {
+        let written = match (super::parse(link_type, &frame), filter) {
             (Ok(packet), Some(filter)) if !filter.matches(&packet) => continue,
             (Ok(packet), _) => lines.packet(frame.time, frame.len, &packet),
             // A packet that couldn't be parsed can't match a filter.

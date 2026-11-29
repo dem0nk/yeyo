@@ -639,3 +639,183 @@ fn test_payload_total_length_equals_header_is_empty_ok() -> Result<(), Box<dyn E
     assert!(pkt.payload.is_empty());
     Ok(())
 }
+
+fn ethernet_ipv4(protocol: u8, transport: &[u8]) -> Vec<u8> {
+    let ip = common::ipv4(protocol, [10, 0, 0, 1], [10, 0, 0, 2], transport);
+    common::ethernet(0x0800, &ip)
+}
+
+#[test]
+fn test_partial_tcp_options_cut_keeps_ports_ok() -> Result<(), Box<dyn Error>> {
+    let bytes = ethernet_ipv4(6, &common::tcp_with_options(443, 5000, 3, b"data"));
+
+    let strict = Packet::parse(LinkType::Ethernet, &bytes[..64]);
+    let pkt = Packet::parse_partial(LinkType::Ethernet, &bytes[..64])?;
+
+    assert!(matches!(
+        strict,
+        Err(YeyoError::Truncated {
+            layer: Layer::Tcp,
+            needed: 32,
+            got: 30
+        })
+    ));
+    let Some(Transport::Tcp(tcp)) = &pkt.transport else {
+        return Err("expected TCP".into());
+    };
+    assert_eq!(
+        (tcp.src_port, tcp.dst_port, tcp.header_len),
+        (443, 5000, 32)
+    );
+    assert!(pkt.cut);
+    assert!(pkt.payload.is_empty());
+    assert!(pkt.endpoints().is_some());
+    Ok(())
+}
+
+#[test]
+fn test_partial_tcp_fixed_header_cut_ok() -> Result<(), Box<dyn Error>> {
+    let bytes = ethernet_ipv4(6, &common::tcp(443, 5000, 0x10, b"data"));
+
+    let pkt = Packet::parse_partial(LinkType::Ethernet, &bytes[..14 + 20 + 19])?;
+
+    assert!(pkt.ip().is_some());
+    assert!(pkt.transport.is_none());
+    assert!(pkt.cut);
+    assert!(pkt.payload.is_empty());
+    Ok(())
+}
+
+#[test]
+fn test_partial_tcp_payload_cut_not_marked_ok() -> Result<(), Box<dyn Error>> {
+    let bytes = ethernet_ipv4(6, &common::tcp(443, 5000, 0x18, b"hello world"));
+
+    let pkt = Packet::parse_partial(LinkType::Ethernet, &bytes[..14 + 20 + 20 + 5])?;
+
+    assert!(matches!(pkt.transport, Some(Transport::Tcp(_))));
+    assert_eq!(pkt.payload, b"hello");
+    assert!(!pkt.cut);
+    Ok(())
+}
+
+#[test]
+fn test_partial_udp_header_cut_ok() -> Result<(), Box<dyn Error>> {
+    let bytes = ethernet_ipv4(17, &common::udp(5353, 53, b"query"));
+
+    let pkt = Packet::parse_partial(LinkType::Ethernet, &bytes[..14 + 20 + 7])?;
+
+    assert!(pkt.ip().is_some());
+    assert!(pkt.transport.is_none());
+    assert!(pkt.cut);
+    Ok(())
+}
+
+#[test]
+fn test_partial_icmp_echo_cut_keeps_type_ok() -> Result<(), Box<dyn Error>> {
+    let bytes = ethernet_ipv4(1, &common::icmp(8, 0, [0, 1, 0, 5]));
+
+    let strict = Packet::parse(LinkType::Ethernet, &bytes[..14 + 20 + 4]);
+    let pkt = Packet::parse_partial(LinkType::Ethernet, &bytes[..14 + 20 + 4])?;
+
+    assert!(strict.is_err());
+    let Some(Transport::Icmp(icmp)) = &pkt.transport else {
+        return Err("expected ICMP".into());
+    };
+    assert_eq!((icmp.kind, icmp.echo), (8, None));
+    assert!(pkt.cut);
+    Ok(())
+}
+
+#[test]
+fn test_partial_icmp_under_four_bytes_has_no_transport_ok() -> Result<(), Box<dyn Error>> {
+    let bytes = ethernet_ipv4(1, &common::icmp(8, 0, [0, 1, 0, 5]));
+
+    let pkt = Packet::parse_partial(LinkType::Ethernet, &bytes[..14 + 20 + 3])?;
+
+    assert!(pkt.transport.is_none());
+    assert!(pkt.cut);
+    Ok(())
+}
+
+#[test]
+fn test_partial_ip_header_cut_ok() -> Result<(), Box<dyn Error>> {
+    let bytes = ethernet_ipv4(6, &common::tcp(443, 5000, 0x10, &[]));
+
+    let pkt = Packet::parse_partial(LinkType::Ethernet, &bytes[..14 + 10])?;
+
+    assert!(matches!(pkt.link, Link::Ethernet(_)));
+    assert!(pkt.network.is_none());
+    assert!(pkt.cut);
+    Ok(())
+}
+
+#[test]
+fn test_partial_arp_cut_ok() -> Result<(), Box<dyn Error>> {
+    let bytes = common::ethernet(0x0806, &common::arp(1, [10, 0, 0, 1], [10, 0, 0, 2]));
+
+    let pkt = Packet::parse_partial(LinkType::Ethernet, &bytes[..14 + 20])?;
+
+    assert!(pkt.network.is_none());
+    assert!(pkt.cut);
+    Ok(())
+}
+
+#[test]
+fn test_partial_ethernet_cut_err() {
+    let bytes = ethernet_ipv4(6, &common::tcp(443, 5000, 0x10, &[]));
+
+    let result = Packet::parse_partial(LinkType::Ethernet, &bytes[..10]);
+
+    assert!(matches!(
+        result,
+        Err(YeyoError::Truncated {
+            layer: Layer::Ethernet,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn test_partial_malformed_tcp_still_err() {
+    let mut bytes = ethernet_ipv4(6, &common::tcp(443, 5000, 0x10, b"data"));
+    bytes[14 + 20 + 12] = 0x40;
+
+    let result = Packet::parse_partial(LinkType::Ethernet, &bytes[..14 + 20 + 21]);
+
+    assert!(matches!(
+        result,
+        Err(YeyoError::Malformed {
+            layer: Layer::Tcp,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn test_partial_malformed_ip_still_err() {
+    let mut bytes = ethernet_ipv4(6, &common::tcp(443, 5000, 0x10, b"data"));
+    bytes[14] = 0x55;
+
+    let result = Packet::parse_partial(LinkType::Ethernet, &bytes[..40]);
+
+    assert!(matches!(
+        result,
+        Err(YeyoError::Malformed {
+            layer: Layer::Ipv4,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn test_partial_whole_packet_same_as_strict_ok() -> Result<(), Box<dyn Error>> {
+    let bytes = ethernet_ipv4(6, &common::tcp(443, 5000, 0x18, b"hello"));
+
+    let strict = Packet::parse(LinkType::Ethernet, &bytes)?;
+    let partial = Packet::parse_partial(LinkType::Ethernet, &bytes)?;
+
+    assert!(!strict.cut && !partial.cut);
+    assert_eq!(strict.payload, partial.payload);
+    assert_eq!(strict.endpoints(), partial.endpoints());
+    Ok(())
+}

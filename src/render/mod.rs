@@ -14,3 +14,18 @@ pub use lines::{Lines, print_lines};
 pub use stream::{Side, Stream};
 pub use text::{human_bytes, printable, wrap, wrap_tagged};
 pub use tui::{Flow, View, show_tui};
+
+use crate::capture::Frame;
+use crate::error::YeyoError;
+use crate::packet::Packet;
+use crate::packet::link::LinkType;
+
+// A frame shorter than the packet on the wire was cut by the snaplen, so a header
+// that runs off its end is shown as far as it goes rather than as an error.
+fn parse(link_type: LinkType, frame: &Frame) -> Result<Packet<'_>, YeyoError> {
+    if (frame.data.len() as u64) < u64::from(frame.len) {
+        Packet::parse_partial(link_type, &frame.data)
+    } else {
+        Packet::parse(link_type, &frame.data)
+    }
+}

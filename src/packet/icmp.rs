@@ -99,6 +99,21 @@ impl Icmp {
         })
     }
 
+    // Type, code and checksum from a message the capture cut short; no echo fields.
+    pub(crate) fn parse_fixed(version: Version, bytes: &[u8]) -> Option<Icmp> {
+        if bytes.len() < V6_MIN_LEN {
+            return None;
+        }
+        Some(Icmp {
+            version,
+            kind: bytes[0],
+            code: bytes[1],
+            checksum: u16::from_be_bytes([bytes[2], bytes[3]]),
+            echo: None,
+            header_len: bytes.len(),
+        })
+    }
+
     pub fn name(&self) -> Option<&'static str> {
         let names: &[(u8, &str)] = match self.version {
             Version::V4 => &V4_NAMES,

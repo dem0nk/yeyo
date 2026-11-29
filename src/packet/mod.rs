@@ -57,6 +57,7 @@ pub struct Packet<'a> {
     pub network: Option<Network>,
     pub transport: Option<Transport>,
     pub payload: &'a [u8],
+    pub cut: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -73,106 +74,169 @@ enum Next {
     Other,
 }
 
+#[derive(Clone, Copy)]
+enum Mode {
+    Strict,
+    Partial,
+}
+
+impl Mode {
+    // In partial mode a truncated header is expected: the capture cut the frame.
+    fn tolerate(self, err: YeyoError) -> Result<(), YeyoError> {
+        match (self, &err) {
+            (Mode::Partial, YeyoError::Truncated { .. }) => Ok(()),
+            _ => Err(err),
+        }
+    }
+}
+
 impl<'a> Packet<'a> {
     pub fn parse(link_type: LinkType, bytes: &'a [u8]) -> Result<Packet<'a>, YeyoError> {
-        let (link, network, link_len) = match link_type {
-            LinkType::Ethernet => {
-                let eth = EthernetHeader::parse(bytes)?;
-                let network = match eth.ethertype {
-                    ETHERTYPE_IPV4 => Next::Ipv4,
-                    ETHERTYPE_IPV6 => Next::Ipv6,
-                    ETHERTYPE_ARP => Next::Arp,
-                    _ => Next::Other,
-                };
-                let len = eth.header_len;
-                (Link::Ethernet(eth), network, len)
+        layers(link_type, bytes, Mode::Strict)
+    }
+
+    pub fn parse_partial(link_type: LinkType, bytes: &'a [u8]) -> Result<Packet<'a>, YeyoError> {
+        layers(link_type, bytes, Mode::Partial)
+    }
+}
+
+fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, YeyoError> {
+    let (link, network, link_len) = match link_type {
+        LinkType::Ethernet => {
+            let eth = EthernetHeader::parse(bytes)?;
+            let network = match eth.ethertype {
+                ETHERTYPE_IPV4 => Next::Ipv4,
+                ETHERTYPE_IPV6 => Next::Ipv6,
+                ETHERTYPE_ARP => Next::Arp,
+                _ => Next::Other,
+            };
+            let len = eth.header_len;
+            (Link::Ethernet(eth), network, len)
+        }
+        LinkType::Loopback => {
+            if bytes.len() < LOOPBACK_HEADER_LEN {
+                return Err(YeyoError::Truncated {
+                    layer: Layer::Loopback,
+                    needed: LOOPBACK_HEADER_LEN,
+                    got: bytes.len(),
+                });
             }
-            LinkType::Loopback => {
-                if bytes.len() < LOOPBACK_HEADER_LEN {
-                    return Err(YeyoError::Truncated {
-                        layer: Layer::Loopback,
-                        needed: LOOPBACK_HEADER_LEN,
-                        got: bytes.len(),
-                    });
+            // The loopback family field is in host byte order and its values differ per OS,
+            // so the IP version nibble is the reliable signal.
+            let network = ip_by_version(&bytes[LOOPBACK_HEADER_LEN..]);
+            (Link::Loopback, network, LOOPBACK_HEADER_LEN)
+        }
+        LinkType::Raw => (Link::Raw, ip_by_version(bytes), 0),
+    };
+
+    let after_link = &bytes[link_len..];
+
+    let parsed = match network {
+        Next::Ipv4 => Ipv4Header::parse(after_link).map(IpHeader::V4),
+        Next::Ipv6 => Ipv6Header::parse(after_link).map(IpHeader::V6),
+        Next::Arp => {
+            let network = match Arp::parse(after_link) {
+                Ok(arp) => Some(Network::Arp(arp)),
+                Err(err) => {
+                    mode.tolerate(err)?;
+                    return Ok(cut_short(link, None, None));
                 }
-                // The loopback family field is in host byte order and its values differ per OS,
-                // so the IP version nibble is the reliable signal.
-                let network = ip_by_version(&bytes[LOOPBACK_HEADER_LEN..]);
-                (Link::Loopback, network, LOOPBACK_HEADER_LEN)
-            }
-            LinkType::Raw => (Link::Raw, ip_by_version(bytes), 0),
-        };
-
-        let after_link = &bytes[link_len..];
-
-        let ip = match network {
-            Next::Ipv4 => IpHeader::V4(Ipv4Header::parse(after_link)?),
-            Next::Ipv6 => IpHeader::V6(Ipv6Header::parse(after_link)?),
-            Next::Arp => {
-                let arp = Arp::parse(after_link)?;
-                return Ok(Packet {
-                    link,
-                    network: Some(Network::Arp(arp)),
-                    transport: None,
-                    payload: &[],
-                });
-            }
-            Next::Other => {
-                return Ok(Packet {
-                    link,
-                    network: None,
-                    transport: None,
-                    payload: after_link,
-                });
-            }
-        };
-
-        // Trim to the declared IP length so Ethernet padding never reaches the payload.
-        let datagram = &after_link[..ip.datagram_len(after_link.len())];
-        let ip_payload = &datagram[ip.header_len()..];
-
-        // Only the first fragment carries the transport header.
-        if ip.is_later_fragment() {
+            };
             return Ok(Packet {
                 link,
-                network: Some(Network::Ip(ip)),
+                network,
                 transport: None,
-                payload: ip_payload,
+                payload: &[],
+                cut: false,
             });
         }
+        Next::Other => {
+            return Ok(Packet {
+                link,
+                network: None,
+                transport: None,
+                payload: after_link,
+                cut: false,
+            });
+        }
+    };
+    let ip = match parsed {
+        Ok(ip) => ip,
+        Err(err) => {
+            mode.tolerate(err)?;
+            return Ok(cut_short(link, None, None));
+        }
+    };
 
-        let (transport, payload) = match ip.protocol() {
-            PROTO_TCP => {
-                let tcp = TcpHeader::parse(ip_payload)?;
-                let payload = &ip_payload[tcp.header_len..];
-                (Some(Transport::Tcp(tcp)), payload)
-            }
-            PROTO_UDP => {
-                let udp = UdpHeader::parse(ip_payload)?;
-                // Bytes past the UDP length are not UDP data; a snaplen cut can also end it early.
-                let end = usize::from(udp.length).min(ip_payload.len());
-                let payload = &ip_payload[udp::HEADER_LEN..end];
-                (Some(Transport::Udp(udp)), payload)
-            }
-            PROTO_ICMP => {
-                let icmp = Icmp::parse(Version::V4, ip_payload)?;
-                let payload = &ip_payload[icmp.header_len..];
-                (Some(Transport::Icmp(icmp)), payload)
-            }
-            PROTO_ICMPV6 => {
-                let icmp = Icmp::parse(Version::V6, ip_payload)?;
-                let payload = &ip_payload[icmp.header_len..];
-                (Some(Transport::Icmpv6(icmp)), payload)
-            }
-            other => (Some(Transport::Other(other)), ip_payload),
-        };
+    // Trim to the declared IP length so Ethernet padding never reaches the payload.
+    let datagram = &after_link[..ip.datagram_len(after_link.len())];
+    let ip_payload = &datagram[ip.header_len()..];
 
-        Ok(Packet {
+    // Only the first fragment carries the transport header.
+    if ip.is_later_fragment() {
+        return Ok(Packet {
             link,
             network: Some(Network::Ip(ip)),
-            transport,
+            transport: None,
+            payload: ip_payload,
+            cut: false,
+        });
+    }
+
+    let parsed = match ip.protocol() {
+        PROTO_TCP => TcpHeader::parse(ip_payload).map(|tcp| {
+            let payload = &ip_payload[tcp.header_len..];
+            (Transport::Tcp(tcp), payload)
+        }),
+        PROTO_UDP => UdpHeader::parse(ip_payload).map(|udp| {
+            // Bytes past the UDP length are not UDP data; a snaplen cut can also end it early.
+            let end = usize::from(udp.length).min(ip_payload.len());
+            (Transport::Udp(udp), &ip_payload[udp::HEADER_LEN..end])
+        }),
+        PROTO_ICMP => Icmp::parse(Version::V4, ip_payload).map(|icmp| {
+            let payload = &ip_payload[icmp.header_len..];
+            (Transport::Icmp(icmp), payload)
+        }),
+        PROTO_ICMPV6 => Icmp::parse(Version::V6, ip_payload).map(|icmp| {
+            let payload = &ip_payload[icmp.header_len..];
+            (Transport::Icmpv6(icmp), payload)
+        }),
+        other => Ok((Transport::Other(other), ip_payload)),
+    };
+
+    match parsed {
+        Ok((transport, payload)) => Ok(Packet {
+            link,
+            network: Some(Network::Ip(ip)),
+            transport: Some(transport),
             payload,
-        })
+            cut: false,
+        }),
+        Err(err) => {
+            mode.tolerate(err)?;
+            let transport = fixed_transport(ip.protocol(), ip_payload);
+            Ok(cut_short(link, Some(Network::Ip(ip)), transport))
+        }
+    }
+}
+
+fn cut_short<'a>(link: Link, network: Option<Network>, transport: Option<Transport>) -> Packet<'a> {
+    Packet {
+        link,
+        network,
+        transport,
+        payload: &[],
+        cut: true,
+    }
+}
+
+// What can still be read from a transport header the capture cut short.
+fn fixed_transport(protocol: u8, bytes: &[u8]) -> Option<Transport> {
+    match protocol {
+        PROTO_TCP => TcpHeader::parse_fixed(bytes).ok().map(Transport::Tcp),
+        PROTO_ICMP => Icmp::parse_fixed(Version::V4, bytes).map(Transport::Icmp),
+        PROTO_ICMPV6 => Icmp::parse_fixed(Version::V6, bytes).map(Transport::Icmpv6),
+        _ => None,
     }
 }
 

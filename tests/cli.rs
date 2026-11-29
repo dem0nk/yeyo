@@ -180,3 +180,183 @@ fn test_display_filter_keeps_matching_lines_ok() -> Result<(), Box<dyn Error>> {
     assert!(all[3].contains("bad packet"), "lines: {all:?}");
     Ok(())
 }
+
+fn snaplen_capture(name: &str) -> Result<std::path::PathBuf, Box<dyn Error>> {
+    let tcp = common::tcp_with_options(443, 5000, 3, b"secret payload");
+    let ip = common::ipv4(6, [10, 0, 0, 1], [10, 0, 0, 2], &tcp);
+    let frame = common::ethernet(0x0800, &ip);
+    let mut broken = frame.clone();
+    broken.truncate(50);
+    let mut bytes = common::pcap_header(1);
+    bytes.extend(common::pcap_record(&frame[..64], frame.len() as u32));
+    bytes.extend(common::pcap_record(&broken, broken.len() as u32));
+    Ok(common::temp_file(name, &bytes)?)
+}
+
+#[test]
+fn test_read_snaplen_cut_frames_marked_ok() -> Result<(), Box<dyn Error>> {
+    let path = snaplen_capture("cli-snaplen-cut")?;
+    let path_text = path.to_str().ok_or("temp path not UTF-8")?;
+
+    let out = yeyo(&["-r", path_text])?;
+    let filtered = yeyo(&["-r", path_text, "-Y", "tcp.port == 443"])?;
+    std::fs::remove_file(&path)?;
+
+    let lines = stdout_lines(&out);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(lines.len(), 2, "lines: {lines:?}");
+    assert!(
+        lines[0].contains("10.0.0.1:443 > 10.0.0.2:5000 TCP [A] [cut] len 80"),
+        "lines: {lines:?}"
+    );
+    assert!(
+        lines[1].contains("bad packet: truncated TCP header"),
+        "lines: {lines:?}"
+    );
+    assert_eq!(stdout_lines(&filtered).len(), 1);
+    Ok(())
+}
+
+const FLAGS: [&str; 11] = [
+    "--interface <NAME>",
+    "--read <FILE>",
+    "--write <FILE>",
+    "--capture-filter <BPF>",
+    "--display-filter <EXPR>",
+    "--snaplen <BYTES>",
+    "--no-promiscuous-mode",
+    "--buffer-size <KiB>",
+    "--list-interfaces",
+    "--help",
+    "--version",
+];
+
+const FILTER_FIELDS: [&str; 21] = [
+    "ip",
+    "ip.src",
+    "ip.dst",
+    "ip.addr",
+    "ip.proto",
+    "tcp",
+    "tcp.port",
+    "tcp.srcport",
+    "tcp.dstport",
+    "udp",
+    "udp.port",
+    "udp.srcport",
+    "udp.dstport",
+    "arp",
+    "icmp",
+    "icmp.type",
+    "icmpv6",
+    "icmpv6.type",
+    "http",
+    "http.request.method",
+    "http.host",
+];
+
+fn help(flag: &str) -> Result<String, Box<dyn Error>> {
+    let out = yeyo(&[flag])?;
+    assert_eq!(out.status.code(), Some(0), "{flag} failed");
+    Ok(String::from_utf8(out.stdout)?)
+}
+
+#[test]
+fn test_help_lists_every_flag_ok() -> Result<(), Box<dyn Error>> {
+    for flag in ["-h", "--help"] {
+        let text = help(flag)?;
+        for wanted in FLAGS {
+            assert!(text.contains(wanted), "{flag} is missing {wanted}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn test_help_old_placeholders_gone_ok() -> Result<(), Box<dyn Error>> {
+    let text = help("--help")?;
+
+    for old in [
+        "<READ>",
+        "<WRITE>",
+        "<INTERFACE>",
+        "<SNAPLEN>",
+        "<CAPTURE_FILTER>",
+    ] {
+        assert!(!text.contains(old), "--help still shows {old}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_short_help_is_a_summary_ok() -> Result<(), Box<dyn Error>> {
+    let short = help("-h")?;
+    let long = help("--help")?;
+
+    assert!(short.lines().count() * 2 < long.lines().count());
+    assert!(short.contains("Examples:"));
+    assert!(short.contains("yeyo --help"));
+    assert!(!short.contains("Keys (live view):"));
+    Ok(())
+}
+
+#[test]
+fn test_long_help_sections_ok() -> Result<(), Box<dyn Error>> {
+    let text = help("--help")?;
+
+    for section in [
+        "Examples:",
+        "Output:",
+        "Display filter (-Y):",
+        "Keys (live view):",
+        "Permissions:",
+    ] {
+        assert!(text.contains(section), "--help is missing {section}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_long_help_lists_every_filter_field_ok() -> Result<(), Box<dyn Error>> {
+    let text = help("--help")?;
+    let start = text
+        .find("Display filter (-Y):")
+        .ok_or("no filter section")?;
+    let end = text.find("Keys (live view):").ok_or("no keys section")?;
+    let words: Vec<&str> = text[start..end].split_whitespace().collect();
+
+    for field in FILTER_FIELDS {
+        assert!(words.contains(&field), "--help is missing field {field}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_help_examples_filters_parse_ok() -> Result<(), Box<dyn Error>> {
+    let text = help("--help")?;
+
+    for line in text.lines().filter(|line| line.contains("-Y '")) {
+        let expr = line
+            .split("-Y '")
+            .nth(1)
+            .and_then(|rest| rest.split('\'').next())
+            .ok_or("unterminated example")?;
+        assert!(
+            yeyo::filter::Filter::parse(expr).is_ok(),
+            "example filter doesn't parse: {expr}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn test_help_fits_80_columns_ok() -> Result<(), Box<dyn Error>> {
+    for flag in ["-h", "--help"] {
+        let text = help(flag)?;
+        for line in text.lines() {
+            let width = line.chars().count();
+            assert!(width <= 80, "{flag} line is {width} wide: {line}");
+        }
+    }
+    Ok(())
+}

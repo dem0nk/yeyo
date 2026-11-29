@@ -247,3 +247,68 @@ fn test_line_write_failure_err() -> Result<(), Box<dyn Error>> {
     );
     Ok(())
 }
+
+fn render_partial(link_type: LinkType, bytes: &[u8]) -> Result<String, Box<dyn Error>> {
+    let packet = Packet::parse_partial(link_type, bytes)?;
+    let mut out = Vec::new();
+    Lines::new(&mut out).packet(at(0), 99, &packet)?;
+    Ok(String::from_utf8(out)?)
+}
+
+#[test]
+fn test_line_cut_tcp_marked_ok() -> Result<(), Box<dyn Error>> {
+    let tcp = common::tcp_with_options(443, 5000, 3, &[]);
+    let ip = common::ipv4(6, [10, 0, 0, 1], [10, 0, 0, 2], &tcp);
+
+    let line = render_partial(LinkType::Raw, &ip[..50])?;
+
+    assert_eq!(
+        line,
+        "0.000000 10.0.0.1:443 > 10.0.0.2:5000 TCP [A] [cut] len 99\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_line_cut_icmp_echo_marked_ok() -> Result<(), Box<dyn Error>> {
+    let ip = common::ipv4(
+        1,
+        [10, 0, 0, 1],
+        [10, 0, 0, 2],
+        &common::icmp(8, 0, [0, 1, 0, 5]),
+    );
+
+    let line = render_partial(LinkType::Raw, &ip[..24])?;
+
+    assert_eq!(
+        line,
+        "0.000000 10.0.0.1 > 10.0.0.2 ICMP echo request [cut] len 99\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_line_cut_udp_header_marked_ok() -> Result<(), Box<dyn Error>> {
+    let ip = common::ipv4(
+        17,
+        [10, 0, 0, 1],
+        [10, 0, 0, 2],
+        &common::udp(5353, 53, b"q"),
+    );
+
+    let line = render_partial(LinkType::Raw, &ip[..25])?;
+
+    assert_eq!(line, "0.000000 10.0.0.1 > 10.0.0.2 proto 17 [cut] len 99\n");
+    Ok(())
+}
+
+#[test]
+fn test_line_cut_ip_header_marked_ok() -> Result<(), Box<dyn Error>> {
+    let ip = common::ipv4(6, [10, 0, 0, 1], [10, 0, 0, 2], &[]);
+    let bytes = common::ethernet(0x0800, &ip);
+
+    let line = render_partial(LinkType::Ethernet, &bytes[..20])?;
+
+    assert_eq!(line, "0.000000 ethertype 0x0800 [cut] len 99\n");
+    Ok(())
+}

@@ -8,53 +8,149 @@ use yeyo::filter::Filter;
 use yeyo::packet::link::LinkType;
 use yeyo::render;
 
-/// Live packet sniffer with a peek view
+const SHORT_HELP: &str = "\
+Examples:
+  sudo yeyo -i en0
+  sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
+
+Run 'yeyo --help' for display-filter fields, keys and permissions.";
+
+const LONG_HELP: &str = "\
+Examples:
+  sudo yeyo -i en0                     watch everything on en0
+  sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
+  sudo yeyo -w dns.pcap -Y 'udp.port == 53'
+  yeyo -r dns.pcap -Y 'ip.addr == 10.0.0.0/8' | less
+
+Output:
+  A terminal gets the live view; a pipe or file gets one line per packet.
+  Capture statistics are printed to stderr on exit.
+
+Display filter (-Y):
+  presence  ip  tcp  udp  icmp  icmpv6  arp  http
+  address   ip.src  ip.dst  ip.addr                    == !=
+            an IP or a network: 10.0.0.5, fd00::/8
+  number    ip.proto  tcp.port  tcp.srcport  tcp.dstport
+            udp.port  udp.srcport  udp.dstport
+            icmp.type  icmpv6.type                     == != > < >= <=
+  text      http.request.method  http.host             == !=
+            a word or a \"quoted string\"
+  combine   &&  ||  !  ( )     or the words: and  or  not
+
+  A field the packet doesn't have never matches. ip.addr, tcp.port and
+  udp.port check both sides: == matches either, != requires neither.
+
+Keys (live view):
+  q  Esc  Ctrl+C   quit                space   pause
+  c                clear the stream    f       follow a conversation
+  ↑↓  j k          scroll              PgUp PgDn  page
+  Home  g          oldest              End  G     back to live
+  In the picker: Enter follows one connection, s follows the server.
+
+Permissions:
+  Live capture needs root: run with sudo. On Linux you can instead run
+  'sudo setcap cap_net_raw,cap_net_admin=eip yeyo' once; on macOS,
+  Wireshark's ChmodBPF lets the access_bpf group capture. Reading a file
+  with -r needs no privileges.";
+
+/// Packet sniffer with a live terminal view and Wireshark-style display filters
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version, about, after_help = SHORT_HELP, after_long_help = LONG_HELP)]
 struct Args {
     /// Interface to capture on (e.g. en0)
-    #[arg(short, long)]
+    ///
+    /// Defaults to the first interface that is up and connected;
+    /// -D shows which one that is.
+    #[arg(short, long, value_name = "NAME", verbatim_doc_comment)]
     interface: Option<String>,
-    /// Read packets from a .pcap file instead of a live interface
-    #[arg(short, long, conflicts_with = "interface")]
+    /// Read packets from a .pcap file
+    ///
+    /// Reads a saved capture instead of a live interface. Needs no
+    /// privileges. Can't be combined with -i, -s, -p or -B.
+    #[arg(
+        short,
+        long,
+        value_name = "FILE",
+        conflicts_with = "interface",
+        verbatim_doc_comment
+    )]
     read: Option<PathBuf>,
     /// Save every captured packet to a .pcap file
-    #[arg(short, long)]
+    ///
+    /// Saves everything the capture filter lets through, whether or not
+    /// it matches -Y. Refuses to overwrite the file given to -r.
+    #[arg(short, long, value_name = "FILE", verbatim_doc_comment)]
     write: Option<PathBuf>,
-    /// Capture filter in BPF syntax (e.g. "tcp port 80")
-    #[arg(short = 'f', long = "capture-filter")]
+    /// BPF capture filter (e.g. "tcp port 80")
+    ///
+    /// Applied by libpcap before yeyo sees a packet: fast, but it can't
+    /// look at payloads. Same syntax as tcpdump.
+    #[arg(
+        short = 'f',
+        long = "capture-filter",
+        value_name = "BPF",
+        verbatim_doc_comment
+    )]
     capture_filter: Option<String>,
-    /// Display filter applied after parsing (e.g. "http.request.method == POST")
-    #[arg(short = 'Y', long = "display-filter")]
+    /// Display filter (e.g. "tcp.port == 443")
+    ///
+    /// Applied after parsing, in yeyo's own Wireshark-style language;
+    /// fields are listed below.
+    /// Mistakes are reported with their column before capture starts.
+    #[arg(
+        short = 'Y',
+        long = "display-filter",
+        value_name = "EXPR",
+        verbatim_doc_comment
+    )]
     display_filter: Option<String>,
     /// Keep only the first N bytes of each packet
+    ///
+    /// 1 to 262144; the default, 262144, keeps whole packets. A header
+    /// cut off by a small snaplen is shown as far as it goes, marked [cut].
     #[arg(
         short = 's',
         long,
+        value_name = "BYTES",
         conflicts_with = "read",
-        value_parser = clap::value_parser!(u32).range(1..=i64::from(MAX_SNAPLEN))
+        value_parser = clap::value_parser!(u32).range(1..=i64::from(MAX_SNAPLEN)),
+        verbatim_doc_comment
     )]
     snaplen: Option<u32>,
     /// Don't put the interface into promiscuous mode
-    #[arg(short = 'p', long = "no-promiscuous-mode", conflicts_with = "read")]
+    ///
+    /// Only traffic to and from this machine is captured.
+    #[arg(
+        short = 'p',
+        long = "no-promiscuous-mode",
+        conflicts_with = "read",
+        verbatim_doc_comment
+    )]
     no_promisc: bool,
-    /// Kernel buffer size in KiB (raise it if packets are dropped by kernel)
+    /// Kernel buffer size in KiB
+    ///
+    /// 1 to 2097151. Raise it if the exit statistics show packets
+    /// dropped by kernel.
     #[arg(
         short = 'B',
         long = "buffer-size",
         value_name = "KiB",
         conflicts_with = "read",
-        value_parser = clap::value_parser!(u32).range(1..=2_097_151)
+        value_parser = clap::value_parser!(u32).range(1..=2_097_151),
+        verbatim_doc_comment
     )]
     buffer_size: Option<u32>,
     /// List capture interfaces and exit
+    ///
+    /// The interface yeyo picks when -i is not given is marked (default).
     #[arg(
         short = 'D',
         long,
         conflicts_with_all = [
             "interface", "read", "write", "capture_filter", "display_filter",
             "snaplen", "no_promisc", "buffer_size",
-        ]
+        ],
+        verbatim_doc_comment
     )]
     list_interfaces: bool,
 }

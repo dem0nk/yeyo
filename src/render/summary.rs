@@ -16,6 +16,15 @@ const FLAG_LETTERS: [(TcpFlags, char); 8] = [
 ];
 
 pub(super) fn summary(packet: &Packet<'_>) -> String {
+    let text = layers(packet);
+    if packet.cut {
+        format!("{text} [cut]")
+    } else {
+        text
+    }
+}
+
+fn layers(packet: &Packet<'_>) -> String {
     if let Some(arp) = packet.arp() {
         return arp_line(arp);
     }

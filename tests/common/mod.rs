@@ -67,6 +67,14 @@ pub fn tcp(src_port: u16, dst_port: u16, flags: u8, payload: &[u8]) -> Vec<u8> {
     bytes
 }
 
+pub fn tcp_with_options(src_port: u16, dst_port: u16, words: u8, payload: &[u8]) -> Vec<u8> {
+    let mut bytes = tcp(src_port, dst_port, 0x10, &[]);
+    bytes[12] = (5 + words) << 4;
+    bytes.extend(std::iter::repeat_n(0x01, usize::from(words) * 4));
+    bytes.extend_from_slice(payload);
+    bytes
+}
+
 pub fn udp(src_port: u16, dst_port: u16, payload: &[u8]) -> Vec<u8> {
     let length = (8 + payload.len()) as u16;
     let mut bytes = Vec::new();
