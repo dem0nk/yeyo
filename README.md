@@ -88,10 +88,16 @@ In the picker, `Enter` follows one connection and `s` follows the server.
 
 ## Documentation
 
-- [Usage](docs/src/usage.md): every flag, the live view, piped output
-- [Filters](docs/src/filters.md): the display filter language
-- [Architecture](docs/src/architecture.md): how the pipeline fits together
-- [Contributing](docs/src/contributing.md): setup, checks and conventions
+The full guide is at <https://dem0nk.github.io/yeyo/>:
+
+- [Usage](https://dem0nk.github.io/yeyo/usage.html): every flag, the live
+  view, piped output
+- [Filters](https://dem0nk.github.io/yeyo/filters.html): the display filter
+  language
+- [Architecture](https://dem0nk.github.io/yeyo/architecture.html): how the
+  pipeline fits together
+- [Contributing](https://dem0nk.github.io/yeyo/contributing.html): setup,
+  checks and conventions
 
 ## License
 

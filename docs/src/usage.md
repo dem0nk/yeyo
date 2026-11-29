@@ -79,9 +79,9 @@ for live captures, packets received by the filter and dropped by the kernel.
 | `-w, --write <FILE>`              | Save every captured packet to a `.pcap` file                           |
 | `-f, --capture-filter <BPF>`      | Capture filter in BPF syntax (e.g. `tcp port 80`)                      |
 | `-Y, --display-filter <EXPR>`     | Display filter (see **[Filters](filters.md)**)                         |
-| `-s, --snaplen <N>`               | Keep only the first N bytes of each packet (1–262144, default 262144)  |
+| `-s, --snaplen <BYTES>`           | Keep only the first N bytes of each packet (1–262144, default 262144)  |
 | `-p, --no-promiscuous-mode`       | Don't put the interface into promiscuous mode                          |
-| `-B, --buffer-size <KiB>`         | Kernel buffer size; raise it if the kernel drops packets              |
+| `-B, --buffer-size <KiB>`         | Kernel buffer size in KiB (1–2097151); raise it if packets are dropped |
 | `-D, --list-interfaces`           | List capture interfaces and exit                                       |
 | `-h, --help` / `-V, --version`    | Print help / version                                                   |
 

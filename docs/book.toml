@@ -1,10 +1,11 @@
 [book]
 title = "yeyo"
-description = "A packet sniffer written in Rust"
+description = "Packet sniffer with a live terminal view and Wireshark-style display filters"
 authors = ["Akshay"]
 language = "en"
 src = "src"
 
 [output.html]
+site-url = "/yeyo/"
 git-repository-url = "https://github.com/dem0nk/yeyo"
-edit-url-template = "https://github.com/dem0nk/yeyo/edit/master/docs/{path}"
+edit-url-template = "https://github.com/dem0nk/yeyo/edit/master/docs/src/{path}"
