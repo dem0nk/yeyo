@@ -118,7 +118,8 @@ fn test_display_permission_denied_ok() {
     assert_eq!(
         err.to_string(),
         "cannot open en0: /dev/bpf0: Permission denied\n\
-         hint: capturing needs extra privileges; try running with sudo"
+         hint: capturing needs extra privileges; try running with sudo \
+         (on Windows, as Administrator)"
     );
 }
 

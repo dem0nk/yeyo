@@ -149,7 +149,8 @@ impl fmt::Display for YeyoError {
             YeyoError::PermissionDenied { device, reason } => write!(
                 f,
                 "cannot open {device}: {reason}\n\
-                 hint: capturing needs extra privileges; try running with sudo"
+                 hint: capturing needs extra privileges; try running with sudo \
+                 (on Windows, as Administrator)"
             ),
             YeyoError::Output(reason) => write!(f, "cannot write output: {reason}"),
             YeyoError::DisplayFilter {
