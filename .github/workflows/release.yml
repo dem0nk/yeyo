@@ -141,7 +141,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          sha256sum yeyo-*.tar.gz yeyo-*.zip > SHA256SUMS
+          shopt -s nullglob
+          archives=(yeyo-*.tar.gz yeyo-*.zip)
+          if [ "${#archives[@]}" -ne 6 ]; then
+            echo "expected 6 archives, found ${#archives[@]}: ${archives[*]}"
+            exit 1
+          fi
+          sha256sum "${archives[@]}" > SHA256SUMS
           cat > notes.md <<'EOF'
           Download the archive for your machine, unpack it and run `yeyo`.
 
@@ -175,4 +181,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --title "yeyo $GITHUB_REF_NAME" \
             --notes-file notes.md \
-            yeyo-*.tar.gz SHA256SUMS
+            "${archives[@]}" SHA256SUMS
