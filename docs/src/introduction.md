@@ -26,13 +26,18 @@ capture   →  packet         →  dissect       →  filter     →  render
   Malformed packets become errors, never crashes, and payload text is cleaned
   before it reaches your terminal.
 
-## Requirements
+## Platforms
 
-- Rust toolchain (`cargo`)
-- libpcap: ships with macOS; `libpcap-dev` on Debian/Ubuntu, `libpcap-devel`
-  on Fedora
-- Root, or capture permission, to capture live traffic (see
-  **[Usage](usage.md)**)
+yeyo runs on Linux, macOS and Windows, on both x86-64 and ARM64. Each
+[release](https://github.com/dem0nk/yeyo/releases/latest) has a ready-to-run
+binary for all six; see **[Usage](usage.md#install)**.
+
+- **Linux:** nothing to install; the binary is static.
+- **macOS:** nothing to install; libpcap ships with the system.
+- **Windows:** install [Npcap](https://npcap.com) first.
+
+Capturing live traffic needs root or capture permission. Reading a `.pcap` file
+doesn't.
 
 ## Pages
 

@@ -1,6 +1,96 @@
 # Usage
 
-## Install prerequisites
+## Install
+
+### Download a release
+
+Each [release](https://github.com/dem0nk/yeyo/releases/latest) has a
+ready-to-run binary for six machines:
+
+| File                        | Machine                                   |
+|-----------------------------|-------------------------------------------|
+| `yeyo-linux-amd64.tar.gz`   | Linux, x86-64                             |
+| `yeyo-linux-arm64.tar.gz`   | Linux, ARM64 (Raspberry Pi 4/5, Graviton) |
+| `yeyo-macos-amd64.tar.gz`   | Mac with an Intel chip                    |
+| `yeyo-macos-arm64.tar.gz`   | Mac with Apple silicon (M1 and later)     |
+| `yeyo-windows-amd64.zip`    | Windows, x86-64                           |
+| `yeyo-windows-arm64.zip`    | Windows on ARM                            |
+
+Not sure which one? `uname -sm` prints e.g. `Linux x86_64` (amd64) or
+`Darwin arm64` (Apple silicon). On Windows, Settings → System → About shows
+"x64-based" or "ARM-based".
+
+Every archive holds the `yeyo` binary (`yeyo.exe` on Windows), the README and
+the two licenses.
+
+#### Linux
+
+The Linux binaries are static: they carry everything they need, including
+libpcap, and run on any distribution without installing anything.
+
+```bash
+curl -LO https://github.com/dem0nk/yeyo/releases/latest/download/yeyo-linux-amd64.tar.gz
+tar -xzf yeyo-linux-amd64.tar.gz
+sudo mv yeyo-linux-amd64/yeyo /usr/local/bin/
+yeyo -V
+```
+
+No root? Put it in `~/.local/bin` instead, which most distributions already
+have on your `PATH`.
+
+#### macOS
+
+```bash
+curl -LO https://github.com/dem0nk/yeyo/releases/latest/download/yeyo-macos-arm64.tar.gz
+tar -xzf yeyo-macos-arm64.tar.gz
+sudo mv yeyo-macos-arm64/yeyo /usr/local/bin/
+yeyo -V
+```
+
+yeyo isn't signed with an Apple developer certificate. If you download the
+archive with a browser, macOS marks it as "downloaded from the internet" and
+refuses to start the binary ("cannot be opened because the developer cannot be
+verified"). Remove that mark once:
+
+```bash
+xattr -d com.apple.quarantine /usr/local/bin/yeyo
+```
+
+Files downloaded with `curl`, as above, are never marked.
+
+#### Windows
+
+1. Install [Npcap](https://npcap.com), the capture driver Wireshark also uses.
+   Keep **"Install Npcap in WinPcap API-compatible Mode"** ticked; yeyo looks
+   for its `wpcap.dll`.
+2. Unzip `yeyo-windows-amd64.zip` (or `-arm64`) somewhere, e.g.
+   `C:\Tools\yeyo`.
+3. To run it from any folder, add that folder to `Path`: Start → "Edit
+   environment variables for your account" → `Path` → New.
+4. Open **Windows Terminal** and run `yeyo -D`.
+
+If Windows says **"wpcap.dll was not found"**, Npcap is missing or was
+installed without WinPcap compatibility mode; reinstall it with that option.
+
+Interface names on Windows look like `\Device\NPF_{4F1C…}`. `yeyo -D` lists
+each with a readable description, and yeyo picks a sensible default when `-i`
+is not given, so you rarely need to type one.
+
+#### Check a download
+
+Each release also has a `SHA256SUMS` file. Put it next to the archive and run:
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing          # Linux
+shasum -a 256 -c SHA256SUMS --ignore-missing      # macOS
+```
+
+On Windows, compare `Get-FileHash yeyo-windows-amd64.zip` with the line in
+`SHA256SUMS`.
+
+### Build from source
+
+You need Rust (<https://rustup.rs>) and libpcap's development files.
 
 **macOS:** libpcap is part of the system. Install the Xcode command line tools
 if you haven't already:
@@ -22,17 +112,20 @@ sudo apt install libpcap-dev
 sudo dnf install libpcap-devel
 ```
 
-Rust: <https://rustup.rs>
+**Windows:** install Npcap as above, download the
+[Npcap SDK](https://npcap.com/#download), and set `LIBPCAP_LIBDIR` to its
+`Lib\x64` folder (`Lib\ARM64` on Windows on ARM).
 
-## Build
+Then:
 
 ```bash
 git clone https://github.com/dem0nk/yeyo.git
 cd yeyo
-cargo build --release
+cargo install --path .
 ```
 
-The binary lands at `target/release/yeyo`.
+`cargo install` puts `yeyo` in `~/.cargo/bin`, which rustup adds to your
+`PATH`. `cargo build --release` instead leaves it at `target/release/yeyo`.
 
 ## Permissions
 
@@ -44,27 +137,31 @@ does.
 - **Linux:** run with `sudo`, or grant the binary the capture capability once:
 
   ```bash
-  sudo setcap cap_net_raw,cap_net_admin=eip ./target/release/yeyo
+  sudo setcap cap_net_raw,cap_net_admin=eip "$(which yeyo)"
   ```
+
+- **Windows:** nothing extra by default. If Npcap was installed with
+  "Restrict Npcap driver's access to Administrators only", run Windows
+  Terminal as Administrator.
 
 Without permission yeyo stops with a hint:
 
 ```
 yeyo: cannot open en0: ... Permission denied
-hint: capturing needs extra privileges; try running with sudo
+hint: capturing needs extra privileges; try running with sudo (on Windows, as Administrator)
 ```
 
 ## Run
 
 ```bash
 # list interfaces; the one yeyo picks by default is marked
-./target/release/yeyo -D
+yeyo -D
 
 # capture on the default interface (the first one that is up and connected)
-sudo ./target/release/yeyo
+sudo yeyo
 
 # capture on a specific interface
-sudo ./target/release/yeyo -i en0
+sudo yeyo -i en0
 ```
 
 When yeyo exits it prints capture statistics to stderr: packets captured and,

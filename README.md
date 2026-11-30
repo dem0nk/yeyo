@@ -27,7 +27,40 @@ $ yeyo -r capture.pcap | head -4
 
 ## Install
 
-yeyo needs Rust (<https://rustup.rs>) and libpcap.
+### Download
+
+Prebuilt binaries are on the
+[Releases](https://github.com/dem0nk/yeyo/releases/latest) page:
+
+| File                        | Machine                                   |
+|-----------------------------|-------------------------------------------|
+| `yeyo-linux-amd64.tar.gz`   | Linux, x86-64 (any distro; static binary) |
+| `yeyo-linux-arm64.tar.gz`   | Linux, ARM64 (any distro; static binary)  |
+| `yeyo-macos-amd64.tar.gz`   | Mac with an Intel chip                    |
+| `yeyo-macos-arm64.tar.gz`   | Mac with Apple silicon (M1 and later)     |
+| `yeyo-windows-amd64.zip`    | Windows, x86-64                           |
+| `yeyo-windows-arm64.zip`    | Windows on ARM                            |
+
+Linux and macOS (pick your file):
+
+```bash
+curl -LO https://github.com/dem0nk/yeyo/releases/latest/download/yeyo-linux-amd64.tar.gz
+tar -xzf yeyo-linux-amd64.tar.gz
+sudo mv yeyo-linux-amd64/yeyo /usr/local/bin/
+```
+
+- **macOS:** a binary downloaded with a browser is blocked as "cannot be
+  verified". Run `xattr -d com.apple.quarantine yeyo` once to allow it;
+  downloads made with `curl` aren't affected.
+- **Windows:** install [Npcap](https://npcap.com) first, keeping "WinPcap
+  API-compatible mode" ticked. Then unzip and run `yeyo.exe` from Windows
+  Terminal.
+- **Check a download** against the release's `SHA256SUMS`:
+  `sha256sum -c SHA256SUMS --ignore-missing` (macOS: `shasum -a 256 -c ...`).
+
+### Build from source
+
+You need Rust (<https://rustup.rs>) and libpcap:
 
 ```bash
 xcode-select --install              # macOS (libpcap ships with the system)
@@ -35,19 +68,15 @@ sudo apt install libpcap-dev        # Debian / Ubuntu
 sudo dnf install libpcap-devel      # Fedora
 ```
 
-Then build it:
-
 ```bash
 git clone https://github.com/dem0nk/yeyo.git
 cd yeyo
-cargo build --release               # binary: target/release/yeyo
+cargo install --path .              # or: cargo build --release
 ```
 
-Or install it onto your `PATH`:
-
-```bash
-cargo install --path .
-```
+On Windows, building also needs the
+[Npcap SDK](https://npcap.com/#download); point `LIBPCAP_LIBDIR` at its
+`Lib\x64` folder.
 
 ## Permissions
 
@@ -57,6 +86,8 @@ Reading a file with `-r` needs no special rights. Live capture does:
   the `access_bpf` group.
 - **Linux:** run with `sudo`, or grant the capability once:
   `sudo setcap cap_net_raw,cap_net_admin=eip "$(which yeyo)"`.
+- **Windows:** no extra step, unless Npcap was installed for administrators
+  only; then run the terminal as Administrator.
 
 ## Quick start
 

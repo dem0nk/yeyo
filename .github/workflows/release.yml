@@ -1,0 +1,178 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-amd64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+          - name: macos-amd64
+            os: macos-latest
+            target: x86_64-apple-darwin
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+          - name: windows-amd64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            npcap_lib: x64
+          - name: windows-arm64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            npcap_lib: ARM64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Alpine uses musl and ships a static libpcap, so the binary needs no
+      # libraries on the user's machine and runs on any Linux distro.
+      - name: Build and test (Linux, static)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD":/src -w /src \
+            -e PKG_CONFIG_ALL_STATIC=1 \
+            rust:1-alpine sh -c '
+              apk add -q libpcap-dev pkgconf musl-dev file &&
+              cargo test --release --locked --target ${{ matrix.target }} &&
+              cargo build --release --locked --target ${{ matrix.target }} &&
+              file target/${{ matrix.target }}/release/yeyo | tee /dev/stderr |
+                grep -Eq "statically linked|static-pie linked" &&
+              target/${{ matrix.target }}/release/yeyo -V'
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add ${{ matrix.target }}
+          cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Test (macOS, native target only)
+        if: runner.os == 'macOS' && matrix.target == 'aarch64-apple-darwin'
+        run: |
+          cargo test --release --locked --target ${{ matrix.target }}
+          target/${{ matrix.target }}/release/yeyo -V
+
+      # Npcap's free installer has no silent mode, so CI can't install the
+      # wpcap.dll that yeyo and its tests load; Windows is build-only here.
+      - name: Fetch the Npcap SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          NPCAP_SDK: npcap-sdk-1.17.zip
+          NPCAP_SDK_SHA256: ab7e1a6cb8d07427e0071ec11be380bd9d2bb19ae6ab3f5ede0698c301638258
+        run: |
+          Invoke-WebRequest "https://npcap.com/dist/$env:NPCAP_SDK" -OutFile npcap-sdk.zip
+          $hash = (Get-FileHash npcap-sdk.zip -Algorithm SHA256).Hash
+          if ($hash -ne $env:NPCAP_SDK_SHA256) { throw "Npcap SDK checksum mismatch: $hash" }
+          Expand-Archive npcap-sdk.zip -DestinationPath npcap-sdk
+          "LIBPCAP_LIBDIR=$PWD\npcap-sdk\Lib\${{ matrix.npcap_lib }}" >> $env:GITHUB_ENV
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          rustup target add ${{ matrix.target }}
+          cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Pack (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          dir="yeyo-${{ matrix.name }}"
+          mkdir "$dir"
+          cp "target/${{ matrix.target }}/release/yeyo" README.md LICENSE-MIT LICENSE-APACHE "$dir/"
+          tar -czf "$dir.tar.gz" "$dir"
+
+      - name: Pack (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = "yeyo-${{ matrix.name }}"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/yeyo.exe", README.md, LICENSE-MIT, LICENSE-APACHE $dir
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            yeyo-*.tar.gz
+            yeyo-*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches Cargo.toml
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum yeyo-*.tar.gz yeyo-*.zip > SHA256SUMS
+          cat > notes.md <<'EOF'
+          Download the archive for your machine, unpack it and run `yeyo`.
+
+          | File | Machine |
+          |------|---------|
+          | `linux-amd64` | Linux, x86-64 (any distro; static binary) |
+          | `linux-arm64` | Linux, ARM64 (any distro; static binary) |
+          | `macos-amd64` | Mac with an Intel chip |
+          | `macos-arm64` | Mac with Apple silicon (M1 and later) |
+          | `windows-amd64` | Windows, x86-64 |
+          | `windows-arm64` | Windows on ARM |
+
+          ```bash
+          tar -xzf yeyo-linux-amd64.tar.gz
+          sudo ./yeyo-linux-amd64/yeyo
+          ```
+
+          **Windows:** install [Npcap](https://npcap.com) first (keep
+          "WinPcap API-compatible mode" ticked), then unzip and run
+          `yeyo.exe` from Windows Terminal. If Npcap was installed for
+          administrators only, run the terminal as Administrator.
+
+          **macOS:** if the archive was downloaded with a browser, run
+          `xattr -d com.apple.quarantine yeyo` once before starting it.
+
+          Check a download with `sha256sum -c SHA256SUMS --ignore-missing`
+          (macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`).
+
+          Full guide: https://dem0nk.github.io/yeyo/usage.html
+          EOF
+          gh release create "$GITHUB_REF_NAME" \
+            --title "yeyo $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            yeyo-*.tar.gz SHA256SUMS

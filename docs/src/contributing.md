@@ -86,3 +86,30 @@ the reasons.
 - Note any new dependency and why it's needed; yeyo keeps its dependency list
   lean.
 
+
+## Releasing
+
+`master` only collects finished work; merging a PR doesn't publish anything.
+A release is made on purpose, from a tag:
+
+1. Open a PR that bumps `version` in `Cargo.toml` (e.g. `0.1.0` → `0.2.0`)
+   and merge it once the checks pass.
+2. Tag that commit on `master` and push the tag:
+
+   ```bash
+   git switch master && git pull
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+3. The `release` workflow builds the six archives and publishes them, with a
+   `SHA256SUMS` file, as GitHub Release `v0.2.0`.
+
+The tag must match `Cargo.toml` (`v0.2.0` ↔ `0.2.0`); otherwise the release
+job stops before publishing. Every PR runs the same six builds as checks, so a
+tagged commit has already been built once.
+
+The Linux binaries are built in an Alpine container against musl and a static
+libpcap, so they run on any distribution. Windows is built against the Npcap
+SDK but not tested in CI: Npcap's free installer has no silent mode, so the
+runner can't install the `wpcap.dll` that yeyo needs to start.

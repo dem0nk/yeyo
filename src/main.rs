@@ -50,8 +50,10 @@ Keys (live view):
 Permissions:
   Live capture needs root: run with sudo. On Linux you can instead run
   'sudo setcap cap_net_raw,cap_net_admin=eip yeyo' once; on macOS,
-  Wireshark's ChmodBPF lets the access_bpf group capture. Reading a file
-  with -r needs no privileges.";
+  Wireshark's ChmodBPF lets the access_bpf group capture. On Windows,
+  install Npcap (npcap.com) first; if it was installed for administrators
+  only, run yeyo as Administrator. Reading a file with -r needs no
+  privileges.";
 
 /// Packet sniffer with a live terminal view and Wireshark-style display filters
 #[derive(Parser)]
