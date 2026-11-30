@@ -52,7 +52,8 @@ jobs:
               apk add -q libpcap-dev pkgconf musl-dev file &&
               cargo test --release --locked --target ${{ matrix.target }} &&
               cargo build --release --locked --target ${{ matrix.target }} &&
-              file target/${{ matrix.target }}/release/yeyo | grep -q "statically linked" &&
+              file target/${{ matrix.target }}/release/yeyo | tee /dev/stderr |
+                grep -Eq "statically linked|static-pie linked" &&
               target/${{ matrix.target }}/release/yeyo -V'
 
       - name: Build (macOS)
