@@ -54,9 +54,15 @@ fn test_time_max_seconds_ok() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn test_time_negative_seconds_is_unknown_ok() -> Result<(), Box<dyn Error>> {
-    let frame = time_of("time_neg_sec", u32::MAX, 0)?;
-    assert_eq!(frame.time, None);
+fn test_time_top_bit_seconds_ok() -> Result<(), Box<dyn Error>> {
+    // Older libpcap reads savefile seconds as signed (-1 here), newer as unsigned (year 2106).
+    let frame = time_of("time_top_sec", u32::MAX, 0)?;
+    let unsigned = UNIX_EPOCH + Duration::from_secs(u64::from(u32::MAX));
+    assert!(
+        frame.time.is_none() || frame.time == Some(unsigned),
+        "unexpected time: {:?}",
+        frame.time
+    );
     assert_eq!(frame.data, vec![1, 2, 3]);
     Ok(())
 }
