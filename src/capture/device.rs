@@ -2,6 +2,8 @@ use crate::error::YeyoError;
 use pcap::{ConnectionStatus, Device};
 use std::fmt;
 
+const WAN_MINIPORT: &str = "WAN Miniport";
+
 /// A capture interface as listed by `-D`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Interface {
@@ -44,7 +46,8 @@ pub fn device(name: Option<&str>) -> Result<Device, YeyoError> {
     }
 }
 
-/// Picks the first device that is up, running, connected and not loopback.
+/// Picks the first device that is up, running, connected, not loopback and not
+/// a Windows WAN Miniport adapter.
 ///
 /// # Errors
 ///
@@ -89,6 +92,16 @@ fn is_usable(d: &Device) -> bool {
         && d.flags.is_running()
         && !d.flags.is_loopback()
         && d.flags.connection_status == ConnectionStatus::Connected
+        && !is_wan_miniport(d)
+}
+
+// Windows lists its internal WAN Miniport adapters as up and connected, often
+// first, but they carry no real traffic.
+fn is_wan_miniport(d: &Device) -> bool {
+    d.desc.as_deref().is_some_and(|desc| {
+        desc.get(..WAN_MINIPORT.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(WAN_MINIPORT))
+    })
 }
 
 fn labels(d: &Device) -> Vec<&'static str> {

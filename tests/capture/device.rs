@@ -14,6 +14,31 @@ fn dev(name: &str, if_flags: IfFlags, status: ConnectionStatus) -> Device {
     }
 }
 
+fn described(name: &str, desc: &str) -> Device {
+    Device {
+        desc: Some(desc.to_string()),
+        ..dev(name, up(), ConnectionStatus::Connected)
+    }
+}
+
+// The adapter list Npcap reports in a Windows VM, in its order.
+fn windows_list() -> Vec<Device> {
+    vec![
+        described("\\Device\\NPF_{234D}", "WAN Miniport (Network Monitor)"),
+        described("\\Device\\NPF_{0216}", "WAN Miniport (IPv6)"),
+        described("\\Device\\NPF_{0C9F}", "WAN Miniport (IP)"),
+        described("\\Device\\NPF_{3216}", "Parallels VirtIO Ethernet Adapter"),
+        Device {
+            desc: Some("Adapter for loopback traffic capture".to_string()),
+            ..dev(
+                "\\Device\\NPF_Loopback",
+                up() | IfFlags::LOOPBACK,
+                ConnectionStatus::Connected,
+            )
+        },
+    ]
+}
+
 fn up() -> IfFlags {
     IfFlags::UP | IfFlags::RUNNING
 }
@@ -201,4 +226,51 @@ fn test_interface_display_bare_ok() {
         ConnectionStatus::Unknown,
     )]);
     assert_eq!(list[0].to_string(), "down0");
+}
+
+#[test]
+fn test_first_connected_skips_wan_miniport_ok() {
+    assert_eq!(pick(windows_list()), Ok("\\Device\\NPF_{3216}".to_string()));
+}
+
+#[test]
+fn test_first_connected_wan_miniport_any_case_ok() {
+    let devices = vec![
+        described("wan", "wan miniport (SSTP)"),
+        described("eth", "Intel Ethernet"),
+    ];
+    assert_eq!(pick(devices), Ok("eth".to_string()));
+}
+
+#[test]
+fn test_first_connected_wan_miniport_only_as_prefix_ok() {
+    let devices = vec![described("eth", "Ethernet (not a WAN Miniport)")];
+    assert_eq!(pick(devices), Ok("eth".to_string()));
+}
+
+#[test]
+fn test_first_connected_short_description_ok() {
+    let devices = vec![described("eth", "WAN")];
+    assert_eq!(pick(devices), Ok("eth".to_string()));
+}
+
+#[test]
+fn test_first_connected_only_wan_miniports_err() {
+    let devices = vec![
+        described("a", "WAN Miniport (IP)"),
+        described("b", "WAN Miniport (IPv6)"),
+    ];
+    assert_eq!(pick(devices), Err(YeyoError::NoDevice));
+}
+
+#[test]
+fn test_describe_windows_marks_real_adapter_ok() {
+    let list = capture::describe(windows_list());
+    let defaults: Vec<&str> = list
+        .iter()
+        .filter(|i| i.default)
+        .map(|i| i.name.as_str())
+        .collect();
+    assert_eq!(defaults, vec!["\\Device\\NPF_{3216}"]);
+    assert_eq!(list.len(), 5);
 }

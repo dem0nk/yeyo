@@ -1,0 +1,7 @@
+# Link the C runtime into yeyo.exe, so it doesn't need VCRUNTIME140.dll: that
+# DLL may be missing, or built for the wrong CPU on Windows on ARM.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
