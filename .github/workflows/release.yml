@@ -40,15 +40,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pick the version label
-        shell: bash
-        run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            echo "VERSION=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
-          else
-            echo "VERSION=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-          fi
-
       # Alpine uses musl and ships a static libpcap, so the binary needs no
       # libraries on the user's machine and runs on any Linux distro.
       - name: Build and test (Linux, static)
@@ -101,7 +92,7 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          dir="yeyo-$VERSION-${{ matrix.name }}"
+          dir="yeyo-${{ matrix.name }}"
           mkdir "$dir"
           cp "target/${{ matrix.target }}/release/yeyo" README.md LICENSE-MIT LICENSE-APACHE "$dir/"
           tar -czf "$dir.tar.gz" "$dir"
@@ -110,7 +101,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $dir = "yeyo-$env:VERSION-${{ matrix.name }}"
+          $dir = "yeyo-${{ matrix.name }}"
           New-Item -ItemType Directory $dir | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/yeyo.exe", README.md, LICENSE-MIT, LICENSE-APACHE $dir
           Compress-Archive -Path $dir -DestinationPath "$dir.zip"
@@ -164,9 +155,8 @@ jobs:
           | `windows-arm64` | Windows on ARM |
 
           ```bash
-          tar -xzf yeyo-*-linux-amd64.tar.gz
-          cd yeyo-*-linux-amd64
-          sudo ./yeyo
+          tar -xzf yeyo-linux-amd64.tar.gz
+          sudo ./yeyo-linux-amd64/yeyo
           ```
 
           **Windows:** install [Npcap](https://npcap.com) first (keep
@@ -174,8 +164,13 @@ jobs:
           `yeyo.exe` from Windows Terminal. If Npcap was installed for
           administrators only, run the terminal as Administrator.
 
+          **macOS:** if the archive was downloaded with a browser, run
+          `xattr -d com.apple.quarantine yeyo` once before starting it.
+
           Check a download with `sha256sum -c SHA256SUMS --ignore-missing`
           (macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`).
+
+          Full guide: https://dem0nk.github.io/yeyo/usage.html
           EOF
           gh release create "$GITHUB_REF_NAME" \
             --title "yeyo $GITHUB_REF_NAME" \
