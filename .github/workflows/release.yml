@@ -88,6 +88,19 @@ jobs:
           rustup target add ${{ matrix.target }}
           cargo build --release --locked --target ${{ matrix.target }}
 
+      # yeyo.exe must load only Windows' own DLLs and Npcap's wpcap.dll; a C
+      # runtime DLL dependency breaks it on machines without a matching copy.
+      - name: Check the C runtime is linked in (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = "target/${{ matrix.target }}/release/yeyo.exe"
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe))
+          foreach ($dll in "VCRUNTIME140.dll", "api-ms-win-crt-") {
+            if ($text.Contains($dll)) { throw "yeyo.exe still imports $dll" }
+          }
+          if (-not $text.Contains("wpcap.dll")) { throw "yeyo.exe does not import wpcap.dll" }
+
       - name: Pack (Linux, macOS)
         if: runner.os != 'Windows'
         shell: bash
