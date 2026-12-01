@@ -112,6 +112,8 @@ pub enum YeyoError {
         /// What is wrong.
         reason: String,
     },
+    /// A `--keywords` list is invalid; holds what is wrong.
+    Keywords(String),
 }
 
 impl fmt::Display for YeyoError {
@@ -153,6 +155,7 @@ impl fmt::Display for YeyoError {
                  (on Windows, as Administrator)"
             ),
             YeyoError::Output(reason) => write!(f, "cannot write output: {reason}"),
+            YeyoError::Keywords(reason) => write!(f, "invalid keywords: {reason}"),
             YeyoError::DisplayFilter {
                 expr,
                 column,

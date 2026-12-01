@@ -217,12 +217,14 @@ fn test_read_snaplen_cut_frames_marked_ok() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-const FLAGS: [&str; 11] = [
+const FLAGS: [&str; 13] = [
     "--interface <NAME>",
     "--read <FILE>",
     "--write <FILE>",
     "--capture-filter <BPF>",
     "--display-filter <EXPR>",
+    "--keywords <LIST>",
+    "--keywords-file <FILE>",
     "--snaplen <BYTES>",
     "--no-promiscuous-mode",
     "--buffer-size <KiB>",
@@ -309,6 +311,7 @@ fn test_long_help_sections_ok() -> Result<(), Box<dyn Error>> {
         "Output:",
         "Display filter (-Y):",
         "Keys (live view):",
+        "Keywords (live view):",
         "Permissions:",
     ] {
         assert!(text.contains(section), "--help is missing {section}");
@@ -359,4 +362,68 @@ fn test_help_fits_80_columns_ok() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+#[test]
+fn test_keywords_invalid_err() -> Result<(), Box<dyn Error>> {
+    rejected(&["-k", "pin,,user"], "keyword 2 is empty")?;
+    rejected(&["--keywords", "my pin"], "printable ASCII")
+}
+
+#[test]
+fn test_keywords_conflict_with_list_err() -> Result<(), Box<dyn Error>> {
+    rejected(&["-D", "-k", "pin"], "--keywords")
+}
+
+#[test]
+fn test_keywords_accepted_ok() -> Result<(), Box<dyn Error>> {
+    accepted(&["-i", "yeyo-no-such-device", "-k", "pin, user"])
+}
+
+#[test]
+fn test_keywords_file_accepted_ok() -> Result<(), Box<dyn Error>> {
+    let path = common::temp_file("cli_keywords", b"# words\npin\notp\n")?;
+    let path_arg = path.to_string_lossy().to_string();
+    let result = accepted(&["-i", "yeyo-no-such-device", "-K", &path_arg, "-k", "pam"]);
+    std::fs::remove_file(&path)?;
+    result
+}
+
+#[test]
+fn test_keywords_file_bad_line_exits_err() -> Result<(), Box<dyn Error>> {
+    let path = common::temp_file("cli_keywords_bad", b"pin\nmy pin\n")?;
+    let out = yeyo(&["-i", "yeyo-no-such-device", "-K", &path.to_string_lossy()])?;
+    std::fs::remove_file(&path)?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "stderr: {stderr}");
+    assert!(
+        stderr.starts_with("yeyo: invalid keywords: "),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("line 2 may only use printable ASCII"),
+        "stderr: {stderr}"
+    );
+    assert!(
+        !stderr.contains("yeyo-no-such-device"),
+        "opened the device first: {stderr}"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_keywords_file_missing_exits_err() -> Result<(), Box<dyn Error>> {
+    let out = yeyo(&["-K", "/nonexistent/yeyo-words.txt"])?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "stderr: {stderr}");
+    assert!(
+        stderr.contains("cannot read /nonexistent/yeyo-words.txt"),
+        "stderr: {stderr}"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_keywords_file_conflicts_with_list_err() -> Result<(), Box<dyn Error>> {
+    rejected(&["-D", "-K", "words.txt"], "--keywords-file")
 }

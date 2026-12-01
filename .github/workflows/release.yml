@@ -162,7 +162,24 @@ jobs:
           fi
           sha256sum "${archives[@]}" > SHA256SUMS
           cat > notes.md <<'EOF'
-          Download the archive for your machine, unpack it and run `yeyo`.
+          ## Install
+
+          **Linux and macOS:**
+
+          ```bash
+          curl -fsSL https://raw.githubusercontent.com/dem0nk/yeyo/master/install.sh | sh
+          ```
+
+          **Windows** (PowerShell; install [Npcap](https://npcap.com/#download) first,
+          keeping "WinPcap API-compatible Mode" ticked):
+
+          ```powershell
+          irm https://raw.githubusercontent.com/dem0nk/yeyo/master/install.ps1 | iex
+          ```
+
+          Already installed? Run the same command to update.
+
+          ## Manual download
 
           | File | Machine |
           |------|---------|
@@ -178,18 +195,16 @@ jobs:
           sudo ./yeyo-linux-amd64/yeyo
           ```
 
-          **Windows:** install [Npcap](https://npcap.com) first (keep
-          "WinPcap API-compatible mode" ticked), then unzip and run
-          `yeyo.exe` from Windows Terminal. If Npcap was installed for
-          administrators only, run the terminal as Administrator.
+          - **macOS:** if the archive was downloaded with a browser, run
+            `xattr -d com.apple.quarantine yeyo` once before starting it.
+          - **Windows:** unzip and run `yeyo.exe` from Windows Terminal. If
+            Npcap was installed for administrators only, run the terminal as
+            Administrator.
+          - **Verify** with `sha256sum -c SHA256SUMS --ignore-missing`
+            (macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`).
 
-          **macOS:** if the archive was downloaded with a browser, run
-          `xattr -d com.apple.quarantine yeyo` once before starting it.
-
-          Check a download with `sha256sum -c SHA256SUMS --ignore-missing`
-          (macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`).
-
-          Full guide: https://dem0nk.github.io/yeyo/usage.html
+          Installation guide: https://dem0nk.github.io/yeyo/getting-started/installation.html
+          Documentation: https://dem0nk.github.io/yeyo/
           EOF
           gh release create "$GITHUB_REF_NAME" \
             --title "yeyo $GITHUB_REF_NAME" \

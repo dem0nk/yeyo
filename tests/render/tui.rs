@@ -1358,6 +1358,205 @@ fn test_highlight_secret_drawn_in_secret_style_ok() -> Result<(), Box<dyn Error>
 }
 
 #[test]
+fn test_highlight_keyword_drawn_found_ok() -> Result<(), Box<dyn Error>> {
+    let mut view = View::default().with_keywords("pam,pin".parse()?);
+    send(
+        &mut view,
+        CLIENT,
+        SERVER,
+        b"GET /pam HTTP/1.1\r\nHost: a.com\r\n\r\nzz=1&pin=4321",
+    )?;
+
+    let buffer = drawn(&view)?;
+    let found = last_cell_style(&buffer, "pam").ok_or("keyword not drawn")?;
+    let (color, modifier) = last_style_of(&buffer, "4321").ok_or("secret not drawn")?;
+
+    assert_eq!(found, (Color::Black, Color::Indexed(228)));
+    assert_eq!(color, SECRET_COLOR);
+    assert!(modifier.contains(Modifier::UNDERLINED));
+    Ok(())
+}
+
+fn last_cell_style(buffer: &Buffer, needle: &str) -> Option<(Color, Color)> {
+    let cells = &buffer.content;
+    let wanted: Vec<String> = needle.chars().map(String::from).collect();
+    (0..=cells.len().saturating_sub(wanted.len()))
+        .rev()
+        .find(|&i| {
+            wanted.iter().enumerate().all(|(j, c)| {
+                cells
+                    .get(i + j)
+                    .is_some_and(|cell| cell.symbol() == c.as_str())
+            })
+        })
+        .map(|i| (cells[i].fg, cells[i].bg))
+}
+
+fn rows(view: &View, width: u16) -> Result<Vec<String>, Box<dyn Error>> {
+    let text = screen(view, width, 20)?;
+    let chars: Vec<char> = text.chars().collect();
+    Ok(chars
+        .chunks(usize::from(width))
+        .map(|row| row.iter().collect())
+        .collect())
+}
+
+fn many(count: usize) -> Result<View, Box<dyn Error>> {
+    let words: Vec<String> = (0..count).map(|i| format!("keyword{i}")).collect();
+    Ok(View::default().with_keywords(words.join(",").parse()?))
+}
+
+#[test]
+fn test_keywords_box_beside_filter_ok() -> Result<(), Box<dyn Error>> {
+    let view = View::default().with_keywords("pam,boom".parse()?);
+    let rows = rows(&view, 120)?;
+
+    assert!(rows[0].contains(" filter ") && rows[0].contains(" keywords (9) "));
+    assert!(rows[1].contains("capture") && rows[1].contains("pass  pwd  token"));
+    assert!(rows[2].contains("follow none") && rows[2].contains("auth  pam  boom"));
+    Ok(())
+}
+
+#[test]
+fn test_keywords_box_all_fit_shows_hint_ok() -> Result<(), Box<dyn Error>> {
+    let rows = rows(&View::default(), 200)?;
+
+    assert!(rows[0].contains(" keywords (7) "));
+    assert!(rows[1].contains("pass  pwd  token  secret  apikey  api_key  auth"));
+    assert!(rows[2].contains("w lists all"));
+    Ok(())
+}
+
+#[test]
+fn test_keywords_box_hidden_when_narrow_ok() -> Result<(), Box<dyn Error>> {
+    let view = View::default();
+
+    assert!(!rows(&view, 99)?[0].contains("keywords"));
+    assert!(rows(&view, 100)?[0].contains("keywords"));
+    Ok(())
+}
+
+#[test]
+fn test_keywords_box_grows_then_caps_ok() -> Result<(), Box<dyn Error>> {
+    let width_of = |rows: &[String]| -> Option<usize> {
+        let top = &rows[0];
+        let start = top.find(" keywords (")?;
+        let corner = top[..start].rfind('╭')?;
+        Some(top[corner..].chars().count())
+    };
+
+    let small = width_of(&rows(&View::default(), 200)?).ok_or("no box")?;
+    let capped = width_of(&rows(&many(20)?, 200)?).ok_or("no box")?;
+    assert!(small < capped, "{small} vs {capped}");
+    assert_eq!(capped, 80);
+    Ok(())
+}
+
+#[test]
+fn test_keywords_box_shows_more_count_ok() -> Result<(), Box<dyn Error>> {
+    let rows = rows(&many(20)?, 120)?;
+
+    assert!(rows[0].contains(" keywords (27) "));
+    assert!(rows[2].contains(" more · w"));
+    assert!(!rows[2].contains("keyword19"));
+    Ok(())
+}
+
+fn word_list_title(rows: &[String]) -> Option<String> {
+    rows.iter().find_map(|row| {
+        let start = row.find(" keywords ")?;
+        let rest = &row[start + 1..];
+        let end = rest.find(" of ")?;
+        let total_end = rest[end + 4..].find(' ')?;
+        Some(rest[..end + 4 + total_end].to_string())
+    })
+}
+
+#[test]
+fn test_word_list_opens_and_closes_ok() -> Result<(), Box<dyn Error>> {
+    let mut view = View::default();
+    assert!(word_list_title(&rows(&view, 100)?).is_none());
+
+    key(&mut view, KeyCode::Char('w'));
+    let open = rows(&view, 100)?;
+    assert_eq!(word_list_title(&open).as_deref(), Some("keywords 1–7 of 7"));
+    assert!(open.iter().any(|row| row.contains("▶ pass")));
+    assert!(open[19].contains("close"));
+
+    key(&mut view, KeyCode::Esc);
+    assert!(word_list_title(&rows(&view, 100)?).is_none());
+    key(&mut view, KeyCode::Char('w'));
+    key(&mut view, KeyCode::Char('w'));
+    assert!(word_list_title(&rows(&view, 100)?).is_none());
+    Ok(())
+}
+
+#[test]
+fn test_word_list_scrolls_thousands_ok() -> Result<(), Box<dyn Error>> {
+    let mut view = many(5000)?;
+    key(&mut view, KeyCode::Char('w'));
+    let first = rows(&view, 100)?;
+    let title = word_list_title(&first).ok_or("no list")?;
+    assert!(title.starts_with("keywords 1–"), "{title}");
+    assert!(title.ends_with(" of 5007"), "{title}");
+
+    key(&mut view, KeyCode::End);
+    let last = rows(&view, 100)?;
+    assert!(last.iter().any(|row| row.contains("▶ keyword4999")));
+    assert!(
+        word_list_title(&last)
+            .ok_or("no list")?
+            .contains("–5007 of 5007")
+    );
+
+    key(&mut view, KeyCode::Home);
+    key(&mut view, KeyCode::PageDown);
+    key(&mut view, KeyCode::Char('j'));
+    key(&mut view, KeyCode::Char('k'));
+    key(&mut view, KeyCode::Down);
+    let paged = rows(&view, 100)?;
+    let marked = paged
+        .iter()
+        .find_map(|row| row.split("▶ ").nth(1))
+        .ok_or("no selection")?;
+    assert!(!marked.starts_with("pass"), "{marked}");
+    Ok(())
+}
+
+#[test]
+fn test_word_list_stops_at_ends_ok() -> Result<(), Box<dyn Error>> {
+    let mut view = View::default();
+    key(&mut view, KeyCode::Char('w'));
+    key(&mut view, KeyCode::Up);
+    key(&mut view, KeyCode::PageUp);
+    assert!(rows(&view, 100)?.iter().any(|row| row.contains("▶ pass")));
+    for _ in 0..20 {
+        key(&mut view, KeyCode::Down);
+    }
+    key(&mut view, KeyCode::PageDown);
+    assert!(rows(&view, 100)?.iter().any(|row| row.contains("▶ auth")));
+    Ok(())
+}
+
+#[test]
+fn test_word_list_q_quits_ok() {
+    let mut view = View::default();
+    key(&mut view, KeyCode::Char('w'));
+    assert_eq!(key(&mut view, KeyCode::Char('q')), Flow::Quit);
+}
+
+#[test]
+fn test_word_list_keeps_following_ok() -> Result<(), Box<dyn Error>> {
+    let mut view = View::default();
+    send(&mut view, CLIENT, SERVER, b"hello")?;
+    follow(&mut view);
+    key(&mut view, KeyCode::Char('w'));
+    key(&mut view, KeyCode::Esc);
+    assert!(rows(&view, 100)?[2].contains("following"));
+    Ok(())
+}
+
+#[test]
 fn test_highlight_method_keeps_side_colour_and_adds_bold_ok() -> Result<(), Box<dyn Error>> {
     let mut view = View::default();
     send(&mut view, CLIENT, SERVER, b"DELETE /x HTTP/1.1\r\n\r\n")?;

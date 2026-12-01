@@ -1,5 +1,10 @@
 # Architecture
 
+A map of yeyo's code for contributors. For setup, checks and conventions, see
+[CONTRIBUTING.md](https://github.com/dem0nk/yeyo/blob/master/CONTRIBUTING.md).
+
+## The pipeline
+
 yeyo is a linear pipeline. Each stage does one job and passes typed data to the
 next. `render` never talks to libpcap, and `packet` never knows libpcap exists.
 
@@ -13,7 +18,7 @@ capture  →  packet  →  dissect  →  filter  →  render
 | packet  | `src/packet`   | Parse raw bytes: Ethernet/VLAN, loopback, raw IP, IPv4, IPv6, TCP, UDP, ICMP, ICMPv6, ARP |
 | dissect | `src/dissect`  | Parse payloads: HTTP/1.x requests and responses, urlencoded forms  |
 | filter  | `src/filter`   | Lex, parse and evaluate `-Y` display-filter expressions            |
-| render  | `src/render`   | The live TUI (ratatui), or one line per packet when piped          |
+| render  | `src/render`   | The live TUI (ratatui) with keyword highlighting, or one line per packet when piped |
 
 `main.rs` parses the arguments and wires the stages together. Errors for every
 stage live in one `YeyoError` type in `src/error.rs`.
@@ -56,8 +61,13 @@ stage live in one `YeyoError` type in `src/error.rs`.
   `Malformed`. Neither crashes yeyo; property tests feed the parser random and
   mutated bytes to check this.
 - **Bounded work on hostile input.** HTTP headers (64), form pairs (64), filter
-  length (1024) and nesting (32), the stream (64 KiB) and the conversation
-  table (128) all have caps.
+  length (1024) and nesting (32), the stream (64 KiB), the conversation
+  table (128) and keywords (100,000, from a file of at most 10 MiB) all have
+  caps.
+- **One pass for every keyword.** All keywords are compiled into a single
+  [Aho-Corasick](https://docs.rs/aho-corasick) automaton at startup, so
+  highlighting costs one scan of the text however many keywords there are.
+  The keyword list window draws only its visible rows.
 - **Untrusted text is cleaned.** Control and bidirectional-override characters
   in payloads, hostnames and filter text are shown as `.`, so captured data
   can't take over the terminal.
@@ -69,6 +79,8 @@ stage live in one `YeyoError` type in `src/error.rs`.
 ```
 yeyo/
 ├── Cargo.toml
+├── install.sh           # one-line installer for Linux and macOS
+├── install.ps1          # one-line installer for Windows
 ├── src/
 │   ├── lib.rs           # declares the modules
 │   ├── main.rs          # CLI args, wiring, running
@@ -78,10 +90,12 @@ yeyo/
 │   ├── dissect/         # http.rs, form.rs
 │   ├── filter/          # lexer.rs, parser.rs, eval.rs
 │   └── render/          # tui.rs, lines.rs, summary.rs, stream.rs,
-│                        # conversations.rs, picker.rs, highlight.rs, text.rs, theme.rs
+│                        # conversations.rs, picker.rs, highlight.rs,
+│                        # keywords.rs, wordlist.rs, text.rs, theme.rs
 ├── tests/               # one folder per module (tests/packet/, tests/filter/, …),
 │                        # shared helpers in tests/common/
-└── docs/                # this book (mdBook)
+├── docs/                # this documentation (mdBook)
+└── .github/workflows/   # release builds, installer tests and the docs site
 ```
 
 ## Known limits
@@ -91,9 +105,3 @@ yeyo/
 - HTTP/1.x only; HTTPS payloads are encrypted and show as unreadable text.
 - ARP is parsed for Ethernet/IPv4 only.
 - Link types: Ethernet, BSD loopback, raw IP.
-
-## Origin
-
-Ported and expanded from a 2010 C libpcap tutorial (`sniffer.c`). The C version
-printed headers and a hex dump inline during capture. yeyo adds typed parsing,
-a display-filter engine, payload dissection and a live view, in safe Rust.

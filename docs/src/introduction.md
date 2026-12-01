@@ -1,47 +1,67 @@
 # yeyo
 
-A packet sniffer written in Rust. yeyo captures packets with libpcap, parses
-them into typed structures, lets you narrow them down with a Wireshark-style
-display filter, and shows them in a live terminal view, or as one line per
-packet when its output is piped.
+<p class="lead">
+A packet sniffer for the terminal. yeyo captures live traffic or reads a
+<code>.pcap</code> file, shows it in a full-screen live view, and narrows it
+down with Wireshark-style display filters.
+</p>
 
-## What it does
+<img class="screenshot" src="images/live-view.gif" alt="yeyo's live view following an HTTP conversation">
 
-```
-capture   →  packet         →  dissect       →  filter     →  render
-(libpcap)    (Ethernet, IP,     (HTTP, form      (-Y expr)     (live TUI, or
-              TCP, UDP, ICMP,    bodies)                        plain lines)
-              ARP)
+```bash
+sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
 ```
 
-- **Live view.** The latest packet, its payload, and a "follow" stream that
-  puts a whole conversation's text in one place, coloured by client and server.
-  HTTP methods and headers are highlighted, and likely secrets (auth headers,
-  cookies, password and token fields) are underlined.
-- **Two filters.** A BPF capture filter (`-f`) runs in the kernel before yeyo
-  sees anything. A display filter (`-Y`) runs on parsed packets and can look at
-  HTTP fields.
-- **Files.** Read a `.pcap` file with `-r`, save a capture with `-w`.
-- **Safe with hostile traffic.** Every parser checks lengths before reading.
-  Malformed packets become errors, never crashes, and payload text is cleaned
-  before it reaches your terminal.
+## Features
+
+- **Live view.** The newest packet, its payload as text, and a scrolling
+  stream of TCP and UDP payloads, with client and server in different colours.
+- **Follow a conversation.** Pick one connection, or every connection to a
+  server, and see only its traffic.
+- **Display filters.** `ip.addr == 10.0.0.0/8 && tcp.port == 443`, with HTTP
+  fields such as `http.host` and `http.request.method`.
+- **Capture filters.** Standard BPF (`tcp port 80`), applied in the kernel
+  before yeyo sees a packet.
+- **Keywords.** Credential-like words are highlighted wherever they appear,
+  and the values of matching form fields are underlined. Add your own with
+  `-k`, or a wordlist file with `-K`.
+- **Scriptable.** Piped into another program, yeyo prints one line per packet.
+- **Files.** Read `.pcap` files with `-r`; save captures with `-w`.
+- **Safe with hostile traffic.** Every parser checks lengths before reading,
+  malformed packets are reported instead of crashing yeyo, and payload text is
+  cleaned before it reaches your terminal.
+
+## Protocols
+
+| Layer       | Protocols                                         |
+|-------------|---------------------------------------------------|
+| Link        | Ethernet (with VLAN tags), BSD loopback, raw IP   |
+| Network     | IPv4, IPv6 (with extension headers), ARP          |
+| Transport   | TCP, UDP, ICMP, ICMPv6                            |
+| Application | HTTP/1.x requests and responses, URL-encoded forms |
 
 ## Platforms
 
-yeyo runs on Linux, macOS and Windows, on both x86-64 and ARM64. Each
-[release](https://github.com/dem0nk/yeyo/releases/latest) has a ready-to-run
-binary for all six; see **[Usage](usage.md#install)**.
+yeyo runs on Linux, macOS and Windows, on x86-64 and ARM64. Every release has
+a ready-to-run binary for each.
 
-- **Linux:** nothing to install; the binary is static.
-- **macOS:** nothing to install; libpcap ships with the system.
-- **Windows:** install [Npcap](https://npcap.com) first.
+| Platform | Needs                                                   |
+|----------|---------------------------------------------------------|
+| Linux    | Nothing. The binary is static and runs on any distro.   |
+| macOS    | Nothing. libpcap ships with the system.                 |
+| Windows  | [Npcap](https://npcap.com), the capture driver Wireshark uses. |
 
-Capturing live traffic needs root or capture permission. Reading a `.pcap` file
-doesn't.
+## Where to go next
 
-## Pages
+| If you want to…                         | Read                                                       |
+|-----------------------------------------|------------------------------------------------------------|
+| Install yeyo                            | [Installation](getting-started/installation.md)            |
+| Learn the basics in five minutes        | [Your first capture](getting-started/first-capture.md)     |
+| Find a flag, field or key               | [Reference](reference/options.md)                          |
+| Fix an error                            | [Troubleshooting](troubleshooting.md)                      |
+| Contribute                              | [CONTRIBUTING.md](https://github.com/dem0nk/yeyo/blob/master/CONTRIBUTING.md) and [Architecture](architecture.md) |
 
-- **[Usage](usage.md)**: install, run, options, the live view
-- **[Filters](filters.md)**: the display-filter language, every field and operator
-- **[Architecture](architecture.md)**: how the pipeline and modules fit together
-- **[Contributing](contributing.md)**: dev setup, conventions, where things go
+yeyo is free software, licensed under either of
+[MIT](https://github.com/dem0nk/yeyo/blob/master/LICENSE-MIT) or
+[Apache-2.0](https://github.com/dem0nk/yeyo/blob/master/LICENSE-APACHE), at
+your option.

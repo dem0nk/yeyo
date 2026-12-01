@@ -1,6 +1,6 @@
 [package]
 name = "yeyo"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 description = "Packet sniffer with a live terminal view and Wireshark-style display filters"
 license = "MIT OR Apache-2.0"
@@ -10,6 +10,7 @@ keywords = ["pcap", "sniffer", "network", "tui", "packet"]
 categories = ["command-line-utilities", "network-programming"]
 
 [dependencies]
+aho-corasick = "1.1.5"
 clap = { version = "4.6.7", features = ["derive"] }
 ctrlc = "3.5.2"
 pcap = "2.5.0"

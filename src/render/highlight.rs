@@ -1,3 +1,4 @@
+use super::keywords::Keywords;
 use crate::dissect::METHODS;
 
 const SECRET_HEADERS: [&str; 4] = [
@@ -6,13 +7,10 @@ const SECRET_HEADERS: [&str; 4] = [
     "cookie",
     "set-cookie",
 ];
-const SECRET_KEY_PARTS: [&str; 6] = ["pass", "pwd", "token", "secret", "apikey", "api_key"];
-const SECRET_KEYS: [&str; 1] = ["auth"];
 const VERSION_PREFIX: &str = "HTTP/1.";
 // "HTTP/1.1 200"
 const STATUS_LINE_LEN: usize = 12;
 const TOKEN_SYMBOLS: &[u8] = b"!#$%&'*+-.^_`|~";
-
 /// How a piece of payload text is highlighted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
@@ -26,6 +24,8 @@ pub enum Mark {
     Key,
     /// A likely credential: auth headers, cookies, password or token values.
     Secret,
+    /// A keyword.
+    Found,
 }
 
 struct Pieces {
@@ -47,21 +47,27 @@ impl Pieces {
 /// Splits text into highlighted pieces that join back into exactly `text`.
 ///
 /// Recognizes HTTP start lines, header names (only between a start line and the
-/// blank line), `key=value` form and query pairs, and likely secrets.
+/// blank line), `key=value` form and query pairs, likely secrets, and every
+/// occurrence of the `keywords`.
 ///
 /// # Examples
 ///
 /// ```
-/// use yeyo::render::{Mark, marks};
+/// use yeyo::render::{Keywords, Mark, marks};
 ///
-/// let pieces = marks("user=ann&password=hunter2");
-/// assert!(pieces.contains(&(Mark::Key, "password")));
+/// let pieces = marks("user=ann&password=hunter2", &Keywords::default());
+/// assert!(pieces.contains(&(Mark::Key, "user")));
+/// assert!(pieces.contains(&(Mark::Found, "pass")));
 /// assert!(pieces.contains(&(Mark::Secret, "hunter2")));
 ///
 /// let joined: String = pieces.iter().map(|(_, text)| *text).collect();
 /// assert_eq!(joined, "user=ann&password=hunter2");
+///
+/// let keywords: Keywords = "pam".parse()?;
+/// assert!(marks("GET /pam HTTP/1.1", &keywords).contains(&(Mark::Found, "pam")));
+/// # Ok::<(), yeyo::error::YeyoError>(())
 /// ```
-pub fn marks(text: &str) -> Vec<(Mark, &str)> {
+pub fn marks<'a>(text: &'a str, keywords: &Keywords) -> Vec<(Mark, &'a str)> {
     let mut pieces = Pieces { ranges: Vec::new() };
     let mut in_headers = false;
     let mut start = 0;
@@ -70,7 +76,7 @@ pub fn marks(text: &str) -> Vec<(Mark, &str)> {
         let end = start + body.len();
         if let Some(method) = request_method(body) {
             pieces.push(Mark::Method, start, start + method.len());
-            request_rest(&mut pieces, text, start + method.len(), end);
+            request_rest(&mut pieces, text, start + method.len(), end, keywords);
             in_headers = true;
         } else if is_status_line(body) {
             pieces.push(Mark::Method, start, start + STATUS_LINE_LEN);
@@ -82,18 +88,51 @@ pub fn marks(text: &str) -> Vec<(Mark, &str)> {
         } else if in_headers && let Some(colon) = header_colon(body) {
             header(&mut pieces, text, start, start + colon, end);
         } else if is_form_line(body) {
-            pairs(&mut pieces, text, start, end);
+            pairs(&mut pieces, text, start, end, keywords);
         } else {
             pieces.push(Mark::Plain, start, end);
         }
         pieces.push(Mark::Plain, end, start + line.len());
         start += line.len();
     }
-    pieces
+    found(pieces, &keywords.occurrences(text))
         .ranges
         .into_iter()
         .map(|(mark, start, end)| (mark, &text[start..end]))
         .collect()
+}
+
+// Re-marks the parts of `pieces` covered by `hits` as found, keeping the rest.
+fn found(pieces: Pieces, hits: &[(usize, usize)]) -> Pieces {
+    if hits.is_empty() {
+        return pieces;
+    }
+    let mut out = Pieces { ranges: Vec::new() };
+    let mut next = 0;
+    for (mark, start, end) in pieces.ranges {
+        let mut at = start;
+        while at < end {
+            while hits.get(next).is_some_and(|&(_, hit_end)| hit_end <= at) {
+                next += 1;
+            }
+            match hits.get(next) {
+                Some(&(hit_start, hit_end)) if hit_start < end => {
+                    if hit_start > at {
+                        out.push(mark, at, hit_start);
+                        at = hit_start;
+                    }
+                    let stop = hit_end.min(end);
+                    out.push(Mark::Found, at, stop);
+                    at = stop;
+                }
+                _ => {
+                    out.push(mark, at, end);
+                    at = end;
+                }
+            }
+        }
+    }
+    out
 }
 
 fn request_method(line: &str) -> Option<&str> {
@@ -101,7 +140,7 @@ fn request_method(line: &str) -> Option<&str> {
     METHODS.contains(&method).then_some(method)
 }
 
-fn request_rest(pieces: &mut Pieces, text: &str, start: usize, end: usize) {
+fn request_rest(pieces: &mut Pieces, text: &str, start: usize, end: usize, keywords: &Keywords) {
     let Some(question) = text[start..end].find('?').map(|at| start + at) else {
         pieces.push(Mark::Plain, start, end);
         return;
@@ -110,7 +149,7 @@ fn request_rest(pieces: &mut Pieces, text: &str, start: usize, end: usize) {
     let query_end = text[question + 1..end]
         .find(' ')
         .map_or(end, |at| question + 1 + at);
-    pairs(pieces, text, question + 1, query_end);
+    pairs(pieces, text, question + 1, query_end, keywords);
     pieces.push(Mark::Plain, query_end, end);
 }
 
@@ -153,7 +192,7 @@ fn is_form_line(line: &str) -> bool {
     line.contains('=') && !line.contains(char::is_whitespace)
 }
 
-fn pairs(pieces: &mut Pieces, text: &str, start: usize, end: usize) {
+fn pairs(pieces: &mut Pieces, text: &str, start: usize, end: usize, keywords: &Keywords) {
     let mut pair_start = start;
     while pair_start <= end {
         let pair_end = text[pair_start..end]
@@ -164,7 +203,7 @@ fn pairs(pieces: &mut Pieces, text: &str, start: usize, end: usize) {
                 let eq = pair_start + at;
                 pieces.push(Mark::Key, pair_start, eq);
                 pieces.push(Mark::Plain, eq, eq + 1);
-                let mark = if is_secret_key(&text[pair_start..eq]) {
+                let mark = if is_secret_key(&text[pair_start..eq], keywords) {
                     Mark::Secret
                 } else {
                     Mark::Plain
@@ -178,7 +217,6 @@ fn pairs(pieces: &mut Pieces, text: &str, start: usize, end: usize) {
     }
 }
 
-fn is_secret_key(key: &str) -> bool {
-    let key = key.to_ascii_lowercase();
-    SECRET_KEY_PARTS.iter().any(|part| key.contains(part)) || SECRET_KEYS.contains(&key.as_str())
+fn is_secret_key(key: &str, keywords: &Keywords) -> bool {
+    keywords.found_in(key)
 }

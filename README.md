@@ -1,134 +1,107 @@
-# yeyo
+<h1 align="center">yeyo</h1>
 
-A packet sniffer for the terminal. yeyo captures live traffic or reads a
-`.pcap` file, shows it in a full-screen live view, and filters it with
-Wireshark-style display filters.
+<p align="center">
+  A packet sniffer for the terminal, with a live view and Wireshark-style display filters.
+</p>
 
-```
-$ yeyo -r capture.pcap | head -4
-0.000000 10.0.0.1:51000 > 10.0.0.2:80 TCP [S] len 74
-0.000213 [::1]:5353 > [2001:db8::1]:53 UDP len 99
-0.001002 10.0.0.1 > 10.0.0.2 ICMP echo request id 1 seq 5 len 98
-0.002500 ARP who-has 10.0.0.2 tell 10.0.0.1 len 42
-```
+<p align="center">
+  <a href="https://github.com/dem0nk/yeyo/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/dem0nk/yeyo"></a>
+  <a href="https://github.com/dem0nk/yeyo/actions/workflows/release.yml"><img alt="Build" src="https://github.com/dem0nk/yeyo/actions/workflows/release.yml/badge.svg"></a>
+  <a href="#license"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue"></a>
+  <a href="https://dem0nk.github.io/yeyo/"><img alt="Documentation" src="https://img.shields.io/badge/docs-dem0nk.github.io%2Fyeyo-informational"></a>
+</p>
 
-- **Live view:** the newest packet, its payload as text, and a scrolling stream
-  of TCP and UDP payloads, with client and server in different colours.
-- **Display filters (`-Y`):** `tcp.port == 443`, `ip.addr == 10.0.0.0/8`,
-  `http.request.method == POST`, combined with `&&`, `||` and `!`.
-- **Follow a conversation:** pick one connection, or every connection to a
-  server, and see only its stream.
-- **Secret highlighting:** `Authorization` and `Cookie` headers and
-  password-like form values are underlined.
-- **Plain lines when piped:** one line per packet for `grep`, `less` or a file.
-  Packets cut short by a small `-s` are shown as far as they go and marked
-  `[cut]`.
-- **Ethernet, IPv4, IPv6, TCP, UDP, ICMP, ICMPv6, ARP and HTTP/1.x.**
+<p align="center">
+  <img alt="yeyo's live view following an HTTP conversation" src="docs/src/images/live-view.gif" width="820">
+</p>
+
+yeyo captures live traffic or reads a `.pcap` file, shows it in a full-screen
+terminal view, and narrows it down with display filters such as
+`ip.addr == 10.0.0.0/8 && tcp.port == 443`. Piped into another program, it
+prints one line per packet instead.
+
+## Features
+
+- **Live view:** the newest packet, its payload as text, and a scrolling
+  stream of TCP and UDP payloads, with client and server in different colours.
+- **Follow a conversation:** isolate one connection, or every connection
+  between a client and a server.
+- **Display filters:** addresses, networks, ports, protocols and HTTP fields,
+  combined with `&&`, `||` and `!`.
+- **Capture filters:** standard BPF (`tcp port 80`), applied in the kernel.
+- **Keywords:** credential-like words are highlighted wherever they appear and
+  the values of matching form fields underlined; add your own with `-k` or a
+  wordlist file with `-K`.
+- **Files and pipes:** read and write pcap files; plain lines for `grep`,
+  `less` and scripts.
+- **Protocols:** Ethernet, VLAN, IPv4, IPv6, ARP, TCP, UDP, ICMP, ICMPv6 and
+  HTTP/1.x.
+- **Robust:** written in safe Rust; malformed packets are reported, never
+  crash it, and payload text is cleaned before it reaches your terminal.
 
 ## Install
 
-### Download
-
-Prebuilt binaries are on the
-[Releases](https://github.com/dem0nk/yeyo/releases/latest) page:
-
-| File                        | Machine                                   |
-|-----------------------------|-------------------------------------------|
-| `yeyo-linux-amd64.tar.gz`   | Linux, x86-64 (any distro; static binary) |
-| `yeyo-linux-arm64.tar.gz`   | Linux, ARM64 (any distro; static binary)  |
-| `yeyo-macos-amd64.tar.gz`   | Mac with an Intel chip                    |
-| `yeyo-macos-arm64.tar.gz`   | Mac with Apple silicon (M1 and later)     |
-| `yeyo-windows-amd64.zip`    | Windows, x86-64                           |
-| `yeyo-windows-arm64.zip`    | Windows on ARM                            |
-
-Linux and macOS (pick your file):
+**Linux and macOS:**
 
 ```bash
-curl -LO https://github.com/dem0nk/yeyo/releases/latest/download/yeyo-linux-amd64.tar.gz
-tar -xzf yeyo-linux-amd64.tar.gz
-sudo mv yeyo-linux-amd64/yeyo /usr/local/bin/
+curl -fsSL https://raw.githubusercontent.com/dem0nk/yeyo/master/install.sh | sh
 ```
 
-- **macOS:** a binary downloaded with a browser is blocked as "cannot be
-  verified". Run `xattr -d com.apple.quarantine yeyo` once to allow it;
-  downloads made with `curl` aren't affected.
-- **Windows:** install [Npcap](https://npcap.com) first, keeping "WinPcap
-  API-compatible mode" ticked. Then unzip and run `yeyo.exe` from Windows
-  Terminal.
-- **Check a download** against the release's `SHA256SUMS`:
-  `sha256sum -c SHA256SUMS --ignore-missing` (macOS: `shasum -a 256 -c ...`).
+**Windows** (PowerShell): install [Npcap](https://npcap.com/#download) first,
+then:
 
-### Build from source
+```powershell
+irm https://raw.githubusercontent.com/dem0nk/yeyo/master/install.ps1 | iex
+```
 
-You need Rust (<https://rustup.rs>) and libpcap:
+Run the same command again to update. Prebuilt archives for Linux, macOS and
+Windows on x86-64 and ARM64 are on the
+[releases page](https://github.com/dem0nk/yeyo/releases/latest). To build from
+source with Rust and libpcap installed:
 
 ```bash
-xcode-select --install              # macOS (libpcap ships with the system)
-sudo apt install libpcap-dev        # Debian / Ubuntu
-sudo dnf install libpcap-devel      # Fedora
+cargo install --git https://github.com/dem0nk/yeyo
 ```
+
+See [Installation](https://dem0nk.github.io/yeyo/getting-started/installation.html)
+for manual downloads, checksums, uninstalling and per-platform notes.
+
+## Usage
 
 ```bash
-git clone https://github.com/dem0nk/yeyo.git
-cd yeyo
-cargo install --path .              # or: cargo build --release
+yeyo -D                                          # list interfaces; the default is marked
+sudo yeyo                                        # watch the default interface
+sudo yeyo -i en0 -f 'not port 22'                # one interface, without SSH
+sudo yeyo -Y 'http.request.method == POST'       # only HTTP form posts
+sudo yeyo -w capture.pcap -Y 'udp.port == 53'    # save everything, show only DNS
+sudo yeyo -k pin,otp -K words.txt                # highlight more keywords
+yeyo -r capture.pcap | grep 'TCP \[S\]'          # new connections in a saved capture
 ```
 
-On Windows, building also needs the
-[Npcap SDK](https://npcap.com/#download); point `LIBPCAP_LIBDIR` at its
-`Lib\x64` folder.
+Live capture needs root or capture permission; reading a file doesn't. See
+[Permissions](https://dem0nk.github.io/yeyo/getting-started/permissions.html)
+to capture without `sudo`.
 
-## Permissions
-
-Reading a file with `-r` needs no special rights. Live capture does:
-
-- **macOS:** run with `sudo`, or install Wireshark's ChmodBPF helper and join
-  the `access_bpf` group.
-- **Linux:** run with `sudo`, or grant the capability once:
-  `sudo setcap cap_net_raw,cap_net_admin=eip "$(which yeyo)"`.
-- **Windows:** no extra step, unless Npcap was installed for administrators
-  only; then run the terminal as Administrator.
-
-## Quick start
-
-```bash
-yeyo -D                                       # list interfaces (default marked)
-sudo yeyo -i en0                              # watch everything on en0
-sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
-sudo yeyo -w dns.pcap -Y 'udp.port == 53'     # save everything, show only DNS
-yeyo -r dns.pcap -Y 'ip.addr == 10.0.0.0/8' | less
-```
-
-`-f` is a BPF capture filter (tcpdump syntax), applied before yeyo sees a
-packet. `-Y` is yeyo's display filter, applied after parsing. `yeyo --help`
-lists every flag and filter field.
-
-## Keys
-
-| Key                    | Action                                   |
-|------------------------|------------------------------------------|
-| `q`, `Esc`, `Ctrl+C`   | Quit                                     |
-| `space`                | Pause / resume                           |
-| `c`                    | Clear the stream                         |
-| `f`                    | Follow a conversation, or stop following |
-| `↑` `↓` / `k` `j`      | Scroll                                   |
-| `PgUp` `PgDn`          | Scroll a page                            |
-| `Home` `g` / `End` `G` | Oldest / back to live                    |
-
-In the picker, `Enter` follows one connection and `s` follows the server.
+In the live view, press `f` to follow a conversation, `w` to list the
+keywords, `space` to pause, and `q` to quit. `yeyo --help` lists every option, filter field and key.
 
 ## Documentation
 
-The full guide is at <https://dem0nk.github.io/yeyo/>:
+The full documentation is at **<https://dem0nk.github.io/yeyo/>**:
 
-- [Usage](https://dem0nk.github.io/yeyo/usage.html): every flag, the live
-  view, piped output
-- [Filters](https://dem0nk.github.io/yeyo/filters.html): the display filter
-  language
-- [Architecture](https://dem0nk.github.io/yeyo/architecture.html): how the
-  pipeline fits together
-- [Contributing](https://dem0nk.github.io/yeyo/contributing.html): setup,
-  checks and conventions
+- [Your first capture](https://dem0nk.github.io/yeyo/getting-started/first-capture.html):
+  a five-minute walkthrough
+- [Display filters](https://dem0nk.github.io/yeyo/guide/display-filters.html):
+  the filter language and how it matches
+- [Reference](https://dem0nk.github.io/yeyo/reference/options.html):
+  options, filter fields, keys and output format
+- [Troubleshooting](https://dem0nk.github.io/yeyo/troubleshooting.html):
+  common errors and their fixes
+
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for setup, checks and conventions.
 
 ## License
 

@@ -1,0 +1,137 @@
+name: installer
+
+on:
+  pull_request:
+    paths: ["install.sh", "install.ps1", ".github/workflows/installer.yml"]
+  push:
+    branches: [master]
+    paths: ["install.sh", "install.ps1", ".github/workflows/installer.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck install.sh
+        run: shellcheck -s sh install.sh
+      - name: PSScriptAnalyzer install.ps1
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $found = Invoke-ScriptAnalyzer -Path install.ps1 -Severity Warning, Error -ExcludeRule PSAvoidUsingWriteHost
+          $found | Format-Table -AutoSize RuleName, Line, Message
+          if ($found) { throw "PSScriptAnalyzer found $($found.Count) problem(s)" }
+
+  unix:
+    name: unix (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use a folder of our own
+        run: echo "YEYO_INSTALL_DIR=$RUNNER_TEMP/bin" >> "$GITHUB_ENV"
+      - name: Install an old version
+        run: |
+          YEYO_VERSION=v0.1.0 sh install.sh
+          "$YEYO_INSTALL_DIR/yeyo" -V | grep -qx "yeyo 0.1.0"
+      - name: Update it
+        run: |
+          YEYO_VERSION=v0.1.1 sh install.sh | tee out.txt
+          grep -q "updated yeyo 0.1.0 -> yeyo 0.1.1" out.txt
+      - name: Installing the same version again changes nothing
+        run: |
+          YEYO_VERSION=v0.1.1 sh install.sh | tee out.txt
+          grep -q "yeyo 0.1.1 is already installed" out.txt
+      - name: Uninstall
+        run: |
+          YEYO_UNINSTALL=1 sh install.sh
+          test ! -e "$YEYO_INSTALL_DIR/yeyo"
+          YEYO_UNINSTALL=1 sh install.sh | tee out.txt
+          grep -q "nothing to remove" out.txt
+      - name: Latest release, piped, into /usr/local/bin with sudo, then removed
+        env:
+          YEYO_INSTALL_DIR: ""
+        run: |
+          cat install.sh | sh
+          yeyo -V
+          cat install.sh | YEYO_UNINSTALL=1 sh
+          test ! -e /usr/local/bin/yeyo
+      - name: Rejects bad settings
+        run: |
+          if YEYO_VERSION=0.1.1 sh install.sh; then exit 1; fi
+          if YEYO_UNINSTALL=yes sh install.sh; then exit 1; fi
+
+  alpine:
+    # BusyBox sh and wget, no curl or bash.
+    runs-on: ubuntu-24.04
+    container: alpine:3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install with BusyBox only
+        run: |
+          sh install.sh
+          yeyo -V
+
+  windows:
+    name: windows (${{ matrix.os }}, ${{ matrix.shell }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        shell: [pwsh, powershell]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+      # Npcap can't be installed in CI, so yeyo.exe can't start here; check the
+      # files, the messages and the Path instead. Write-Host output is stream 6.
+      - name: Install an old version
+        run: |
+          $env:YEYO_VERSION = 'v0.1.0'
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\yeyo\yeyo.exe'
+          if (-not (Test-Path $exe)) { throw "yeyo.exe was not installed" }
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (($userPath -split ';') -notcontains (Split-Path $exe)) { throw "the user Path was not updated: $userPath" }
+      - name: Update it, keeping one Path entry
+        run: |
+          $env:YEYO_VERSION = 'v0.1.1'
+          $out = Get-Content -Raw install.ps1 | Invoke-Expression 6>&1 | Out-String
+          $out
+          if ($out -notmatch 'updated the previous yeyo -> yeyo') { throw "no update message" }
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\yeyo'
+          $count = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -eq $dir }).Count
+          if ($count -ne 1) { throw "expected one Path entry for $dir, found $count" }
+      - name: Installing the same version again changes nothing
+        run: |
+          $env:YEYO_VERSION = 'v0.1.1'
+          $out = Get-Content -Raw install.ps1 | Invoke-Expression 6>&1 | Out-String
+          $out
+          if ($out -notmatch 'already installed') { throw "reinstalled the same version" }
+      - name: Uninstall
+        run: |
+          $env:YEYO_UNINSTALL = '1'
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\yeyo'
+          if (Test-Path $dir) { throw "$dir is still there" }
+          if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains $dir) { throw "$dir is still on the Path" }
+          $out = Get-Content -Raw install.ps1 | Invoke-Expression 6>&1 | Out-String
+          if ($out -notmatch 'nothing to remove') { throw "second uninstall: $out" }
+      - name: Rejects bad settings
+        run: |
+          foreach ($bad in @{ YEYO_VERSION = '0.1.1' }, @{ YEYO_UNINSTALL = 'yes' }) {
+              foreach ($pair in $bad.GetEnumerator()) { Set-Item "env:$($pair.Key)" $pair.Value }
+              $failed = $false
+              try { Get-Content -Raw install.ps1 | Invoke-Expression } catch { $failed = $true }
+              foreach ($pair in $bad.GetEnumerator()) { Remove-Item "env:$($pair.Key)" }
+              if (-not $failed) { throw "accepted $($bad | Out-String)" }
+          }
