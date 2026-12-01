@@ -27,9 +27,35 @@ archive from the latest release, verifies it against the release's
 | Linux, macOS  | `/usr/local/bin/yeyo`                | Asks for your password if it needs `sudo` |
 | Windows       | `%LOCALAPPDATA%\Programs\yeyo\yeyo.exe` | Adds that folder to your user `Path`  |
 
-Set `YEYO_INSTALL_DIR` to install somewhere else. On Linux and macOS, pick a
-folder that `sudo` can also find (see
-[Troubleshooting](../troubleshooting.md#sudo-yeyo-command-not-found)).
+If the download doesn't match its checksum, nothing is installed.
+
+**To update**, run the same command again. It replaces yeyo only when the
+release differs from what you have, and says what changed:
+
+```text
+yeyo-install: updated yeyo 0.1.1 -> yeyo 0.2.0 at /usr/local/bin/yeyo
+```
+
+Three environment variables change what it does:
+
+| Variable           | Effect                                           | Example            |
+|--------------------|--------------------------------------------------|--------------------|
+| `YEYO_INSTALL_DIR` | Install to (or remove from) this folder instead  | `$HOME/.local/bin` |
+| `YEYO_VERSION`     | Install this release instead of the latest       | `v0.1.1`           |
+| `YEYO_UNINSTALL`   | Set to `1` to remove yeyo                        | `1`                |
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dem0nk/yeyo/master/install.sh | YEYO_VERSION=v0.1.1 sh
+```
+
+```powershell
+$env:YEYO_VERSION = 'v0.1.1'; irm https://raw.githubusercontent.com/dem0nk/yeyo/master/install.ps1 | iex
+```
+
+On Linux and macOS, pick a folder that `sudo` can also find (see
+[Troubleshooting](../troubleshooting.md#sudo-yeyo-command-not-found)). On
+Windows, if Npcap isn't installed yet, the script still installs yeyo and
+tells you to add Npcap before running it.
 
 To read the script before running it, open
 [install.sh](https://github.com/dem0nk/yeyo/blob/master/install.sh) or
@@ -148,6 +174,23 @@ If `yeyo -D` prints your interfaces, you're ready for
 
 ## Uninstall
 
-Delete the binary: `/usr/local/bin/yeyo` on Linux and macOS, or the
-`%LOCALAPPDATA%\Programs\yeyo` folder on Windows (and remove it from your
-`Path`). If you built it with Cargo, run `cargo uninstall yeyo`.
+If you used the install script, run it with `YEYO_UNINSTALL=1`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dem0nk/yeyo/master/install.sh | YEYO_UNINSTALL=1 sh
+```
+
+```powershell
+$env:YEYO_UNINSTALL = 1; irm https://raw.githubusercontent.com/dem0nk/yeyo/master/install.ps1 | iex
+```
+
+On Windows this also removes the folder from your user `Path`. Set
+`YEYO_INSTALL_DIR` too if you installed somewhere else.
+
+Otherwise, remove it by hand:
+
+- **Linux and macOS:** `sudo rm /usr/local/bin/yeyo`
+- **Windows:** delete the folder holding `yeyo.exe`, then remove it from your
+  user `Path` (Start → "Edit environment variables for your account" →
+  `Path`).
+- **Built with Cargo:** `cargo uninstall yeyo`

@@ -79,6 +79,21 @@ the reasons and maps the modules.
    in `src/main.rs`.
 5. Run `cargo fmt`, clippy and `cargo test`, then open a PR.
 
+## How a change gets in
+
+`master` is protected: nobody pushes to it directly, and every change arrives
+through a pull request.
+
+1. Fork the repo on GitHub and clone your fork.
+2. Create a branch for your change (`git switch -c fix/short-name`), commit,
+   and push it to your fork.
+3. Open a pull request against `dem0nk/yeyo`'s `master`. The six release
+   builds run on it as checks, and must pass.
+4. The maintainer reviews it and squash-merges it, so it lands as one commit.
+
+Don't change the `version` in `Cargo.toml` or push tags in a PR; releases
+are cut separately by the maintainer, as described below.
+
 ## Documentation
 
 The user documentation is an [mdBook](https://rust-lang.github.io/mdBook/)
@@ -107,6 +122,9 @@ Public Rust items also need `///` docs; check them with
 
 ## Releasing
 
+*This section is for the maintainer: publishing a release needs push access
+to the repository, which contributors don't have.*
+
 `master` only collects finished work; merging a PR doesn't publish anything.
 A release is made on purpose, from a tag:
 
@@ -126,6 +144,12 @@ A release is made on purpose, from a tag:
 The tag must match `Cargo.toml` (`v0.2.0` ↔ `0.2.0`); otherwise the release
 job stops before publishing. Every PR runs the same six builds as checks, so a
 tagged commit has already been built once.
+
+The install scripts, `install.sh` and `install.ps1` at the repo root, always
+fetch a published release, so they need no change for a new version. The
+`installer` workflow lints them and runs them on Linux (glibc and Alpine),
+macOS and Windows whenever they change; test a script change there before
+merging, since `master`'s copy is what users run.
 
 The Linux binaries are built in an Alpine container against musl and a static
 libpcap, so they run on any distribution. Windows is built against the Npcap
