@@ -18,7 +18,7 @@ capture  →  packet  →  dissect  →  filter  →  render
 | packet  | `src/packet`   | Parse raw bytes: Ethernet/VLAN, loopback, raw IP, IPv4, IPv6, TCP, UDP, ICMP, ICMPv6, ARP |
 | dissect | `src/dissect`  | Parse payloads: HTTP/1.x requests and responses, urlencoded forms  |
 | filter  | `src/filter`   | Lex, parse and evaluate `-Y` display-filter expressions            |
-| render  | `src/render`   | The live TUI (ratatui), or one line per packet when piped          |
+| render  | `src/render`   | The live TUI (ratatui) with keyword highlighting, or one line per packet when piped |
 
 `main.rs` parses the arguments and wires the stages together. Errors for every
 stage live in one `YeyoError` type in `src/error.rs`.
@@ -79,6 +79,8 @@ stage live in one `YeyoError` type in `src/error.rs`.
 ```
 yeyo/
 ├── Cargo.toml
+├── install.sh           # one-line installer for Linux and macOS
+├── install.ps1          # one-line installer for Windows
 ├── src/
 │   ├── lib.rs           # declares the modules
 │   ├── main.rs          # CLI args, wiring, running
@@ -93,7 +95,7 @@ yeyo/
 ├── tests/               # one folder per module (tests/packet/, tests/filter/, …),
 │                        # shared helpers in tests/common/
 ├── docs/                # this documentation (mdBook)
-└── .github/workflows/   # release builds and the docs site
+└── .github/workflows/   # release builds, installer tests and the docs site
 ```
 
 ## Known limits

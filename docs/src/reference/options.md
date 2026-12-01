@@ -25,8 +25,8 @@ and shows the live view.
 | `--help`                         | `-h`  |         |                    |
 | `--version`                      | `-V`  |         |                    |
 
-`-h` prints a short help; `--help` adds the filter fields, keys and
-permission notes.
+`-h` prints a short help; `--help` adds the filter fields, keys, keyword
+rules and permission notes.
 
 ## Options
 

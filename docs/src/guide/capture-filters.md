@@ -18,10 +18,10 @@ down to size.
 
 yeyo has two filters. They look different and work at different stages:
 
-```
-network ──▶ [ -f capture filter ] ──▶ yeyo parses ──▶ [ -Y display filter ] ──▶ screen
-              in the kernel              │              in yeyo
-              fast, coarse               └──▶ -w file   rich, can read HTTP
+```text
+network ──▶ [ -f capture filter ] ──┬──▶ yeyo parses ──▶ [ -Y display filter ] ──▶ screen
+              in the kernel         │                      in yeyo
+              fast, coarse          └──▶ -w file           rich, can read HTTP
 ```
 
 | Question                   | Capture filter (`-f`)    | Display filter (`-Y`)          |

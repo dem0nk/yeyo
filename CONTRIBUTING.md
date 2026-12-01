@@ -67,6 +67,7 @@ the reasons and maps the modules.
 | Parse a new application protocol    | `src/dissect/`                                   |
 | Add a filter field or operator      | `src/filter/` (`parser.rs` `FIELDS`, `eval.rs`)  |
 | Change the live view or plain lines | `src/render/`                                    |
+| Change the built-in keywords or their limits | `src/render/keywords.rs` |
 | Change CLI flags / wiring           | `src/main.rs`                                    |
 
 ## Adding a feature: rough flow

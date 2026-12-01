@@ -52,6 +52,10 @@ curl -fsSL https://raw.githubusercontent.com/dem0nk/yeyo/master/install.sh | YEY
 $env:YEYO_VERSION = 'v0.1.1'; irm https://raw.githubusercontent.com/dem0nk/yeyo/master/install.ps1 | iex
 ```
 
+In PowerShell, a `$env:` setting lasts until you close the window, so later
+runs in that window use it too. Clear it with `Remove-Item env:YEYO_VERSION`
+(or `env:YEYO_UNINSTALL`, `env:YEYO_INSTALL_DIR`).
+
 On Linux and macOS, pick a folder that `sudo` can also find (see
 [Troubleshooting](../troubleshooting.md#sudo-yeyo-command-not-found)). On
 Windows, if Npcap isn't installed yet, the script still installs yeyo and
@@ -184,8 +188,10 @@ curl -fsSL https://raw.githubusercontent.com/dem0nk/yeyo/master/install.sh | YEY
 $env:YEYO_UNINSTALL = 1; irm https://raw.githubusercontent.com/dem0nk/yeyo/master/install.ps1 | iex
 ```
 
-On Windows this also removes the folder from your user `Path`. Set
-`YEYO_INSTALL_DIR` too if you installed somewhere else.
+On Windows, once the folder is empty it's deleted and removed from your user
+`Path`. Set `YEYO_INSTALL_DIR` too if you installed somewhere else. Then, in
+that PowerShell window, run `Remove-Item env:YEYO_UNINSTALL`, so the next
+install command doesn't uninstall again.
 
 Otherwise, remove it by hand:
 

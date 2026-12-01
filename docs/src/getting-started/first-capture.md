@@ -103,14 +103,34 @@ The request line `GET / HTTP/1.1`, its headers and the HTML that comes back
 all appear in the stream box: your machine's text in one colour, the
 server's in another.
 
-## 5. Follow one conversation
+## 5. Spot secrets
+
+yeyo highlights **keywords**, the usual names of credential fields such as
+`pass`, `token` and `auth`, wherever they appear, and underlines the value
+after a matching form field. With yeyo still capturing port 80, send a fake
+login:
+
+```bash
+curl -d 'user=demo&password=hunter2' http://example.com/
+```
+
+In the stream, `pass` in `password` has a yellow background and `hunter2` is
+underlined. Add words of your own with `-k`:
+
+```bash
+sudo yeyo -f 'tcp port 80' -k user,demo
+```
+
+Press `w` to see every keyword yeyo is looking for.
+
+## 6. Follow one conversation
 
 On a busy network the stream box mixes many conversations. Press `f` to open
 the picker, move to a connection with `↑` and `↓`, and press `Enter`. The
 stream box now shows only that conversation, from its start. Press `f` again
 to go back to everything.
 
-## 6. Save and replay
+## 7. Save and replay
 
 Save a capture to a file with `-w`, then read it back with `-r`. Reading a
 file needs no `sudo`:
@@ -123,7 +143,7 @@ yeyo -r first.pcap
 `.pcap` is the standard capture format, so Wireshark and tcpdump open the
 same file.
 
-## 7. Pipe it
+## 8. Pipe it
 
 When yeyo's output goes to another program instead of a terminal, it prints
 one line per packet:

@@ -54,7 +54,8 @@ then:
 irm https://raw.githubusercontent.com/dem0nk/yeyo/master/install.ps1 | iex
 ```
 
-Prebuilt archives for Linux, macOS and Windows on x86-64 and ARM64 are on the
+Run the same command again to update. Prebuilt archives for Linux, macOS and
+Windows on x86-64 and ARM64 are on the
 [releases page](https://github.com/dem0nk/yeyo/releases/latest). To build from
 source with Rust and libpcap installed:
 
@@ -63,7 +64,7 @@ cargo install --git https://github.com/dem0nk/yeyo
 ```
 
 See [Installation](https://dem0nk.github.io/yeyo/getting-started/installation.html)
-for manual downloads, checksums and per-platform notes.
+for manual downloads, checksums, uninstalling and per-platform notes.
 
 ## Usage
 
@@ -73,6 +74,7 @@ sudo yeyo                                        # watch the default interface
 sudo yeyo -i en0 -f 'not port 22'                # one interface, without SSH
 sudo yeyo -Y 'http.request.method == POST'       # only HTTP form posts
 sudo yeyo -w capture.pcap -Y 'udp.port == 53'    # save everything, show only DNS
+sudo yeyo -k pin,otp -K words.txt                # highlight more keywords
 yeyo -r capture.pcap | grep 'TCP \[S\]'          # new connections in a saved capture
 ```
 
@@ -80,8 +82,8 @@ Live capture needs root or capture permission; reading a file doesn't. See
 [Permissions](https://dem0nk.github.io/yeyo/getting-started/permissions.html)
 to capture without `sudo`.
 
-In the live view, press `f` to follow a conversation, `space` to pause, and
-`q` to quit. `yeyo --help` lists every option, filter field and key.
+In the live view, press `f` to follow a conversation, `w` to list the
+keywords, `space` to pause, and `q` to quit. `yeyo --help` lists every option, filter field and key.
 
 ## Documentation
 

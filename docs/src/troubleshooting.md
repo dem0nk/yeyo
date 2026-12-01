@@ -2,6 +2,34 @@
 
 Each entry starts with the message you see.
 
+## Installing
+
+### `yeyo-install: error: checksum mismatch`
+
+The downloaded archive doesn't match the release's `SHA256SUMS`, so it was
+damaged or changed on the way, and nothing was installed. Run the command
+again; if it keeps failing, [open an issue](https://github.com/dem0nk/yeyo/issues/new).
+
+### `yeyo-install: error: unsupported CPU` or `unsupported operating system`
+
+yeyo is built for x86-64 and ARM64 on Linux, macOS and Windows. On anything
+else, such as 32-bit ARM or FreeBSD,
+[build it from source](getting-started/installation.md#build-from-source).
+
+### `yeyo-install: error: ... is not writable and sudo is not available`
+
+The script can't write to `/usr/local/bin` and has no `sudo` to ask. Install
+into a folder you own instead, and add it to your `PATH`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dem0nk/yeyo/master/install.sh | YEYO_INSTALL_DIR="$HOME/.local/bin" sh
+```
+
+### `yeyo-install: error: could not download`
+
+The release or the network couldn't be reached. Check your connection, and
+that `YEYO_VERSION`, if set, names a release that exists, such as `v0.2.0`.
+
 ## Starting yeyo
 
 ### `Permission denied`

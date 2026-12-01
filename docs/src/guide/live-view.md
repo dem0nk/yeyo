@@ -173,23 +173,55 @@ yeyo: invalid keywords: words.txt line 12 may only use printable ASCII without s
 ### The keywords box and list
 
 On terminals at least 100 columns wide, a **keywords** box beside the filter
-bar shows how many keywords there are and as many as fit:
+bar shows how many keywords there are and as many as fit. Here, 30 were added
+with `-k`:
 
+```text
+╭ filter ──────────────────────────────────────────────────╮╭ keywords (37) ───────────────────────╮
+│ capture tcp port 8000  │  display none                   ││ pass  pwd  token  secret  apikey     │
+│ follow none (f picks a conversation)                     ││ api_key  auth  pin  +29 more · w     │
+╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────╯
 ```
-╭ filter ──────────────────────────────────────╮╭ keywords (1207) ─────────────────────────────╮
-│ capture tcp port 8000  │  display none       ││ pass  pwd  token  secret  apikey  api_key    │
-│ follow none (f picks a conversation)         ││ auth  word0  word1  word2  +1197 more · w    │
-╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────╯
+
+Press `w` to open the full list, one keyword per line, at any terminal width:
+
+```text
+╭ filter ──────────────────────────────────────────────────╮╭ keywords (37) ───────────────────────╮
+│ capture tcp port 8000  │  display none                   ││ pass  pwd  token  secret  apikey     │
+│ follow none (f picks a conversation)                     ││ api_key  auth  pin  +29 more · w     │
+╰────────────────────────╭ keywords 1–17 of 37 ───────────────────────────╮────────────────────────╯
+╭ packet ────────────────│   pass                                         │────────────────────────╮
+│ waiting for packets... │   pwd                                          │                        │
+╰────────────────────────│   token                                        │────────────────────────╯
+╭ payload ───────────────│   secret                                       │────────────────────────╮
+│                        │   apikey                                       │                        │
+│                        │   api_key                                      │                        │
+│                        │   auth                                         │                        │
+╰────────────────────────│   pin                                          │────────────────────────╯
+╭ stream ────────────────│   otp                                          │────────────────────────╮
+│                        │ ▶ session_id                                   │                        │
+│                        │   card_number                                  │                        │
+│                        │   cvv                                          │                        │
+│                        │   ssn                                          │                        │
+│                        │   iban                                         │                        │
+│                        │   routing                                      │                        │
+│                        │   account_no                                   │                        │
+│                        │   dob                                          │                        │
+│                        ╰────────────────────────────────────────────────╯                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  move   PgUp PgDn  page   Home End  ends   w  close                      0 packets | capturing
 ```
 
-Press `w` to open the full list, at any width:
+| Key in the list        | Action                        |
+|------------------------|-------------------------------|
+| `↑` `↓` / `k` `j`      | Move                          |
+| `PgUp` `PgDn`          | Move a page                   |
+| `Home` `g` / `End` `G` | First / last keyword          |
+| `w` / `Esc`            | Close the list                |
+| `q`                    | Quit yeyo                     |
 
-| Key in the list    | Action                        |
-|--------------------|-------------------------------|
-| `↑` `↓` / `k` `j`  | Move                          |
-| `PgUp` `PgDn`      | Move a page                   |
-| `Home` `g` / `End` `G` | First / last keyword      |
-| `w` / `Esc`        | Close the list                |
+Keywords only highlight; they don't hide packets. To show only some packets,
+use a [display filter](display-filters.md).
 
 ## Safety
 
