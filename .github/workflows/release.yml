@@ -22,12 +22,8 @@ jobs:
           - name: linux-arm64
             os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
-          - name: macos-amd64
+          - name: macos
             os: macos-latest
-            target: x86_64-apple-darwin
-          - name: macos-arm64
-            os: macos-latest
-            target: aarch64-apple-darwin
           - name: windows-amd64
             os: windows-latest
             target: x86_64-pc-windows-msvc
@@ -55,17 +51,25 @@ jobs:
                 grep -Eq "statically linked|static-pie linked" &&
               target/${{ matrix.target }}/release/yeyo -V'
 
-      - name: Build (macOS)
+      # GitHub's macOS runners are scarce, so one job builds both archives:
+      # arm64 natively and x86-64 cross-compiled.
+      - name: Build, test and pack (macOS)
         if: runner.os == 'macOS'
         run: |
-          rustup target add ${{ matrix.target }}
-          cargo build --release --locked --target ${{ matrix.target }}
-
-      - name: Test (macOS, native target only)
-        if: runner.os == 'macOS' && matrix.target == 'aarch64-apple-darwin'
-        run: |
-          cargo test --release --locked --target ${{ matrix.target }}
-          target/${{ matrix.target }}/release/yeyo -V
+          rustup target add x86_64-apple-darwin
+          cargo test --release --locked --target aarch64-apple-darwin
+          for pair in arm64:aarch64-apple-darwin amd64:x86_64-apple-darwin; do
+            arch="${pair%%:*}"
+            target="${pair#*:}"
+            cargo build --release --locked --target "$target"
+            bin="target/$target/release/yeyo"
+            lipo -archs "$bin" | grep -qx "${arch/amd64/x86_64}"
+            dir="yeyo-macos-$arch"
+            mkdir "$dir"
+            cp "$bin" README.md LICENSE-MIT LICENSE-APACHE "$dir/"
+            tar -czf "$dir.tar.gz" "$dir"
+          done
+          target/aarch64-apple-darwin/release/yeyo -V
 
       # Npcap's free installer has no silent mode, so CI can't install the
       # wpcap.dll that yeyo and its tests load; Windows is build-only here.
@@ -101,8 +105,8 @@ jobs:
           }
           if (-not $text.Contains("wpcap.dll")) { throw "yeyo.exe does not import wpcap.dll" }
 
-      - name: Pack (Linux, macOS)
-        if: runner.os != 'Windows'
+      - name: Pack (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           dir="yeyo-${{ matrix.name }}"
