@@ -1,0 +1,174 @@
+# Troubleshooting
+
+Each entry starts with the message you see.
+
+## Starting yeyo
+
+### `Permission denied`
+
+```
+yeyo: cannot open en0: ... Permission denied
+hint: capturing needs extra privileges; try running with sudo (on Windows, as Administrator)
+```
+
+Live capture needs extra rights. Run with `sudo`, or set up capture
+permission once: see [Permissions](getting-started/permissions.md).
+
+### `sudo: yeyo: command not found`
+
+`sudo` doesn't use your normal `PATH`; it only searches a fixed list of
+system folders. If yeyo is in `~/.cargo/bin` or `~/.local/bin`, `sudo` can't
+find it. Either give the full path:
+
+```bash
+sudo "$(command -v yeyo)"
+```
+
+or move yeyo to a system folder:
+
+```bash
+sudo mv "$(command -v yeyo)" /usr/local/bin/
+```
+
+### macOS: "yeyo" cannot be opened
+
+macOS says *"yeyo" Not Opened* or *cannot be opened because the developer
+cannot be verified*. yeyo isn't signed with an Apple developer certificate,
+and macOS blocks unsigned programs downloaded with a browser. Remove the
+download mark once:
+
+```bash
+xattr -d com.apple.quarantine /usr/local/bin/yeyo
+```
+
+Use the path where you put yeyo. Files downloaded with `curl` or the
+[install script](getting-started/installation.md#install-script) are never
+marked.
+
+### Windows: `wpcap.dll was not found`
+
+Npcap isn't installed, or was installed without WinPcap compatibility.
+Reinstall [Npcap](https://npcap.com/#download) with **Install Npcap in
+WinPcap API-compatible Mode** ticked.
+
+### Windows: `0xc000007b`
+
+*The application was unable to start correctly (0xc000007b).* Windows loaded
+a library built for a different CPU, for example an x64 `wpcap.dll` for the
+ARM64 yeyo. Check that you downloaded the archive for your machine
+(`windows-arm64` on Windows on ARM), and reinstall Npcap so it puts the
+right libraries in place.
+
+### `no capture device found`
+
+yeyo found no interface that is up, connected and not loopback.
+
+- Run `yeyo -D` to see every interface and its state.
+- Pick one by name with `-i`.
+- On Linux, listing interfaces can need the same permission as capturing:
+  try `sudo yeyo -D`.
+- On Windows, check that Npcap is installed and its service is running.
+
+### The default interface is the wrong one
+
+yeyo picks the first usable interface in the order the system lists them.
+Choose another with `-i NAME`; `yeyo -D` shows the names.
+
+## Filters
+
+### `invalid display filter`
+
+```
+yeyo: invalid display filter 'tcp.port = 80': column 10: expected '=='
+```
+
+The column points at the problem. Common causes:
+
+| You wrote              | Write                    |
+|------------------------|--------------------------|
+| `tcp.port = 80`        | `tcp.port == 80`         |
+| `tcp port 80` (with `-Y`) | `tcp.port == 80` (BPF syntax belongs in `-f`) |
+| `ip.addr > 10.0.0.1`   | `ip.addr == 10.0.0.0/24` (addresses only support `==` and `!=`) |
+| `http.request.method == post` | `http.request.method == POST` (methods are case-sensitive) |
+
+See the [field reference](reference/filter-fields.md).
+
+### `invalid capture filter`
+
+```
+yeyo: invalid capture filter 'tcp.port == 80': syntax error
+```
+
+`-f` takes BPF syntax, as tcpdump does: `tcp port 80`. yeyo's own
+`field == value` syntax belongs in `-Y`. See
+[Capture filters](guide/capture-filters.md).
+
+### My filter shows nothing
+
+- **Is the traffic there?** Run without `-Y` and check the packets arrive.
+- **Missing fields never match.** `tcp.port != 80` hides all UDP. Write
+  `tcp && tcp.port != 80` if you mean "TCP except port 80". See
+  [How matching works](guide/display-filters.md#how-matching-works).
+- **HTTP fields need plain HTTP.** On HTTPS they're encrypted, so
+  `http.host` never matches.
+- **The capture filter came first.** `-f 'tcp port 80'` with
+  `-Y 'udp.port == 53'` can never show anything.
+
+### `invalid keywords`
+
+```
+yeyo: invalid keywords: words.txt line 12 may only use printable ASCII without spaces, '=' or '&'
+```
+
+A keyword from `-k` or `-K` is empty, too long or has a character yeyo can't
+match. The message says which one: its position in the `-k` list, or its
+line in the file. See [Keywords](guide/live-view.md#limits) for the rules.
+
+## Capturing
+
+### I only see my own traffic
+
+That's normal on switched Ethernet and Wi-Fi: the network only delivers
+other machines' traffic to them. To see more, capture on the machine whose
+traffic you want, on a router, or through a switch's port mirroring.
+
+### Everything is unreadable
+
+Most traffic is encrypted (HTTPS, SSH, QUIC). yeyo shows the bytes it sees;
+it can't decrypt them. Plain HTTP, DNS and many local-network protocols are
+readable.
+
+### `dropped by kernel` in the statistics
+
+Packets arrived faster than yeyo read them and the kernel's buffer filled.
+Raise it with `-B` (in KiB), for example `-B 65536`, or reduce the volume
+with a capture filter (`-f`).
+
+### The screen updates itself over SSH
+
+Over SSH, each screen update is SSH traffic that yeyo captures, which
+updates the screen again. Leave SSH out: `-f 'not port 22'`.
+
+## Files
+
+### `unsupported link type N`
+
+The interface or file uses a link layer yeyo doesn't parse. yeyo supports
+Ethernet (DLT 1), BSD loopback (DLT 0 and 108) and raw IP (DLT 12, 101, 228
+and 229). Common unsupported ones:
+
+| N     | Link type                          | Instead                               |
+|-------|------------------------------------|---------------------------------------|
+| 113   | Linux "cooked" capture (`-i any`)  | Capture on one interface, e.g. `-i eth0` |
+| 276   | Linux "cooked" v2                  | The same                              |
+| 127   | Wi-Fi monitor mode (radiotap)      | Capture in normal (managed) mode      |
+
+### `refusing to overwrite the input file`
+
+`-w` was given the same file as `-r`. Write to a different file.
+
+## Still stuck?
+
+[Open an issue](https://github.com/dem0nk/yeyo/issues/new) with the command
+you ran, the full message, your operating system and the output of
+`yeyo -V`.
