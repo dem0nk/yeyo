@@ -32,6 +32,10 @@ pub(super) const KEYWORD: Modifier = Modifier::BOLD;
 pub(super) const SECRET: Style = Style::new()
     .fg(Color::Indexed(222))
     .add_modifier(Modifier::BOLD.union(Modifier::UNDERLINED));
+pub(super) const FOUND: Style = Style::new()
+    .fg(Color::Black)
+    .bg(Color::Indexed(228))
+    .add_modifier(Modifier::BOLD);
 pub(super) const FOLLOW: Style = Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD);
 
 pub(super) const CAPTURING: Style = Style::new().fg(Color::Green).add_modifier(Modifier::BOLD);

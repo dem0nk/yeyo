@@ -1,15 +1,29 @@
-use yeyo::render::{Mark, marks};
+use std::error::Error;
+use yeyo::error::YeyoError;
+use yeyo::render::{Keywords, Mark};
+
+fn marks(text: &str) -> Vec<(Mark, &str)> {
+    yeyo::render::marks(text, &Keywords::default())
+}
+
+fn with<'a>(text: &'a str, list: &str) -> Result<Vec<(Mark, &'a str)>, YeyoError> {
+    Ok(yeyo::render::marks(text, &list.parse()?))
+}
+
+fn only(pieces: &[(Mark, &str)], mark: Mark) -> Vec<String> {
+    pieces
+        .iter()
+        .filter(|(got, _)| *got == mark)
+        .map(|(_, piece)| piece.to_string())
+        .collect()
+}
 
 fn joined(pieces: &[(Mark, &str)]) -> String {
     pieces.iter().map(|(_, text)| *text).collect()
 }
 
 fn marked(text: &str, mark: Mark) -> Vec<String> {
-    marks(text)
-        .into_iter()
-        .filter(|(got, _)| *got == mark)
-        .map(|(_, piece)| piece.to_string())
-        .collect()
+    only(&marks(text), mark)
 }
 
 #[test]
@@ -105,7 +119,8 @@ fn test_marks_set_cookie_in_response_ok() {
 fn test_marks_form_body_ok() {
     let text = "POST /login HTTP/1.1\nContent-Type: x\n\nuser=bob&password=hunter2&remember=1";
 
-    assert_eq!(marked(text, Mark::Key), ["user", "password", "remember"]);
+    assert_eq!(marked(text, Mark::Key), ["user", "word", "remember"]);
+    assert_eq!(marked(text, Mark::Found), ["pass"]);
     assert_eq!(marked(text, Mark::Secret), ["hunter2"]);
 }
 
@@ -115,7 +130,7 @@ fn test_marks_secret_key_names_ignore_case_ok() {
 
     assert_eq!(
         marked(text, Mark::Secret),
-        ["x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8"]
+        ["x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "me"]
     );
 }
 
@@ -123,7 +138,8 @@ fn test_marks_secret_key_names_ignore_case_ok() {
 fn test_marks_query_string_ok() {
     let text = "GET /cb?code=1&token=abc HTTP/1.1";
 
-    assert_eq!(marked(text, Mark::Key), ["code", "token"]);
+    assert_eq!(marked(text, Mark::Key), ["code"]);
+    assert_eq!(marked(text, Mark::Found), ["token"]);
     assert_eq!(marked(text, Mark::Secret), ["abc"]);
     assert_eq!(joined(&marks(text)), text);
 }
@@ -132,7 +148,8 @@ fn test_marks_query_string_ok() {
 fn test_marks_empty_and_missing_values_ok() {
     let text = "password=&token&=v&&a=b=c";
 
-    assert_eq!(marked(text, Mark::Key), ["password", "a"]);
+    assert_eq!(marked(text, Mark::Key), ["word", "a"]);
+    assert_eq!(marked(text, Mark::Found), ["pass", "token"]);
     assert_eq!(marked(text, Mark::Secret), Vec::<String>::new());
     assert_eq!(joined(&marks(text)), text);
 }
@@ -141,7 +158,14 @@ fn test_marks_empty_and_missing_values_ok() {
 fn test_marks_prose_with_equals_is_plain_ok() {
     let text = "x = password = y";
 
-    assert_eq!(marks(text), [(Mark::Plain, text)]);
+    assert_eq!(
+        marks(text),
+        [
+            (Mark::Plain, "x = "),
+            (Mark::Found, "pass"),
+            (Mark::Plain, "word = y")
+        ]
+    );
 }
 
 #[test]
@@ -188,4 +212,107 @@ fn test_marks_always_rejoin_to_input_ok() {
             "text {text:?}: {pieces:?}"
         );
     }
+}
+
+#[test]
+fn test_keywords_found_anywhere_ok() -> Result<(), Box<dyn Error>> {
+    let pieces = with("GET /pam HTTP/1.1\nHost: boom.io\n\nhello pam", "pam,boom")?;
+    assert_eq!(only(&pieces, Mark::Found), ["pam", "boom", "pam"]);
+    assert_eq!(only(&pieces, Mark::Method), ["GET"]);
+    Ok(())
+}
+
+#[test]
+fn test_keywords_any_case_inside_words_ok() -> Result<(), Box<dyn Error>> {
+    let pieces = with("SPAM and Pamphlet", "PAM")?;
+    assert_eq!(only(&pieces, Mark::Found), ["PAM", "Pam"]);
+    Ok(())
+}
+
+#[test]
+fn test_keywords_overlapping_merge_ok() -> Result<(), Box<dyn Error>> {
+    assert_eq!(only(&with("xpamx", "pa,am")?, Mark::Found), ["pam"]);
+    assert_eq!(only(&with("aaa b", "aa")?, Mark::Found), ["aaa"]);
+    assert_eq!(only(&with("pampam", "pam")?, Mark::Found), ["pampam"]);
+    Ok(())
+}
+
+#[test]
+fn test_keywords_form_key_value_secret_ok() -> Result<(), Box<dyn Error>> {
+    let pieces = with("user=ann&my_pin=4321&page=2", "pin")?;
+    assert_eq!(only(&pieces, Mark::Found), ["pin"]);
+    assert_eq!(only(&pieces, Mark::Key), ["user", "my_", "page"]);
+    assert_eq!(only(&pieces, Mark::Secret), ["4321"]);
+    Ok(())
+}
+
+#[test]
+fn test_keywords_query_key_value_secret_ok() -> Result<(), Box<dyn Error>> {
+    let pieces = with("GET /a?pin=42&page=2 HTTP/1.1", "pin")?;
+    assert_eq!(only(&pieces, Mark::Secret), ["42"]);
+    Ok(())
+}
+
+#[test]
+fn test_keywords_builtin_secrets_kept_ok() -> Result<(), Box<dyn Error>> {
+    let pieces = with("password=hunter2&auth=x&city=oslo", "city")?;
+    assert_eq!(only(&pieces, Mark::Secret), ["hunter2", "x", "oslo"]);
+    Ok(())
+}
+
+#[test]
+fn test_keywords_builtin_by_default_ok() {
+    assert_eq!(
+        marked("GET /pam?passport=1 HTTP/1.1", Mark::Found),
+        ["pass"]
+    );
+    assert!(marked("user=ann", Mark::Secret).is_empty());
+}
+
+#[test]
+fn test_keywords_many_words_ok() -> Result<(), Box<dyn Error>> {
+    let mut list: Vec<String> = (0..5000).map(|i| format!("word{i}")).collect();
+    list.push("needle".to_string());
+    let text = "hay\n".repeat(10_000) + "NEEDLE=found";
+    let pieces = with(&text, &list.join(","))?;
+    assert_eq!(only(&pieces, Mark::Found), ["NEEDLE"]);
+    assert_eq!(only(&pieces, Mark::Secret), ["found"]);
+    Ok(())
+}
+
+#[test]
+fn test_keywords_beside_multibyte_text_ok() -> Result<(), Box<dyn Error>> {
+    let text = "日本pam語=é&x";
+    let pieces = with(text, "pam")?;
+    assert_eq!(only(&pieces, Mark::Found), ["pam"]);
+    assert_eq!(joined(&pieces), text);
+    Ok(())
+}
+
+#[test]
+fn test_keywords_rejoin_to_input_ok() -> Result<(), Box<dyn Error>> {
+    let samples = [
+        "",
+        "pam",
+        "GET /pam?pam=pam HTTP/1.1\nPam: pam\n\npam=pam&x=pam",
+        "HTTP/1.1 200 OK\nSet-Cookie: pam\n\n",
+        "ppaamm pa am",
+    ];
+    for text in samples {
+        let pieces = with(text, "pam,pa,am")?;
+        assert_eq!(joined(&pieces), text, "text {text:?}");
+        assert!(pieces.iter().all(|(_, piece)| !piece.is_empty()));
+        assert!(
+            pieces.windows(2).all(|pair| pair[0].0 != pair[1].0),
+            "text {text:?}: {pieces:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn test_keywords_symbols_allowed_ok() -> Result<(), Box<dyn Error>> {
+    let pieces = with("card[cvc]=123&x-id=9", "card[cvc],x-id")?;
+    assert_eq!(only(&pieces, Mark::Secret), ["123", "9"]);
+    Ok(())
 }

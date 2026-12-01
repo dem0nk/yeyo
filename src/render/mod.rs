@@ -6,6 +6,7 @@
 
 mod conversations;
 mod highlight;
+mod keywords;
 mod lines;
 mod picker;
 mod stream;
@@ -13,9 +14,13 @@ mod summary;
 mod text;
 mod theme;
 mod tui;
+mod wordlist;
 
 pub use conversations::{Conversation, Conversations, Key, Target};
 pub use highlight::{Mark, marks};
+pub use keywords::{
+    BUILTIN_KEYWORDS, Keywords, MAX_KEYWORD_LEN, MAX_KEYWORDS, MAX_KEYWORDS_FILE_BYTES,
+};
 pub use lines::{Lines, print_lines};
 pub use stream::{Side, Stream};
 pub use text::{human_bytes, printable, wrap, wrap_tagged};

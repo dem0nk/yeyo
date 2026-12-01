@@ -154,3 +154,9 @@ fn test_display_display_filter_hides_control_chars_ok() {
         "invalid display filter 'tcp.[2J': column 4: unexpected character"
     );
 }
+
+#[test]
+fn test_display_keywords_ok() {
+    let err = YeyoError::Keywords(String::from("keyword 2 is empty"));
+    assert_eq!(err.to_string(), "invalid keywords: keyword 2 is empty");
+}

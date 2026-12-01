@@ -6,7 +6,7 @@ use yeyo::capture::{self, Capture, MAX_SNAPLEN, Options};
 use yeyo::error::YeyoError;
 use yeyo::filter::Filter;
 use yeyo::packet::link::LinkType;
-use yeyo::render;
+use yeyo::render::{self, Keywords};
 
 const SHORT_HELP: &str = "\
 Examples:
@@ -45,7 +45,15 @@ Keys (live view):
   c                clear the stream    f       follow a conversation
   ↑↓  j k          scroll              PgUp PgDn  page
   Home  g          oldest              End  G     back to live
+  w                list keywords
   In the picker: Enter follows one connection, s follows the server.
+
+Keywords (live view):
+  Keywords are highlighted wherever they appear: pass, pwd, token,
+  secret, apikey, api_key and auth, plus any from -k pam,boom or
+  -K words.txt. A form or query value whose key contains one is
+  underlined, as are Authorization and Cookie headers. Press w to
+  list every keyword.
 
 Permissions:
   Live capture needs root: run with sudo. On Linux you can instead run
@@ -106,6 +114,30 @@ struct Args {
         verbatim_doc_comment
     )]
     display_filter: Option<String>,
+    /// More keywords to highlight (e.g. "pam,boom")
+    ///
+    /// Added to the built-in pass, pwd, token, secret, apikey, api_key
+    /// and auth. In the live view each keyword is highlighted wherever it
+    /// appears, ignoring case, and the value of a form or query key that
+    /// contains one is underlined like a password.
+    #[arg(
+        short = 'k',
+        long,
+        value_name = "LIST",
+        value_parser = parse_keywords,
+        verbatim_doc_comment
+    )]
+    keywords: Option<Keywords>,
+    /// Read more keywords from a file, one per line
+    ///
+    /// Blank lines and lines starting with # are skipped. Combines with -k.
+    #[arg(
+        short = 'K',
+        long = "keywords-file",
+        value_name = "FILE",
+        verbatim_doc_comment
+    )]
+    keywords_file: Option<PathBuf>,
     /// Keep only the first N bytes of each packet
     ///
     /// 1 to 262144; the default, 262144, keeps whole packets. A header
@@ -150,11 +182,15 @@ struct Args {
         long,
         conflicts_with_all = [
             "interface", "read", "write", "capture_filter", "display_filter",
-            "snaplen", "no_promisc", "buffer_size",
+            "keywords", "keywords_file", "snaplen", "no_promisc", "buffer_size",
         ],
         verbatim_doc_comment
     )]
     list_interfaces: bool,
+}
+
+fn parse_keywords(list: &str) -> Result<Keywords, String> {
+    list.parse().map_err(|e: YeyoError| e.to_string())
 }
 
 fn main() -> ExitCode {
@@ -182,6 +218,12 @@ fn run(args: &Args) -> Result<(), YeyoError> {
         // Parse before opening the capture so a typo fails fast, without needing privileges.
         .map(Filter::parse)
         .transpose()?;
+
+    let mut keywords = args.keywords.clone().unwrap_or_default();
+    if let Some(path) = &args.keywords_file {
+        // Read before opening the capture so a bad file fails fast, without needing privileges.
+        keywords.add_file(path)?;
+    }
 
     let options = Options {
         snaplen: args.snaplen.unwrap_or(MAX_SNAPLEN),
@@ -214,6 +256,7 @@ fn run(args: &Args) -> Result<(), YeyoError> {
             link_type,
             args.capture_filter.as_deref(),
             display_filter.as_ref(),
+            keywords,
         )
     } else {
         render::print_lines(&feed, link_type, display_filter.as_ref())

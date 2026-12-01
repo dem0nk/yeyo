@@ -1,10 +1,12 @@
 use super::conversations::{Conversation, Conversations, Key, Target, protocol_name};
 use super::highlight::{Mark, marks};
+use super::keywords::Keywords;
 use super::picker::Picker;
 use super::stream::{Side, Stream};
 use super::summary::summary;
 use super::text::{printable, wrap_tagged};
 use super::theme::{self, panel};
+use super::wordlist::WordList;
 use crate::capture::Feed;
 use crate::error::YeyoError;
 use crate::filter::Filter;
@@ -24,13 +26,28 @@ use std::time::Duration;
 const TICK: Duration = Duration::from_millis(100);
 // Caps work between redraws so a flood can't freeze the screen or key handling.
 const MAX_FRAMES_PER_TICK: usize = 10_000;
-const KEYS: [(&str, &str); 5] = [
+const KEYS: [(&str, &str); 6] = [
     ("q", "quit"),
     ("space", "pause"),
     ("c", "clear"),
     ("f", "follow"),
+    ("w", "keywords"),
     ("↑↓", "scroll"),
 ];
+const WORD_LIST_KEYS: [(&str, &str); 4] = [
+    ("↑↓", "move"),
+    ("PgUp PgDn", "page"),
+    ("Home End", "ends"),
+    ("w", "close"),
+];
+// Below this width the filter bar keeps the whole row.
+const MIN_WIDTH_FOR_KEYWORDS: u16 = 100;
+const KEYWORDS_MIN_WIDTH: usize = 30;
+const KEYWORDS_MAX_PERCENT: usize = 40;
+// Two borders plus one column of padding on each side.
+const PANEL_CHROME: usize = 4;
+const LIST_HINT: &str = "w lists all";
+const WORD_GAP: usize = 2;
 const PICKER_KEYS: [(&str, &str); 4] = [
     ("↑↓", "move"),
     ("enter", "follow"),
@@ -66,12 +83,14 @@ struct Following {
 pub struct View {
     capture_filter: Option<String>,
     display_filter: Option<String>,
+    keywords: Keywords,
     latest: Option<Line<'static>>,
     latest_key: Option<Key>,
     payload: String,
     live: Stream,
     conversations: Conversations,
     mode: Mode,
+    word_list: Option<WordList>,
     scroll_top: Option<usize>,
     // Set while drawing, which only borrows the view, and read by the scroll keys.
     page: Cell<usize>,
@@ -93,6 +112,12 @@ impl View {
     /// Also shows this display filter in the filter bar.
     pub fn with_display_filter(mut self, expr: Option<&str>) -> Self {
         self.display_filter = expr.map(one_line);
+        self
+    }
+
+    /// Also highlights these keywords and shows them beside the filter bar.
+    pub fn with_keywords(mut self, keywords: Keywords) -> Self {
+        self.keywords = keywords;
         self
     }
 
@@ -166,6 +191,21 @@ impl View {
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             return Flow::Quit;
         }
+        if let Some(list) = &mut self.word_list {
+            let count = self.keywords.len();
+            match key.code {
+                KeyCode::Char('q') => return Flow::Quit,
+                KeyCode::Up | KeyCode::Char('k') => list.up(1),
+                KeyCode::Down | KeyCode::Char('j') => list.down(1, count),
+                KeyCode::PageUp => list.up(list.page()),
+                KeyCode::PageDown => list.down(list.page(), count),
+                KeyCode::Home | KeyCode::Char('g') => list.first(),
+                KeyCode::End | KeyCode::Char('G') => list.last(count),
+                KeyCode::Esc | KeyCode::Char('w') => self.word_list = None,
+                _ => {}
+            }
+            return Flow::Continue;
+        }
         if let Mode::Picking(picker) = &mut self.mode {
             match key.code {
                 KeyCode::Char('q') => return Flow::Quit,
@@ -181,6 +221,7 @@ impl View {
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => return Flow::Quit,
             KeyCode::Char(' ') => self.paused = !self.paused,
+            KeyCode::Char('w') => self.word_list = Some(WordList::default()),
             KeyCode::Char('c') => self.clear_stream(),
             KeyCode::Char('f') => self.toggle_follow(),
             KeyCode::Up | KeyCode::Char('k') => self.scroll_up(1),
@@ -205,10 +246,7 @@ impl View {
         ])
         .areas(frame.area());
 
-        frame.render_widget(
-            Paragraph::new(self.filter_lines()).block(panel("filter")),
-            filter,
-        );
+        self.draw_filter(frame, filter);
         let latest = match &self.latest {
             Some(line) => line.clone(),
             None => Line::styled("waiting for packets...", theme::MUTED),
@@ -216,7 +254,10 @@ impl View {
         frame.render_widget(Paragraph::new(latest).block(panel("packet")), packet);
         let block = panel("payload");
         let inner = block.inner(payload);
-        let rows = wrap_tagged(&marked(&[(None, &self.payload)]), usize::from(inner.width));
+        let rows = wrap_tagged(
+            &marked(&[(None, &self.payload)], &self.keywords),
+            usize::from(inner.width),
+        );
         let shown: Vec<Line> = rows
             .into_iter()
             .take(usize::from(inner.height))
@@ -235,11 +276,47 @@ impl View {
         if let Mode::Picking(picker) = &self.mode {
             picker.draw(frame, &self.conversations);
         }
+        if let Some(list) = &self.word_list {
+            list.draw(frame, &self.keywords);
+        }
+    }
+
+    fn draw_filter(&self, frame: &mut Frame, area: Rect) {
+        let filter = Paragraph::new(self.filter_lines()).block(panel("filter"));
+        if area.width < MIN_WIDTH_FOR_KEYWORDS {
+            frame.render_widget(filter, area);
+            return;
+        }
+        let words: Vec<&str> = self.keywords.iter().collect();
+        let most = usize::from(area.width) * KEYWORDS_MAX_PERCENT / 100;
+        let width = (list_width(&words) + PANEL_CHROME).clamp(KEYWORDS_MIN_WIDTH, most);
+        let [left, right] = Layout::horizontal([
+            Constraint::Min(0),
+            Constraint::Length(u16::try_from(width).unwrap_or(u16::MAX)),
+        ])
+        .areas(area);
+        frame.render_widget(filter, left);
+
+        let room = width.saturating_sub(PANEL_CHROME);
+        let first = fitting(&words, room);
+        let rest = &words[first..];
+        let second = if rest.is_empty() {
+            vec![Span::styled(LIST_HINT, theme::MUTED)]
+        } else {
+            fitted(rest, room, theme::FOUND)
+        };
+        let lines = vec![
+            Line::from(spaced(&words[..first], theme::FOUND)),
+            Line::from(second),
+        ];
+        let title = format!("keywords ({})", words.len());
+        frame.render_widget(Paragraph::new(lines).block(panel(&title)), right);
     }
 
     fn keys_line(&self) -> Line<'static> {
         let mut spans = vec![Span::raw(" ")];
         let keys: &[(&str, &str)] = match self.mode {
+            _ if self.word_list.is_some() => &WORD_LIST_KEYS,
             Mode::Picking(_) => &PICKER_KEYS,
             _ => &KEYS,
         };
@@ -329,7 +406,7 @@ impl View {
         let inner = block.inner(area);
         let height = usize::from(inner.height);
         let rows = wrap_tagged(
-            &marked(&self.shown_stream().parts()),
+            &marked(&self.shown_stream().parts(), &self.keywords),
             usize::from(inner.width),
         );
         let max_top = rows.len().saturating_sub(height);
@@ -419,7 +496,7 @@ fn side_style(side: Option<Side>) -> Style {
 
 type Tag = (Option<Side>, Mark);
 
-fn marked<'a>(parts: &[(Option<Side>, &'a str)]) -> Vec<(Tag, &'a str)> {
+fn marked<'a>(parts: &[(Option<Side>, &'a str)], keywords: &Keywords) -> Vec<(Tag, &'a str)> {
     let mut out = Vec::new();
     let mut previous: Option<(Option<Side>, &str)> = None;
     for &(side, text) in parts {
@@ -431,7 +508,7 @@ fn marked<'a>(parts: &[(Option<Side>, &'a str)]) -> Vec<(Tag, &'a str)> {
             out.push(((last_side, Mark::Plain), "\n"));
         }
         out.extend(
-            marks(text)
+            marks(text, keywords)
                 .into_iter()
                 .map(|(mark, piece)| ((side, mark), piece)),
         );
@@ -453,18 +530,74 @@ fn mark_style(side: Option<Side>, mark: Mark) -> Style {
         Mark::Plain => side_style(side),
         Mark::Method | Mark::Header | Mark::Key => side_style(side).add_modifier(theme::KEYWORD),
         Mark::Secret => theme::SECRET,
+        Mark::Found => theme::FOUND,
     }
 }
 
 // Filter text is user input; sanitize it like payloads and keep it to one row.
+fn list_width(words: &[&str]) -> usize {
+    words
+        .iter()
+        .map(|word| word.len() + WORD_GAP)
+        .sum::<usize>()
+        .saturating_sub(WORD_GAP)
+}
+
+// How many words, from the first, fit in `room` columns.
+fn fitting(words: &[&str], room: usize) -> usize {
+    let mut used = 0;
+    for (index, word) in words.iter().enumerate() {
+        let gap = if index == 0 { 0 } else { WORD_GAP };
+        if used + gap + word.len() > room {
+            return index;
+        }
+        used += gap + word.len();
+    }
+    words.len()
+}
+
+fn spaced(words: &[&str], style: Style) -> Vec<Span<'static>> {
+    let mut spans = Vec::new();
+    for (index, word) in words.iter().enumerate() {
+        if index > 0 {
+            spans.push(Span::raw(" ".repeat(WORD_GAP)));
+        }
+        spans.push(Span::styled((*word).to_string(), style));
+    }
+    spans
+}
+
+// The words that fit in `room` columns, then "+N more · w" for the rest.
+fn fitted(words: &[&str], room: usize, style: Style) -> Vec<Span<'static>> {
+    if list_width(words) <= room {
+        return spaced(words, style);
+    }
+    let mut shown = fitting(words, room);
+    while shown > 0
+        && list_width(&words[..shown]) + WORD_GAP + more_label(words.len() - shown).chars().count()
+            > room
+    {
+        shown -= 1;
+    }
+    let mut spans = spaced(&words[..shown], style);
+    let gap = if shown == 0 { "" } else { "  " };
+    let label = more_label(words.len() - shown);
+    spans.push(Span::styled(format!("{gap}{label}"), theme::MUTED));
+    spans
+}
+
+fn more_label(count: usize) -> String {
+    format!("+{count} more · w")
+}
+
 fn one_line(expr: &str) -> String {
     printable(expr.as_bytes()).replace('\n', " ")
 }
 
 /// Runs the live view until the user quits.
 ///
-/// `capture_filter` is shown in the filter bar, and only packets matching
-/// `display_filter` are shown. The terminal is restored even if drawing fails.
+/// `capture_filter` is shown in the filter bar, only packets matching
+/// `display_filter` are shown, and `keywords` are highlighted. The terminal is restored even if drawing fails.
 ///
 /// # Errors
 ///
@@ -474,6 +607,7 @@ pub fn show_tui(
     link_type: LinkType,
     capture_filter: Option<&str>,
     display_filter: Option<&Filter>,
+    keywords: Keywords,
 ) -> Result<(), YeyoError> {
     let mut terminal = match ratatui::try_init() {
         Ok(terminal) => terminal,
@@ -482,7 +616,9 @@ pub fn show_tui(
             return Err(output(e));
         }
     };
-    let view = View::new(capture_filter).with_display_filter(display_filter.map(Filter::text));
+    let view = View::new(capture_filter)
+        .with_display_filter(display_filter.map(Filter::text))
+        .with_keywords(keywords);
     let shown = run(&mut terminal, feed, link_type, display_filter, view);
     // Restore the terminal even when the loop failed, then report the first error.
     let restored = ratatui::try_restore().map_err(output);
