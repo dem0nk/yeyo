@@ -7,6 +7,7 @@ where it first appears and is explained.
 |--------------|------------------------------------------------|------------|
 | ACK          | acknowledgment (TCP flag)                      | [TCP and UDP](packets/tcp-udp.md#the-flags) |
 | AH           | Authentication Header                          | [IPv6](packets/ipv6.md#extension-headers) |
+| ANSI         | American National Standards Institute          | [The lexer](language/lexer.md#tests) |
 | API          | Application Programming Interface              | [What a packet sniffer is](foundations/packet-sniffer.md#frame-one-captured-packet) |
 | Arc          | Atomically Reference Counted (`std::sync::Arc`) | [Talking to libpcap](capture/libpcap.md#stopping-from-another-thread) |
 | ARP          | Address Resolution Protocol                    | [The C program we started from](foundations/c-original.md#2-it-trusts-the-capture-filter-to-have-chosen-the-protocol) |
@@ -14,6 +15,7 @@ where it first appears and is explained.
 | BPF          | Berkeley Packet Filter                         | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-program-gets-a-copy) |
 | BSD          | Berkeley Software Distribution                 | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-program-gets-a-copy) |
 | CI           | Continuous Integration                         | [A Rust project](foundations/rust-project.md#cargolock) |
+| CIDR         | Classless Inter-Domain Routing                 | [Designing a display filter](language/design.md#what-the-language-looks-like) |
 | Cow          | clone on write (`std::borrow::Cow`)            | [Forms](payload/forms.md#bytes-to-text) |
 | CR           | carriage return (byte 13, `\r`)                | [HTTP](payload/http.md#http1x-on-the-wire) |
 | CRLF         | carriage return, line feed                     | [HTTP](payload/http.md#http1x-on-the-wire) |
@@ -45,6 +47,7 @@ where it first appears and is explained.
 | LLDP         | Link Layer Discovery Protocol                  | [The link layer](packets/link-layer.md#dispatching-on-the-ethertype) |
 | MAC          | Media Access Control                           | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
 | Mbit/s       | megabits per second                            | [What a packet sniffer is](foundations/packet-sniffer.md#what-libpcap-delivers) |
+| MiB          | mebibyte, 1024 × 1024 bytes                    | [The parser](language/parser.md#bounding-the-recursion) |
 | MIT          | Massachusetts Institute of Technology (the MIT License) | [A Rust project](foundations/rust-project.md#package) |
 | mpsc         | multi-producer, single-consumer (`std::sync::mpsc`) | [Talking to libpcap](capture/libpcap.md#a-capture-thread) |
 | ms           | millisecond                                    | [The C program we started from](foundations/c-original.md#main-opening-the-capture) |

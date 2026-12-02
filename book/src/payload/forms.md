@@ -396,7 +396,8 @@ plain, and the pieces still join back into exactly the input.
 
 <div class="next">
 
-This is the end of Part IV. Part V, A tiny language, builds the display
-filter that uses `dissect` to match `http.request.method == POST`.
+This is the end of Part IV. Part V, A tiny language, starts with
+[Designing a display filter](../language/design.md): the `-Y` filter that uses
+`dissect` to match `http.request.method == POST`.
 
 </div>

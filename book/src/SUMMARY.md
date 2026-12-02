@@ -32,10 +32,10 @@
 
 # Part V · A tiny language
 
-- [Designing a display filter]()
-- [The lexer]()
-- [The parser]()
-- [The evaluator]()
+- [Designing a display filter](language/design.md)
+- [The lexer](language/lexer.md)
+- [The parser](language/parser.md)
+- [The evaluator](language/evaluator.md)
 
 # Part VI · On screen
 
