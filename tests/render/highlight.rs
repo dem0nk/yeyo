@@ -316,3 +316,33 @@ fn test_keywords_symbols_allowed_ok() -> Result<(), Box<dyn Error>> {
     assert_eq!(only(&pieces, Mark::Secret), ["123", "9"]);
     Ok(())
 }
+
+#[test]
+fn test_marks_encoded_secret_key_ok() {
+    let text = "user=bob&pa%73s=hunter2&%70wd=x2&page=2";
+
+    assert_eq!(marked(text, Mark::Key), ["user", "pa%73s", "%70wd", "page"]);
+    assert_eq!(marked(text, Mark::Secret), ["hunter2", "x2"]);
+}
+
+#[test]
+fn test_marks_encoded_query_key_ok() {
+    let text = "GET /login?user=bob&%74oken=abc HTTP/1.1";
+
+    assert_eq!(marked(text, Mark::Secret), ["abc"]);
+}
+
+#[test]
+fn test_keywords_encoded_key_value_secret_ok() -> Result<(), Box<dyn Error>> {
+    let pieces = with("my_p%69n=4321&page=2", "pin")?;
+    assert_eq!(only(&pieces, Mark::Secret), ["4321"]);
+    Ok(())
+}
+
+#[test]
+fn test_marks_encoded_plain_key_not_secret_ok() {
+    let text = "na%6De=bob&c%69ty=oslo&bad%zz=1";
+
+    assert!(marked(text, Mark::Secret).is_empty());
+    assert_eq!(joined(&marks(text)), text);
+}

@@ -1,5 +1,5 @@
 use super::keywords::Keywords;
-use crate::dissect::METHODS;
+use crate::dissect::{METHODS, urldecode};
 
 const SECRET_HEADERS: [&str; 4] = [
     "authorization",
@@ -217,6 +217,7 @@ fn pairs(pieces: &mut Pieces, text: &str, start: usize, end: usize, keywords: &K
     }
 }
 
+// A key such as `pa%73s` only shows its keyword once decoded.
 fn is_secret_key(key: &str, keywords: &Keywords) -> bool {
-    keywords.found_in(key)
+    keywords.found_in(key) || (key.contains('%') && keywords.found_in(&urldecode(key.as_bytes())))
 }
