@@ -1,0 +1,23 @@
+[book]
+title = "Building yeyo"
+description = "Learn Rust and packet sniffing by building yeyo, a real packet sniffer, from the first byte to a published release."
+authors = ["dem0nk"]
+language = "en"
+src = "src"
+
+[output.html]
+site-url = "/yeyo/book/"
+default-theme = "rust"
+preferred-dark-theme = "rust"
+smart-punctuation = true
+git-repository-url = "https://github.com/dem0nk/yeyo"
+edit-url-template = "https://github.com/dem0nk/yeyo/edit/master/book/src/{path}"
+additional-css = ["css/book.css"]
+
+# Code in this book is excerpted from yeyo's source, so it can't run on its own.
+[output.html.playground]
+runnable = false
+
+[output.html.fold]
+enable = true
+level = 1

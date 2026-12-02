@@ -106,6 +106,11 @@ cargo install mdbook --version 0.5.4
 mdbook serve docs --open
 ```
 
+The teaching book, *Building yeyo*, is a second mdBook in `book/`, published
+under <https://dem0nk.github.io/yeyo/book/>. Its code excerpts are quoted from
+the release tag they link to, so a change to the code doesn't need a book
+change. Preview it with `mdbook serve book --open`.
+
 Pages are grouped by what the reader wants: *Getting started* teaches,
 *User guide* explains a task, *Reference* lists facts, *Troubleshooting*
 starts from an error message. Put new material in the group that fits.

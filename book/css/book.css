@@ -1,0 +1,43 @@
+/* Wider pages for code and tables, calmer headings than mdBook's defaults. */
+
+.content main {
+    max-width: 920px;
+}
+
+.content table {
+    width: 100%;
+    font-size: 0.92em;
+}
+
+.content table td:first-child code {
+    white-space: nowrap;
+}
+
+.content h1 {
+    margin-bottom: 0.3em;
+}
+
+.content h2 {
+    margin-top: 2em;
+    padding-bottom: 0.25em;
+    border-bottom: 1px solid var(--table-border-color);
+}
+
+.content .lead {
+    font-size: 1.15em;
+    color: var(--fg);
+    opacity: 0.85;
+}
+
+.content .source {
+    font-size: 0.88em;
+    opacity: 0.8;
+    margin-top: -0.6em;
+}
+
+.content .next {
+    margin-top: 3em;
+    padding: 0.8em 1em;
+    border-left: 4px solid var(--links);
+    background: var(--quote-bg);
+}

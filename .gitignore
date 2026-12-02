@@ -3,3 +3,5 @@ CLAUDE.md
 .DS_Store
 *.pcap
 docs/book/
+book/book/
+/site
