@@ -2,6 +2,8 @@
 
 A map of yeyo's code for contributors. For setup, checks and conventions, see
 [CONTRIBUTING.md](https://github.com/dem0nk/yeyo/blob/master/CONTRIBUTING.md).
+For a chapter-by-chapter explanation of every module, with the code, see the
+book [*Building yeyo*](https://dem0nk.github.io/yeyo/book/).
 
 ## The pipeline
 
