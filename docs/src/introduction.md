@@ -60,6 +60,7 @@ a ready-to-run binary for each.
 | Find a flag, field or key               | [Reference](reference/options.md)                          |
 | Fix an error                            | [Troubleshooting](troubleshooting.md)                      |
 | Contribute                              | [CONTRIBUTING.md](https://github.com/dem0nk/yeyo/blob/master/CONTRIBUTING.md) and [Architecture](architecture.md) |
+| Learn how yeyo is built, and the Rust behind it | [*Building yeyo*](https://dem0nk.github.io/yeyo/book/) |
 
 yeyo is free software, licensed under either of
 [MIT](https://github.com/dem0nk/yeyo/blob/master/LICENSE-MIT) or

@@ -9,6 +9,7 @@
   <a href="https://github.com/dem0nk/yeyo/actions/workflows/release.yml"><img alt="Build" src="https://github.com/dem0nk/yeyo/actions/workflows/release.yml/badge.svg"></a>
   <a href="#license"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue"></a>
   <a href="https://dem0nk.github.io/yeyo/"><img alt="Documentation" src="https://img.shields.io/badge/docs-dem0nk.github.io%2Fyeyo-informational"></a>
+  <a href="https://dem0nk.github.io/yeyo/book/"><img alt="Book: Building yeyo" src="https://img.shields.io/badge/book-Building%20yeyo-informational"></a>
 </p>
 
 <p align="center">
@@ -97,6 +98,11 @@ The full documentation is at **<https://dem0nk.github.io/yeyo/>**:
   options, filter fields, keys and output format
 - [Troubleshooting](https://dem0nk.github.io/yeyo/troubleshooting.html):
   common errors and their fixes
+
+To learn how yeyo works inside, read
+[*Building yeyo*](https://dem0nk.github.io/yeyo/book/), a book that teaches
+Rust and packet sniffing by walking through this code, from the first byte to
+a published release.
 
 ## Contributing
 
