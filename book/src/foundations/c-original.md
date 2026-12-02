@@ -60,7 +60,7 @@ Each call is one of the steps from chapter 1:
 | Call                                  | What it does                                                |
 |---------------------------------------|-------------------------------------------------------------|
 | `pcap_lookupdev(errbuf)`              | Picks a default interface                                   |
-| `pcap_open_live(dev, 1518, 1, 1000, …)` | Opens it: snaplen 1518 bytes, promiscuous on, 1000 ms read timeout |
+| `pcap_open_live(dev, 1518, 1, 1000, …)` | Opens it: snaplen 1518 bytes, promiscuous on, 1000 ms (millisecond) read timeout |
 | `pcap_datalink(handle)`               | Returns the link type; anything but Ethernet exits          |
 | `pcap_compile`, `pcap_setfilter`      | Installs the capture filter `ip`: keep only IPv4 packets    |
 | `pcap_loop(handle, 10, got_packet, NULL)` | Reads 10 packets, calling `got_packet` for each         |

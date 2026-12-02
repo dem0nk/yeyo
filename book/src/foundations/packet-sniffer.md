@@ -144,7 +144,7 @@ header with three values:
 
 ```text
  ┌──────────────────────────────────────────────────────────┐
- │ timestamp     when the frame was captured (sec + µs)     │
+ │ timestamp     capture time: seconds and microseconds     │
  │ caplen        how many bytes were captured               │
  │ len           how long the frame was on the wire         │
  ├──────────────────────────────────────────────────────────┤
@@ -163,7 +163,7 @@ which says what the first header of every frame is. libpcap calls these
 
 | DLT                   | Number         | First header                                              |
 |-----------------------|----------------|-----------------------------------------------------------|
-| `DLT_EN10MB`          | 1              | Ethernet (the name dates from 10 Mbit/s Ethernet)         |
+| `DLT_EN10MB`          | 1              | Ethernet (the name dates from 10 Mbit/s, megabits per second, Ethernet)         |
 | `DLT_NULL`, `DLT_LOOP`| 0, 108         | A 4-byte header naming the protocol, on BSD and macOS loopback |
 | `DLT_RAW` and others  | 12, 101, 228, 229 | None: the frame starts directly with the IP header     |
 

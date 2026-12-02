@@ -72,7 +72,7 @@ sudo yeyo -f 'not port 22'
 An invalid expression is reported by libpcap before capture starts:
 
 ```
-yeyo: invalid capture filter 'tcp prot 80': syntax error
+yeyo: invalid capture filter 'tcp prot 80': can't parse filter expression: syntax error
 ```
 
 ## With files

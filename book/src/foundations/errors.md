@@ -674,7 +674,8 @@ actually said.
 
 <div class="next">
 
-This is the end of Part I. Part II, Capture, opens a real interface with
-libpcap and moves packets from a capture thread to the screen.
+This is the end of Part I. Part II starts with
+[Talking to libpcap](../capture/libpcap.md): opening a real interface and
+moving frames from a capture thread to the screen.
 
 </div>
