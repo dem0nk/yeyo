@@ -1,13 +1,13 @@
 //! Application-layer parsing of packet payloads.
 //!
 //! Recognizes HTTP/1.x requests and responses ([`Http`]) and decodes urlencoded
-//! form bodies ([`form`]). Works on one payload at a time; there is no TCP
-//! reassembly.
+//! form bodies ([`form`], [`urldecode`]). Works on one payload at a time; there is
+//! no TCP reassembly.
 
 mod form;
 mod http;
 
-pub use form::form;
+pub use form::{form, urldecode};
 pub use http::{Header, Http, METHODS};
 
 /// An application-layer message recognized in a payload.

@@ -1,5 +1,5 @@
 use crate::http::parsed;
-use yeyo::dissect::form;
+use yeyo::dissect::{form, urldecode};
 
 fn form_request(content_type: &str, body: &str) -> Vec<u8> {
     format!("POST /login HTTP/1.1\r\nContent-Type: {content_type}\r\n\r\n{body}").into_bytes()
@@ -106,4 +106,24 @@ fn test_form_other_content_type_none_err() {
 #[test]
 fn test_form_without_content_type_none_err() {
     assert_eq!(form(&parsed(b"POST / HTTP/1.1\r\n\r\na=1")), None);
+}
+
+#[test]
+fn test_urldecode_plus_and_escapes_ok() {
+    assert_eq!(urldecode(b"pa%73s+word%3D1"), "pass word=1");
+}
+
+#[test]
+fn test_urldecode_broken_escapes_kept_ok() {
+    assert_eq!(urldecode(b"%zz%4%"), "%zz%4%");
+}
+
+#[test]
+fn test_urldecode_invalid_utf8_replaced_ok() {
+    assert_eq!(urldecode(b"%C3%A9%ff"), "\u{e9}\u{fffd}");
+}
+
+#[test]
+fn test_urldecode_empty_ok() {
+    assert_eq!(urldecode(b""), "");
 }
