@@ -3,7 +3,7 @@ name: docs
 on:
   push:
     branches: [master]
-    paths: ["docs/**", ".github/workflows/docs.yml"]
+    paths: ["docs/**", "book/**", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 permissions:
@@ -28,12 +28,15 @@ jobs:
           mkdir -p "$HOME/bin"
           curl -sSL "$url" | tar -xz -C "$HOME/bin"
           echo "$HOME/bin" >> "$GITHUB_PATH"
-      - name: Build the book
-        run: mdbook build docs
+      # The user docs are the site's root; the teaching book lives under /book/.
+      - name: Build the docs and the book
+        run: |
+          mdbook build docs -d "$PWD/site"
+          mdbook build book -d "$PWD/site/book"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: docs/book
+          path: site
 
   deploy:
     needs: build
