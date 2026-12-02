@@ -95,7 +95,7 @@ yeyo/
 ├── tests/               # one folder per module (tests/packet/, tests/filter/, …),
 │                        # shared helpers in tests/common/
 ├── docs/                # this documentation (mdBook)
-└── .github/workflows/   # release builds, installer tests and the docs site
+└── .github/workflows/   # lint, release builds, installer tests and the docs site
 ```
 
 ## Known limits
