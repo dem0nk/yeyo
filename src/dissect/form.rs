@@ -26,13 +26,18 @@ pub fn form(http: &Http) -> Option<Vec<(String, String)>> {
                 Some(at) => (&pair[..at], &pair[at + 1..]),
                 None => (pair, &[][..]),
             };
-            (decode(key), decode(value))
+            (urldecode(key), urldecode(value))
         })
         .collect();
     Some(pairs)
 }
 
-fn decode(bytes: &[u8]) -> String {
+/// Decodes one urlencoded key or value: `+` becomes a space and `%XX` the byte
+/// it names.
+///
+/// Broken escapes such as `%zz` are kept as typed, and invalid UTF-8 is replaced
+/// with U+FFFD, so it never fails.
+pub fn urldecode(bytes: &[u8]) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {

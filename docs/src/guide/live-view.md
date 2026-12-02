@@ -115,7 +115,8 @@ yeyo marks text that's worth a second look:
   - the `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie`
     headers;
   - form and query values whose key contains a keyword, such as the
-    `hunter2` in `password=hunter2`.
+    `hunter2` in `password=hunter2`, even when the key is percent-encoded,
+    as in `pa%73sword=hunter2`.
 
 Highlighting is a visual aid. It can't see inside encrypted traffic, and it
 doesn't mean yeyo found every secret.
@@ -137,7 +138,9 @@ Every keyword works the same way, built-in or yours:
 - Matching ignores case and finds keywords inside longer words, so `pam`
   also lights up in `SPAM`, and `auth` in `author`.
 - When it's part of a form or query key, that key's value is underlined as a
-  secret, so `-k pin` catches the `4321` in `card_pin=4321`.
+  secret, so `-k pin` catches the `4321` in `card_pin=4321`. Keys are also
+  checked after percent-decoding, so `card_p%69n=4321` is caught too. (The
+  keyword highlight itself only shows where the word appears as typed.)
 
 A word given twice, or one that's already built in, is kept once.
 
