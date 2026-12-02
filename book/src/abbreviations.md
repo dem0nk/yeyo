@@ -12,6 +12,9 @@ where it first appears and is explained.
 | Arc          | Atomically Reference Counted (`std::sync::Arc`) | [Talking to libpcap](capture/libpcap.md#stopping-from-another-thread) |
 | ARP          | Address Resolution Protocol                    | [The C program we started from](foundations/c-original.md#2-it-trusts-the-capture-filter-to-have-chosen-the-protocol) |
 | ASCII        | American Standard Code for Information Interchange | [Talking to libpcap](capture/libpcap.md#the-wan-miniport-check) |
+| BEL          | bell (control character 7)                     | [Plain lines and pipes](screen/lines.md#safe-text-printable) |
+| bg           | background colour (ratatui `Style::bg`)        | [The live view](screen/live-view.md#theme) |
+| bidi         | bidirectional (text direction)                 | [Plain lines and pipes](screen/lines.md#safe-text-printable) |
 | BPF          | Berkeley Packet Filter                         | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-program-gets-a-copy) |
 | BSD          | Berkeley Software Distribution                 | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-program-gets-a-copy) |
 | CI           | Continuous Integration                         | [A Rust project](foundations/rust-project.md#cargolock) |
@@ -19,15 +22,23 @@ where it first appears and is explained.
 | Cow          | clone on write (`std::borrow::Cow`)            | [Forms](payload/forms.md#bytes-to-text) |
 | CR           | carriage return (byte 13, `\r`)                | [HTTP](payload/http.md#http1x-on-the-wire) |
 | CRLF         | carriage return, line feed                     | [HTTP](payload/http.md#http1x-on-the-wire) |
+| Ctrl         | the Control key                                | [The live view](screen/live-view.md#taking-over-the-terminal) |
+| CVE          | Common Vulnerabilities and Exposures           | [Plain lines and pipes](screen/lines.md#safe-text-printable) |
 | CWR          | Congestion Window Reduced (TCP flag)           | [TCP and UDP](packets/tcp-udp.md#the-flags) |
 | DEI          | Drop Eligible Indicator                        | [The link layer](packets/link-layer.md#vlan-tags) |
+| DEL          | delete (control character 127)                 | [Plain lines and pipes](screen/lines.md#safe-text-printable) |
 | DLT          | Data Link Type                                 | [What a packet sniffer is](foundations/packet-sniffer.md#what-libpcap-delivers) |
 | DNS          | Domain Name System                             | [What a packet sniffer is](foundations/packet-sniffer.md#packets-and-layers) |
 | ECE          | ECN-Echo (TCP flag)                            | [TCP and UDP](packets/tcp-udp.md#the-flags) |
 | ECN          | Explicit Congestion Notification               | [TCP and UDP](packets/tcp-udp.md#the-flags) |
+| EiB          | exbibyte, 1024⁶ bytes                          | [Plain lines and pipes](screen/lines.md#sizes-for-people-human_bytes) |
+| ESC          | escape (control character 27; the Esc key)     | [Plain lines and pipes](screen/lines.md#safe-text-printable) |
 | ESP          | Encapsulating Security Payload                 | [IPv6](packets/ipv6.md#extension-headers) |
 | FCS          | Frame Check Sequence                           | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
+| fg           | foreground colour (ratatui `Style::fg`)        | [The live view](screen/live-view.md#theme) |
 | FIN          | finish (TCP flag)                              | [TCP and UDP](packets/tcp-udp.md#the-flags) |
+| GiB          | gibibyte, 1024³ bytes                          | [Plain lines and pipes](screen/lines.md#sizes-for-people-human_bytes) |
+| GRE          | Generic Routing Encapsulation                  | [Plain lines and pipes](screen/lines.md#tests) |
 | HTML         | Hypertext Markup Language                      | [A Rust project](foundations/rust-project.md#documentation-comments) |
 | HTTP         | Hypertext Transfer Protocol                    | [Introduction](introduction.md) |
 | HTTPS        | HTTP Secure                                    | [TCP and UDP](packets/tcp-udp.md) |
@@ -58,12 +69,16 @@ where it first appears and is explained.
 | pcap         | packet capture (as in libpcap, Npcap and `.pcap` files) | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-program-gets-a-copy) |
 | pcapng       | pcap next generation (a capture file format)   | [Files in and out](capture/files.md#the-pcap-format) |
 | PCP          | Priority Code Point                            | [The link layer](packets/link-layer.md#vlan-tags) |
+| PgUp / PgDn  | the Page Up and Page Down keys                 | [The live view](screen/live-view.md#keys) |
+| PiB          | pebibyte, 1024⁵ bytes                          | [Plain lines and pipes](screen/lines.md#sizes-for-people-human_bytes) |
+| pkts         | packets                                        | [Conversations and following](screen/conversations.md#the-picker) |
 | PSH          | push (TCP flag)                                | [TCP and UDP](packets/tcp-udp.md#the-flags) |
 | QinQ         | 802.1Q in 802.1Q (stacked VLAN tags)           | [The link layer](packets/link-layer.md#vlan-tags) |
 | RFC          | Request for Comments                           | [IPv6](packets/ipv6.md#lengths) |
 | RST          | reset (TCP flag)                               | [TCP and UDP](packets/tcp-udp.md#the-flags) |
 | SCTP         | Stream Control Transmission Protocol           | [ICMP, ICMPv6 and ARP](packets/icmp-arp.md#every-other-protocol) |
 | SemVer       | Semantic Versioning                            | [A Rust project](foundations/rust-project.md#package) |
+| SIGPIPE      | the broken-pipe signal (Unix)                  | [Plain lines and pipes](screen/lines.md#a-closed-pipe-is-a-normal-ending) |
 | SPAN         | Switched Port Analyzer                         | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
 | SSH          | Secure Shell                                   | [TCP and UDP](packets/tcp-udp.md) |
 | stderr       | standard error                                 | [Errors as values](foundations/errors.md#main-and-run) |
@@ -71,11 +86,13 @@ where it first appears and is explained.
 | SYN          | synchronize (TCP flag)                         | [TCP and UDP](packets/tcp-udp.md#the-flags) |
 | TCI          | Tag Control Information                        | [The link layer](packets/link-layer.md#vlan-tags) |
 | TCP          | Transmission Control Protocol                  | [What a packet sniffer is](foundations/packet-sniffer.md#packets-and-layers) |
+| TiB          | tebibyte, 1024⁴ bytes                          | [Plain lines and pipes](screen/lines.md#sizes-for-people-human_bytes) |
 | TLS          | Transport Layer Security                       | [TCP and UDP](packets/tcp-udp.md) |
 | TOML         | Tom's Obvious, Minimal Language                | [A Rust project](foundations/rust-project.md#cargotoml) |
 | ToS          | Type of Service                                | [IPv4](packets/ipv4.md#the-header) |
 | TPID         | Tag Protocol Identifier                        | [The link layer](packets/link-layer.md#vlan-tags) |
 | TTL          | Time To Live                                   | [IPv4](packets/ipv4.md#the-header) |
+| TUI          | Terminal User Interface                        | [Plain lines and pipes](screen/lines.md) |
 | UB           | Undefined Behaviour                            | [The C program we started from](foundations/c-original.md#1-it-never-checks-how-many-bytes-it-has) |
 | UDP          | User Datagram Protocol                         | [What a packet sniffer is](foundations/packet-sniffer.md#packets-and-layers) |
 | URG          | urgent (TCP flag)                              | [TCP and UDP](packets/tcp-udp.md#the-flags) |

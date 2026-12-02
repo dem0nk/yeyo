@@ -39,10 +39,10 @@
 
 # Part VI · On screen
 
-- [Plain lines and pipes]()
-- [The live view]()
-- [Highlighting and keywords]()
-- [Conversations and following]()
+- [Plain lines and pipes](screen/lines.md)
+- [The live view](screen/live-view.md)
+- [Highlighting and keywords](screen/highlighting.md)
+- [Conversations and following](screen/conversations.md)
 
 # Part VII · Shipping it
 

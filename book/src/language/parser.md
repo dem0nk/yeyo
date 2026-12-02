@@ -266,7 +266,7 @@ parse: no tokens left                              Ok
 
 ## Comparisons
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/parser.rs#L106-L153"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/parser.rs#L106-L154"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
     fn comparison(&mut self) -> Result<Expr, Error> {
