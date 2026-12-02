@@ -1388,7 +1388,8 @@ tiny terminal.
 <div class="next">
 
 This is the end of Part VI. Part VII, Shipping it, covers what turns working
-code into a tool other people can install and trust: quality checks,
-continuous integration, releases, installers and documentation.
+code into a tool other people can install and trust. It starts with
+[Quality](../shipping/quality.md): the tests and checks every change has to
+pass.
 
 </div>

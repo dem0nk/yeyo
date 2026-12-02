@@ -46,12 +46,12 @@
 
 # Part VII · Shipping it
 
-- [Quality]()
-- [CI and cross-building]()
-- [Releasing]()
-- [Installers]()
-- [Documentation]()
-- [The workflow]()
+- [Quality](shipping/quality.md)
+- [CI and cross-building](shipping/ci.md)
+- [Releasing](shipping/releasing.md)
+- [Installers](shipping/installers.md)
+- [Documentation](shipping/documentation.md)
+- [The workflow](shipping/workflow.md)
 
 ---
 

@@ -88,6 +88,11 @@ that release, for example
 A release's code never changes, so the links keep pointing at exactly what the
 book describes, even after the code moves on.
 
+One addition came after v0.2.1: the `lint` workflow (chapter 26), which
+changed how yeyo is checked but not the program, so it has no release of its
+own. Its excerpts, and those from the `CONTRIBUTING.md` it updated, link to
+commit `3be6e4d` on `master` instead.
+
 Excerpts sometimes leave out lines that don't matter to the point being made.
 The link always leads to the complete code.
 
