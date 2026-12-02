@@ -15,10 +15,10 @@ thousands of random inputs looking for a panic.
 
 The tests never use captured traffic. Every packet is built from bytes, by
 small functions in
-[`tests/common/mod.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/common/mod.rs),
+[`tests/common/mod.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/common/mod.rs),
 one per header:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/common/mod.rs#L36-L87"><code>tests/common/mod.rs</code></a> (some helpers left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/common/mod.rs#L36-L87"><code>tests/common/mod.rs</code></a> (some helpers left out)</p>
 
 ```rust
 pub fn ethernet(ethertype: u16, payload: &[u8]) -> Vec<u8> {
@@ -166,7 +166,7 @@ the hand-off between Part II and Part III.
 Five public entry points have an example in their documentation, among them
 `Packet::parse`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L134-L150"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L134-L150"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
     /// # Examples
@@ -216,7 +216,7 @@ The property here is rule 5 of the parser contract (chapter 8): **no input
 makes the parser panic.** yeyo uses the `proptest` crate, a dev-dependency
 (chapter 3):
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/fuzz.rs"><code>tests/packet/fuzz.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/fuzz.rs"><code>tests/packet/fuzz.rs</code></a></p>
 
 ```rust
 use crate::common;

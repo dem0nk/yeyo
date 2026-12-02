@@ -79,7 +79,7 @@ that to decide which side of a conversation is the client (Part VI).
 
 ### `TcpFlags`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/tcp.rs#L1-L38"><code>src/packet/tcp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/tcp.rs#L1-L38"><code>src/packet/tcp.rs</code></a></p>
 
 ```rust
 //! TCP headers and flags.
@@ -143,7 +143,7 @@ module are the named constants and parsed headers.
 
 ### The header struct and parser
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/tcp.rs#L40-L111"><code>src/packet/tcp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/tcp.rs#L40-L111"><code>src/packet/tcp.rs</code></a></p>
 
 ```rust
 /// A TCP header.
@@ -262,7 +262,7 @@ fixed by `datagram_len` (chapter 10), so padding is gone.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/tcp.rs#L1-L52"><code>tests/packet/tcp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/tcp.rs#L1-L52"><code>tests/packet/tcp.rs</code></a></p>
 
 ```rust
 fn flags(bits: u8) -> TcpFlags {
@@ -322,7 +322,7 @@ UDP's header is four 16-bit fields, 8 bytes, with no options:
 
 **Length** counts the header and the data, so it's at least 8.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/udp.rs"><code>src/packet/udp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/udp.rs"><code>src/packet/udp.rs</code></a></p>
 
 ```rust
 /// Size of a UDP header.
@@ -405,7 +405,7 @@ at least 8.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/packet.rs#L366-L390"><code>tests/packet/packet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/packet.rs#L366-L390"><code>tests/packet/packet.rs</code></a></p>
 
 ```rust
 #[test]
@@ -445,7 +445,7 @@ One more test shows the layers working together. A TCP header is fully
 captured, but the IP header's total length says the packet ends 10 bytes into
 it:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/packet.rs#L392-L409"><code>tests/packet/packet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/packet.rs#L392-L409"><code>tests/packet/packet.rs</code></a></p>
 
 ```rust
 #[test]
@@ -478,7 +478,7 @@ Most of yeyo, from the display filter's `tcp.port` to the live view's
 conversations, needs one thing from a TCP or UDP packet: who's talking to
 whom.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L92-L101"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L92-L101"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 /// Protocol and socket addresses of a TCP or UDP packet.
@@ -499,7 +499,7 @@ which lets it be used as a key in a `HashMap` (a lookup table); the live
 view's table of conversations is keyed by a value built from it (Part VI).
 Everything in it is `Copy`, so `Endpoints` is `Copy` too.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L332-L388"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L332-L388"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 impl Packet<'_> {

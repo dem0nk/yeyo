@@ -82,9 +82,9 @@ them are listed on the [Abbreviations](abbreviations.md) page at the end.
 
 ## The code in this book
 
-All code is taken from **yeyo v0.2.0**. Every excerpt links to its lines in
+All code is taken from **yeyo v0.2.1**. Every excerpt links to its lines in
 that release, for example
-[`src/main.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.0/src/main.rs#L196-L205).
+[`src/main.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L196-L205).
 A release's code never changes, so the links keep pointing at exactly what the
 book describes, even after the code moves on.
 
@@ -101,12 +101,12 @@ describes:
 ```bash
 git clone https://github.com/dem0nk/yeyo.git
 cd yeyo
-git switch --detach v0.2.0
+git switch --detach v0.2.1
 cargo test
 ```
 
-`git switch --detach v0.2.0` checks out the code exactly as it was released as
-v0.2.0. `cargo test` builds yeyo and runs its tests. If they pass, everything
+`git switch --detach v0.2.1` checks out the code exactly as it was released as
+v0.2.1. `cargo test` builds yeyo and runs its tests. If they pass, everything
 is in place.
 
 To see yeyo run, capture on the loopback interface, the virtual interface

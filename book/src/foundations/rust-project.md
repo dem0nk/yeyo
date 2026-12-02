@@ -25,12 +25,12 @@ on [crates.io](https://crates.io), Rust's package registry.
 
 ## `Cargo.toml`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/Cargo.toml"><code>Cargo.toml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/Cargo.toml"><code>Cargo.toml</code></a></p>
 
 ```toml
 [package]
 name = "yeyo"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Packet sniffer with a live terminal view and Wireshark-style display filters"
 license = "MIT OR Apache-2.0"
@@ -61,7 +61,8 @@ for configuration files: `[sections]` containing `key = value` lines.
   `yeyo`, and code refers to the library as `yeyo`.
 - **`version`** follows **SemVer (Semantic Versioning)**: `MAJOR.MINOR.PATCH`.
   Before 1.0, a change to the minor number (0.1 → 0.2) signals changes that
-  can break code using the library; a patch (0.2.0 → 0.2.1) only fixes bugs.
+  can break code using the library; a patch (0.2.0 → 0.2.1) must stay
+  compatible: bug fixes, and additions that don't break existing code.
   Chapter 27 covers how yeyo's releases use it.
 - **`edition`** selects a set of language rules. Rust stays backwards
   compatible by publishing occasional **editions** (2015, 2018, 2021, 2024)
@@ -128,7 +129,7 @@ of the binary.
 The binary uses the library exactly the way any other program would, through
 its public items:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/main.rs#L1-L9"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L1-L9"><code>src/main.rs</code></a></p>
 
 ```rust
 use clap::Parser;
@@ -159,7 +160,7 @@ Why split the code this way, rather than putting everything in the binary?
 A crate is organised into **modules**: named containers for functions, types
 and other modules. Modules form a tree, rooted at the crate root.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/lib.rs"><code>src/lib.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/lib.rs"><code>src/lib.rs</code></a></p>
 
 ```rust
 //! yeyo: a packet sniffer with a live terminal view and Wireshark-style display filters.
@@ -257,7 +258,7 @@ yeyo uses the narrowest one that works. For example, `Options` is public, but
 the helper that converts its snapshot length to the type libpcap wants is only
 for the `capture` module:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/options.rs#L25-L33"><code>src/capture/options.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/options.rs#L25-L33"><code>src/capture/options.rs</code></a></p>
 
 ```rust
 impl Options {
@@ -282,7 +283,7 @@ A public item is reachable only if every module on its path is public too.
 The `render` module keeps its submodules private and makes selected items
 public again at its own level with **`pub use`**, a **re-export**:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/render/mod.rs#L7-L27"><code>src/render/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/mod.rs#L7-L27"><code>src/render/mod.rs</code></a></p>
 
 ```rust
 mod conversations;
@@ -388,7 +389,7 @@ tests/
 └── cli.rs               crate "cli": runs the yeyo binary itself
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/render/main.rs"><code>tests/render/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/main.rs"><code>tests/render/main.rs</code></a></p>
 
 ```rust
 #[path = "../common/mod.rs"]

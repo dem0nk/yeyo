@@ -60,7 +60,7 @@ walk the tags until it finds an EtherType that isn't a TPID.
 
 ### The parser
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ethernet.rs"><code>src/packet/ethernet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ethernet.rs"><code>src/packet/ethernet.rs</code></a></p>
 
 ```rust
 const HEADER_LEN: usize = 14;
@@ -226,7 +226,7 @@ result                            0x86dd             header_len 22
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/ethernet.rs#L81-L127"><code>tests/packet/ethernet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/ethernet.rs#L81-L127"><code>tests/packet/ethernet.rs</code></a></p>
 
 ```rust
 #[test]
@@ -316,7 +316,7 @@ when a capture file moves between machines.
 
 So the family field is unreliable, and yeyo doesn't read it:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L205-L218"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L205-L218"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
         LinkType::Loopback => {
@@ -343,7 +343,7 @@ A raw-IP capture, typical of VPN tunnels, has no link header at all: each
 frame starts with the IP header. Both loopback and raw IP use the same helper
 to choose between IPv4 and IPv6:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L416-L423"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L416-L423"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 // Anything that isn't version 6 goes to the IPv4 parser, which reports the bad version.
@@ -371,7 +371,7 @@ message they'd get on any other link type.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/packet.rs#L189-L266"><code>tests/packet/packet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/packet.rs#L189-L266"><code>tests/packet/packet.rs</code></a></p>
 
 ```rust
 #[test]

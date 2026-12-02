@@ -71,7 +71,7 @@ inside TLS. yeyo reads HTTP/1.0 and 1.1.
 
 ## The types
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/dissect/http.rs#L1-L65"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L1-L65"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 /// Request methods recognized at the start of an HTTP/1.x request.
@@ -186,7 +186,7 @@ outside the file sees it.
 
 ## Parsing
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/dissect/http.rs#L67-L130"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L67-L130"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 impl<'a> Http<'a> {
@@ -296,7 +296,7 @@ cut off by the end of the packet, so there's no body in this packet.
 
 ### Lines
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/dissect/http.rs#L173-L180"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L173-L180"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 // A line without a trailing newline was cut off by the segment boundary, so it is
@@ -331,7 +331,7 @@ from it.
 
 ### The start line
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/dissect/http.rs#L182-L219"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L182-L219"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 fn start_line(line: &str) -> Option<Start<'_>> {
@@ -411,7 +411,7 @@ returns `false` when the prefix wasn't there.
 
 ### Header lines
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/dissect/http.rs#L221-L234"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L221-L234"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 fn header(line: &str) -> Option<Header<'_>> {
@@ -468,7 +468,7 @@ result                             Some(Http::Request { method: "POST", path: "/
 
 ## Asking questions
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/dissect/http.rs#L132-L171"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L132-L171"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
     /// The request method; `None` for a response.
@@ -546,19 +546,19 @@ HTTP requires, and without allocating a lowercase copy.
 
 The module's public face is one enum and one function:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/dissect/mod.rs"><code>src/dissect/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/mod.rs"><code>src/dissect/mod.rs</code></a></p>
 
 ```rust
 //! Application-layer parsing of packet payloads.
 //!
 //! Recognizes HTTP/1.x requests and responses ([`Http`]) and decodes urlencoded
-//! form bodies ([`form`]). Works on one payload at a time; there is no TCP
-//! reassembly.
+//! form bodies ([`form`], [`urldecode`]). Works on one payload at a time; there is
+//! no TCP reassembly.
 
 mod form;
 mod http;
 
-pub use form::form;
+pub use form::{form, urldecode};
 pub use http::{Header, Http, METHODS};
 
 /// An application-layer message recognized in a payload.
@@ -583,7 +583,7 @@ signature or its callers' types.
 In yeyo itself, `dissect` has one caller: the display filter, for fields such
 as `http.request.method` and `http.host`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/filter/eval.rs#L17-L31"><code>src/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/eval.rs#L17-L31"><code>src/filter/eval.rs</code></a></p>
 
 ```rust
 impl Filter {
@@ -611,12 +611,13 @@ will have to decide what to do with it. Part V covers the rest of this
 function.
 
 The live view, Part VI, doesn't call `dissect`. It highlights HTTP text as it
-streams past, line by line, and uses the shared `METHODS` list to recognise
-request lines.
+streams past, line by line, and uses two things from this module: the shared
+`METHODS` list to recognise request lines, and `urldecode` (next chapter) to
+check form keys.
 
 ## Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/dissect/http.rs"><code>tests/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/dissect/http.rs"><code>tests/dissect/http.rs</code></a></p>
 
 ```rust
 pub fn parsed(payload: &[u8]) -> Http<'_> {

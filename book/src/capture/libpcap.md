@@ -27,7 +27,7 @@ A computer has several network interfaces: a Wi-Fi card, perhaps a wired
 port, the loopback interface, VPN tunnels, virtual interfaces for containers.
 `yeyo -i en0` names one. Without `-i`, yeyo picks one itself.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/device.rs#L36-L60"><code>src/capture/device.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/device.rs#L36-L60"><code>src/capture/device.rs</code></a></p>
 
 ```rust
 /// Returns the named device, or the first usable one when `name` is `None`.
@@ -87,7 +87,7 @@ iterator and return a new one, evaluated lazily, one item at a time.
 - **`ok_or(YeyoError::NoDevice)`** converts the `Option` into a `Result`:
   `Some(d)` becomes `Ok(d)`, `None` becomes `Err(NoDevice)`.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/device.rs#L89-L105"><code>src/capture/device.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/device.rs#L89-L105"><code>src/capture/device.rs</code></a></p>
 
 ```rust
 // The first interface that is up and connected, like tcpdump's default pick.
@@ -159,7 +159,7 @@ with an accented letter around byte 12, would crash a program that indexes.
 The tests build `Device` values by hand, so they run anywhere, without real
 interfaces:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/capture/device.rs"><code>tests/capture/device.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/capture/device.rs"><code>tests/capture/device.rs</code></a></p>
 
 ```rust
 // The adapter list Npcap reports in a Windows VM, in its order.
@@ -215,7 +215,7 @@ That's a Mac. `ap1` comes first but isn't joined to a network ("Not
 associated" is Wi-Fi's word for disconnected), so `en0`, the next usable
 interface, is the default. `awdl0` also qualifies, but comes later.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/device.rs#L71-L87"><code>src/capture/device.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/device.rs#L71-L87"><code>src/capture/device.rs</code></a></p>
 
 ```rust
 /// Turns libpcap devices into [`Interface`] rows, marking the one [`first_connected`] would pick.
@@ -255,7 +255,7 @@ stored in the program's binary, so no new memory is allocated for them.
 
 ## Opening the interface
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/mod.rs#L24-L35"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L24-L35"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
 // Wakes the read loop often enough to notice a stop request on a quiet interface.
@@ -296,7 +296,7 @@ state impossible to compile.
 run time". It lets one `Capture` field hold either a live or a file handle,
 and use the methods the two share: reading packets, filtering, saving.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/mod.rs#L48-L67"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L48-L67"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
 impl Capture {
@@ -371,7 +371,7 @@ reaches the screen as it arrives.
 `Options` holds what the user asked for, in the units the user used.
 libpcap wants different units and a different integer type:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/options.rs"><code>src/capture/options.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/options.rs"><code>src/capture/options.rs</code></a></p>
 
 ```rust
 /// Largest snapshot length, and the default: whole packets. Same ceiling as tcpdump.
@@ -435,7 +435,7 @@ library that skip the command line.
 
 ## Reading frames
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/mod.rs#L137-L163"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L137-L163"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
     /// Reads the next frame, saving it first if [`save_to`](Self::save_to) was called.
@@ -500,7 +500,7 @@ packet *borrows* libpcap's internal buffer, and is only valid until the next
 read, which reuses that buffer. A borrowed packet can't be kept, and can't be
 sent to another thread.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/frame.rs#L16-L31"><code>src/capture/frame.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/frame.rs#L16-L31"><code>src/capture/frame.rs</code></a></p>
 
 ```rust
 impl Frame {
@@ -552,7 +552,7 @@ rejected.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/capture/frame.rs"><code>tests/capture/frame.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/capture/frame.rs"><code>tests/capture/frame.rs</code></a></p>
 
 ```rust
 #[test]
@@ -598,7 +598,7 @@ sends values and the other receives them, in order. Rust's standard library
 provides one in `std::sync::mpsc`. **mpsc** stands for multi-producer,
 single-consumer: many threads can send, one receives.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/feed.rs"><code>src/capture/feed.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/feed.rs"><code>src/capture/feed.rs</code></a></p>
 
 ```rust
 // Bounded so a slow renderer applies back-pressure instead of growing memory;
@@ -685,7 +685,7 @@ capture ends or fails. Its `Result` is kept **without** `?`, so a read error
 doesn't skip `self.finish()`, which flushes the `-w` savefile. Only then are
 the two results checked, reporting the read error first if both failed.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/feed.rs#L75-L83"><code>src/capture/feed.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/feed.rs#L75-L83"><code>src/capture/feed.rs</code></a></p>
 
 ```rust
 fn pump(cap: &mut Capture, sender: &SyncSender<Frame>) -> Result<(), YeyoError> {
@@ -706,7 +706,7 @@ the main thread is done; there's no one left to send to, so the loop stops.
 
 ### Receiving and finishing
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/feed.rs#L39-L73"><code>src/capture/feed.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/feed.rs#L39-L73"><code>src/capture/feed.rs</code></a></p>
 
 ```rust
 impl Feed {
@@ -793,7 +793,7 @@ never return: the program would hang on quit.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/capture/feed.rs"><code>tests/capture/feed.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/capture/feed.rs"><code>tests/capture/feed.rs</code></a></p>
 
 ```rust
 #[test]
@@ -856,7 +856,7 @@ interface the same way after opening.
 Ctrl+C has to stop a capture that is running on another thread, from inside
 a signal handler that runs on a third.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/mod.rs#L37-L46"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L37-L46"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
 /// Stops a [`Capture`] from another thread, e.g. a Ctrl+C handler.
@@ -890,7 +890,7 @@ Two types make sharing the flag between threads safe:
   increments a counter; the value is freed when the last `Arc` is dropped.
   The counter itself is atomic, so clones can live on different threads.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/mod.rs#L127-L130"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L127-L130"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
     /// Returns a [`Stop`] handle for this capture.
@@ -909,7 +909,7 @@ Two types make sharing the flag between threads safe:
                             └── next_frame() checks it before every read
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/main.rs#L245-L246"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L245-L246"><code>src/main.rs</code></a></p>
 
 ```rust
     let stop = cap.stopper();
@@ -937,7 +937,7 @@ data in this buffer is ready", a stronger ordering would be required.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/capture/capture.rs"><code>tests/capture/capture.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/capture/capture.rs"><code>tests/capture/capture.rs</code></a></p>
 
 ```rust
 #[test]
@@ -970,7 +970,7 @@ When a capture ends, `main` prints its statistics to stderr:
 6 packets dropped by kernel
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/stats.rs#L1-L31"><code>src/capture/stats.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/stats.rs#L1-L31"><code>src/capture/stats.rs</code></a></p>
 
 ```rust
 /// Counters reported when a capture ends.
@@ -1021,7 +1021,7 @@ manual page lists the details.
 yeyo, and the library's public API, never mention a `pcap` type. Only
 `capture` knows libpcap exists.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/mod.rs#L165-L180"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L165-L180"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
     /// Frames captured so far, plus kernel counters for live captures.
@@ -1050,7 +1050,7 @@ and I don't need it".
 The `Display` implementation writes one line per counter and spells "packet"
 or "packets" correctly through a small helper:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/stats.rs#L33-L64"><code>src/capture/stats.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/stats.rs#L33-L64"><code>src/capture/stats.rs</code></a></p>
 
 ```rust
 impl fmt::Display for Stats {

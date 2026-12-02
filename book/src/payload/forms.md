@@ -37,7 +37,7 @@ files use a different one, `multipart/form-data`; APIs usually send JSON
 
 ## The code
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/dissect/form.rs"><code>src/dissect/form.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/form.rs"><code>src/dissect/form.rs</code></a></p>
 
 ```rust
 use super::Http;
@@ -68,7 +68,7 @@ pub fn form(http: &Http) -> Option<Vec<(String, String)>> {
                 Some(at) => (&pair[..at], &pair[at + 1..]),
                 None => (pair, &[][..]),
             };
-            (decode(key), decode(value))
+            (urldecode(key), urldecode(value))
         })
         .collect();
     Some(pairs)
@@ -126,10 +126,18 @@ type.
 
 ## Decoding
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/dissect/form.rs#L35-L62"><code>src/dissect/form.rs</code></a></p>
+Each key and value goes through `urldecode`. It's public: `form` uses it, and
+so does the live view's highlighter (below).
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/form.rs#L35-L67"><code>src/dissect/form.rs</code></a></p>
 
 ```rust
-fn decode(bytes: &[u8]) -> String {
+/// Decodes one urlencoded key or value: `+` becomes a space and `%XX` the byte
+/// it names.
+///
+/// Broken escapes such as `%zz` are kept as typed, and invalid UTF-8 is replaced
+/// with U+FFFD, so it never fails.
+pub fn urldecode(bytes: &[u8]) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
@@ -159,7 +167,7 @@ fn hex(byte: u8) -> Option<u8> {
 }
 ```
 
-`decode` works on bytes, not characters, because a percent escape produces a
+`urldecode` works on bytes, not characters, because a percent escape produces a
 **byte**, and one character can take several escapes: `%C3%A9` is two bytes
 that only together form `é`. So the bytes are decoded first, and turned into
 text at the end.
@@ -198,7 +206,7 @@ anything: the value is at most 15.
 **`String::from_utf8_lossy(&out)`** turns the bytes into text, replacing any
 invalid UTF-8 sequence with the **replacement character** `�` (U+FFFD,
 written `'\u{fffd}'` in Rust). A form field can contain any bytes; `%ff` is
-not valid UTF-8 on its own. A lossy conversion always succeeds, so `decode`
+not valid UTF-8 on its own. A lossy conversion always succeeds, so `urldecode`
 never fails, which matches the rest of the module: there's no error to
 report, only text to show as faithfully as possible.
 
@@ -210,7 +218,7 @@ gives a `String` in both cases.
 ### Trace
 
 ```text
-decode(b"x%40y+z%4")
+urldecode(b"x%40y+z%4")
 
 i   bytes[i]   action                                      out
 ──  ─────────  ──────────────────────────────────────────  ──────────────────
@@ -228,22 +236,43 @@ result: "x@y z%4"
 
 ## Where it's used
 
-`form` is part of yeyo's public library: a program using yeyo as a library
-can call it on any `Http` value. The yeyo binary itself doesn't call it. The
-live view (Part VI) marks `key=value` text, and the values of keys that look
-like passwords, directly in the text it shows, so it highlights form fields
-in any payload, including query strings in request lines and bodies whose
-`Content-Type` is missing. `form` is the strict, structured counterpart: it
-only decodes bodies that declare themselves urlencoded, and returns the
-decoded values.
+The live view (Part VI) highlights form fields directly in the text it shows:
+it marks each key, and underlines the value when the key contains a keyword
+such as `pass`. It works on any `key=value` text, including query strings in
+request lines and bodies whose `Content-Type` is missing. It has to mark
+**positions in the text on screen**, so it can't use `form`, which returns
+decoded copies. It uses `urldecode` instead, for one check:
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/highlight.rs#L220-L223"><code>src/render/highlight.rs</code></a></p>
+
+```rust
+// A key such as `pa%73s` only shows its keyword once decoded.
+fn is_secret_key(key: &str, keywords: &Keywords) -> bool {
+    keywords.found_in(key) || (key.contains('%') && keywords.found_in(&urldecode(key.as_bytes())))
+}
+```
+
+A client can percent-encode any character, not just the special ones:
+`pa%73s` is a valid way to write `pass`, and a server decodes it to exactly
+that. Matching only the raw text would let such a key, and the password next
+to it, through unmarked. So the key is checked twice: as written, and, if it
+contains a `%`, decoded. `&&` only runs the decoding when the cheap `contains`
+check is true, so ordinary keys cost nothing extra.
+
+This check was added in yeyo v0.2.1. In v0.2.0 the decoder was private to
+`form`, and an encoded key slipped past the highlighter.
+
+`form` itself is used by programs that use yeyo as a library: it's the strict,
+structured counterpart, decoding only bodies that declare themselves
+urlencoded and returning the decoded pairs.
 
 ## Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/dissect/form.rs"><code>tests/dissect/form.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/dissect/form.rs"><code>tests/dissect/form.rs</code></a></p>
 
 ```rust
 use crate::http::parsed;
-use yeyo::dissect::form;
+use yeyo::dissect::{form, urldecode};
 
 fn form_request(content_type: &str, body: &str) -> Vec<u8> {
     format!("POST /login HTTP/1.1\r\nContent-Type: {content_type}\r\n\r\n{body}").into_bytes()
@@ -323,6 +352,47 @@ without copying.
 Other tests in the file cover a `charset` parameter with mixed case, UTF-8
 from `%C3%A9`, `%ff` becoming `\u{fffd}`, an empty body giving an empty list,
 1000 pairs capped at 64, and a request with no `Content-Type` at all.
+
+`urldecode` is tested on its own too, in the same file:
+
+```rust
+#[test]
+fn test_urldecode_plus_and_escapes_ok() {
+    assert_eq!(urldecode(b"pa%73s+word%3D1"), "pass word=1");
+}
+
+#[test]
+fn test_urldecode_broken_escapes_kept_ok() {
+    assert_eq!(urldecode(b"%zz%4%"), "%zz%4%");
+}
+```
+
+And the highlighter's use of it is tested where the highlighter is, in
+[`tests/render/highlight.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/highlight.rs):
+
+```rust
+#[test]
+fn test_marks_encoded_secret_key_ok() {
+    let text = "user=bob&pa%73s=hunter2&%70wd=x2&page=2";
+
+    assert_eq!(marked(text, Mark::Key), ["user", "pa%73s", "%70wd", "page"]);
+    assert_eq!(marked(text, Mark::Secret), ["hunter2", "x2"]);
+}
+
+#[test]
+fn test_marks_encoded_plain_key_not_secret_ok() {
+    let text = "na%6De=bob&c%69ty=oslo&bad%zz=1";
+
+    assert!(marked(text, Mark::Secret).is_empty());
+    assert_eq!(joined(&marks(text)), text);
+}
+```
+
+The first checks both built-in keywords, `pass` and `pwd`, hidden behind an
+escape. The keys are still marked as written (`pa%73s`), because the marks
+are positions in the original text. The second checks the opposite: keys
+that decode to ordinary words (`name`, `city`) and a broken escape stay
+plain, and the pieces still join back into exactly the input.
 
 <div class="next">
 

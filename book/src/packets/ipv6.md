@@ -7,7 +7,7 @@ The chain is harder: its length isn't known until it has been walked, one
 header at a time.
 
 This chapter covers both, in the order
-[`Ipv6Header::parse`](https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv6.rs)
+[`Ipv6Header::parse`](https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv6.rs)
 reads them, and the IPv6 cases in `datagram_len`.
 
 ## The fixed header
@@ -48,7 +48,7 @@ Three differences from IPv4 matter to the parser:
 
 ## The parsed header
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv6.rs#L1-L49"><code>src/packet/ipv6.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv6.rs#L1-L49"><code>src/packet/ipv6.rs</code></a></p>
 
 ```rust
 //! IPv6 headers and the extension-header chain.
@@ -116,7 +116,7 @@ bytes:
 The start of `parse` is the same as IPv4's: check the minimum length, then
 the version.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv6.rs#L59-L78"><code>src/packet/ipv6.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv6.rs#L59-L78"><code>src/packet/ipv6.rs</code></a></p>
 
 ```rust
     pub fn parse(bytes: &[u8]) -> Result<Ipv6Header, YeyoError> {
@@ -193,7 +193,7 @@ header and length, and 6 bytes of content.
 
 ### The loop
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv6.rs#L80-L131"><code>src/packet/ipv6.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv6.rs#L80-L131"><code>src/packet/ipv6.rs</code></a></p>
 
 ```rust
         while matches!(
@@ -260,7 +260,7 @@ Each pass handles one extension header at `offset`:
    that the whole header exists. Each failure is `Truncated`, reported by a
    small helper that fills in `Layer::Ipv6Extension`:
 
-   <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv6.rs#L160-L166"><code>src/packet/ipv6.rs</code></a></p>
+   <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv6.rs#L160-L166"><code>src/packet/ipv6.rs</code></a></p>
 
    ```rust
    fn truncated(needed: usize, got: usize) -> YeyoError {
@@ -327,7 +327,7 @@ header named, and `header_len` ends right after the fragment header.
 
 ### After the loop
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv6.rs#L133-L157"><code>src/packet/ipv6.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv6.rs#L133-L157"><code>src/packet/ipv6.rs</code></a></p>
 
 ```rust
         let payload_length = u16::from_be_bytes([bytes[4], bytes[5]]);
@@ -412,7 +412,7 @@ length, which is at least `header_len`.
 
 ## Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/ipv6.rs#L84-L214"><code>tests/packet/ipv6.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/ipv6.rs#L84-L214"><code>tests/packet/ipv6.rs</code></a></p>
 
 ```rust
 #[test]

@@ -180,7 +180,7 @@ saying how to read the first header.
 
 ### `Frame`: one captured packet
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/capture/frame.rs#L5-L14"><code>src/capture/frame.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/frame.rs#L5-L14"><code>src/capture/frame.rs</code></a></p>
 
 ```rust
 /// One captured packet as libpcap delivered it.
@@ -238,7 +238,7 @@ frame they expected.
 
 ### `LinkType`: how to read the first header
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/link.rs"><code>src/packet/link.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/link.rs"><code>src/packet/link.rs</code></a></p>
 
 ```rust
 const DLT_NULL: i32 = 0;
@@ -287,7 +287,7 @@ packet itself, so it reads all of them the same way.
 
 ### Turning a DLT number into a `LinkType`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/link.rs#L24-L35"><code>src/packet/link.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/link.rs#L24-L35"><code>src/packet/link.rs</code></a></p>
 
 ```rust
 impl TryFrom<i32> for LinkType {
@@ -349,7 +349,7 @@ stops with `yeyo: unsupported link type 187` before reading a single frame.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/link.rs"><code>tests/packet/link.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/link.rs"><code>tests/packet/link.rs</code></a></p>
 
 ```rust
 #[test]
@@ -394,7 +394,7 @@ crashing.
 the capture, and hands that `LinkType` to the rest of the pipeline. (The `?`
 after each call passes an error up to the caller; chapter 4 explains it.)
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/main.rs#L234-L239"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L234-L239"><code>src/main.rs</code></a></p>
 
 ```rust
     let mut cap = match &args.read {

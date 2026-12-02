@@ -1,6 +1,6 @@
 # IPv4
 
-[`src/packet/ipv4.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv4.rs)
+[`src/packet/ipv4.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv4.rs)
 parses an IPv4 header. Its one public function, `Ipv4Header::parse`, takes the
 bytes that follow the link layer and returns either a filled-in `Ipv4Header`
 or an error. This chapter goes through the header field by field, in the order
@@ -45,7 +45,7 @@ yeyo doesn't verify the checksum. A sniffer on the sending machine often sees
 packets *before* the network card fills the checksum in (an optimisation
 called **checksum offload**), so a correct packet would look damaged.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv4.rs#L1-L37"><code>src/packet/ipv4.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv4.rs#L1-L37"><code>src/packet/ipv4.rs</code></a></p>
 
 ```rust
 //! IPv4 headers, with options and fragment fields.
@@ -150,7 +150,7 @@ options must not shift every later field.
 
 ### The code, check by check
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv4.rs#L39-L77"><code>src/packet/ipv4.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv4.rs#L39-L77"><code>src/packet/ipv4.rs</code></a></p>
 
 ```rust
 impl Ipv4Header {
@@ -282,7 +282,7 @@ bytes.len() < header_len          32 < 24              false
 
 ### Tests
 
-From [`tests/packet/ipv4.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/ipv4.rs).
+From [`tests/packet/ipv4.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/ipv4.rs).
 `common::ipv4(protocol, src, dst, payload)` builds a valid 20-byte header plus
 payload (chapter 14). Each test then changes one byte to break exactly one
 check:
@@ -391,7 +391,7 @@ two indexes are safe because check 1 guaranteed 20 bytes.
 
 ### The check
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv4.rs#L79-L87"><code>src/packet/ipv4.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv4.rs#L79-L87"><code>src/packet/ipv4.rs</code></a></p>
 
 ```rust
         let total_length = u16::from_be_bytes([bytes[2], bytes[3]]);
@@ -445,7 +445,7 @@ never sent.
 
 In `layers` (chapter 8), once the IP header has parsed:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L260-L262"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L260-L262"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
     // Trim to the declared IP length so Ethernet padding never reaches the payload.
@@ -456,7 +456,7 @@ In `layers` (chapter 8), once the IP header has parsed:
 `ip` is an `IpHeader`, with one variant for IPv4 and one for IPv6.
 `datagram_len` decides where the packet ends:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L398-L413"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L398-L413"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
     fn header_len(&self) -> usize {
@@ -515,7 +515,7 @@ caller relies on them.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/ipv4.rs"><code>tests/packet/ipv4.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/ipv4.rs"><code>tests/packet/ipv4.rs</code></a></p>
 
 ```rust
 #[test]
@@ -535,7 +535,7 @@ big-endian bytes of 16, `[0x00, 0x10]`. `copy_from_slice` overwrites bytes 2–3
 with them. It panics if the two lengths differ, which in a test is a useful
 guard against a typo in the range.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/packet.rs#L315-L326"><code>tests/packet/packet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/packet.rs#L315-L326"><code>tests/packet/packet.rs</code></a></p>
 
 ```rust
 #[test]
@@ -562,7 +562,7 @@ string literal**: the bytes of the ASCII text, as a `&[u8; 2]`.
 
 The rest of the header is read in one go:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/ipv4.rs#L89-L104"><code>src/packet/ipv4.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv4.rs#L89-L104"><code>src/packet/ipv4.rs</code></a></p>
 
 ```rust
         let flags_and_offset = u16::from_be_bytes([bytes[6], bytes[7]]);
@@ -632,7 +632,7 @@ only in the **first** fragment, the one at offset 0. Later fragments carry
 plain data from the middle of the original packet. Reading ports from them
 would give garbage.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L390-L396"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L390-L396"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
     /// Whether this is a fragment after the first, which carries no transport header.
@@ -671,7 +671,7 @@ addresses, which the display filter's `ip.addr == 10.0.0.0/8` builds on
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/ipv4.rs"><code>tests/packet/ipv4.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/ipv4.rs"><code>tests/packet/ipv4.rs</code></a></p>
 
 ```rust
 #[test]
@@ -695,7 +695,7 @@ units, so the test catches a missing `* OFFSET_UNIT` (185 instead of 1480), a
 wrong mask, or swapped flag constants. A sibling test sets only don't-fragment
 (`0x4000`) and checks the other two values stay off.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/packet.rs#L52-L64"><code>tests/packet/packet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/packet.rs#L52-L64"><code>tests/packet/packet.rs</code></a></p>
 
 ```rust
 #[test]

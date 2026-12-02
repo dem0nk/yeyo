@@ -128,7 +128,7 @@ know which references are tied to which values. A **lifetime** is the name
 for "the span of the program during which a reference is valid". Lifetimes
 are written as `'a`, `'b`, and so on.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L78-L90"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L78-L90"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 /// One parsed frame, borrowing its payload from the captured bytes.
@@ -152,7 +152,7 @@ Read it as: "a `Packet` can't outlive the bytes its payload borrows from".
 
 The parse function connects the two:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L126-L153"><code>src/packet/mod.rs</code></a> (documentation left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L126-L153"><code>src/packet/mod.rs</code></a> (documentation left out)</p>
 
 ```rust
 impl<'a> Packet<'a> {
@@ -193,7 +193,7 @@ that take and return references need no lifetime names at all.
 A frame has up to four layers, and each layer can be one of several
 protocols. Each choice is an enum:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L38-L76"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L38-L76"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 /// The link layer a packet arrived on.
@@ -284,7 +284,7 @@ bytes ─▶ 1. link layer ──▶ which network protocol? (Next) ─▶ after
 
 ### Stage 1: the link layer
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L192-L221"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L192-L221"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, YeyoError> {
@@ -332,7 +332,7 @@ be used, so its length is read out first.
 
 The choice of next parser is a private enum:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L103-L108"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L103-L108"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 enum Next {
@@ -355,7 +355,7 @@ uses 0.
 
 ### Stage 2: the network layer
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L223-L262"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L223-L262"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
     let parsed = match network {
@@ -420,7 +420,7 @@ The last two lines cut out the IP payload. Chapter 10 explains
 
 ### Stage 3: the transport layer
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L264-L310"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L264-L310"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
     // Only the first fragment carries the transport header.
@@ -495,7 +495,7 @@ header means something is wrong. But in a frame the capture deliberately
 cut, it's expected, and the first 20 bytes of the TCP header, with both
 ports, are still there and worth showing.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L110-L124"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L110-L124"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 #[derive(Clone, Copy)]
@@ -541,7 +541,7 @@ In `layers`, every error passes through the same two lines:
 The `?` returns the error in strict mode; in partial mode execution continues
 and returns a packet with what was parsed so far:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/src/packet/mod.rs#L312-L330"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L312-L330"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 fn cut_short<'a>(link: Link, network: Option<Network>, transport: Option<Transport>) -> Packet<'a> {
@@ -600,7 +600,7 @@ it `[cut]`.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/packet.rs#L643-L675"><code>tests/packet/packet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/packet.rs#L643-L675"><code>tests/packet/packet.rs</code></a></p>
 
 ```rust
 fn ethernet_ipv4(protocol: u8, transport: &[u8]) -> Vec<u8> {
@@ -650,7 +650,7 @@ This is the trace above, as a test. Two pieces of syntax are new:
 
 The opposite case matters as much: partial mode must not hide real damage.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.0/tests/packet/packet.rs#L778-L821"><code>tests/packet/packet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/packet.rs#L778-L821"><code>tests/packet/packet.rs</code></a></p>
 
 ```rust
 #[test]
