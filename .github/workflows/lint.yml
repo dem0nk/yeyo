@@ -1,0 +1,37 @@
+name: lint
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # Always the newest stable, so new lints show up here before they
+      # surprise a contributor locally.
+      - name: Install Rust and libpcap
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+          sudo apt-get update -q
+          sudo apt-get install -yq libpcap-dev
+
+      - name: Formatting
+        run: cargo fmt --all --check
+
+      # The same commands as CONTRIBUTING.md; any warning fails the job.
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Docs
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked

@@ -15,13 +15,17 @@ cd yeyo
 cargo build
 ```
 
-Run the checks before pushing; all three must pass:
+Run the checks before pushing; all of them must pass:
 
 ```bash
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 cargo test
 ```
+
+CI runs the same checks on every pull request (`cargo fmt --all --check` in
+place of `cargo fmt --all`), so running them first saves a round trip.
 
 The tests need no network access or root: they build packets from bytes and
 read small `.pcap` files written to a temp directory.
@@ -88,8 +92,9 @@ through a pull request.
 1. Fork the repo on GitHub and clone your fork.
 2. Create a branch for your change (`git switch -c fix/short-name`), commit,
    and push it to your fork.
-3. Open a pull request against `dem0nk/yeyo`'s `master`. The six release
-   builds run on it as checks, and must pass.
+3. Open a pull request against `dem0nk/yeyo`'s `master`. The `lint` job
+   (formatting, clippy and docs) and the five release builds run on it as
+   checks, and all must pass.
 4. The maintainer reviews it and squash-merges it, so it lands as one commit.
 
 Don't change the `version` in `Cargo.toml` or push tags in a PR; releases
