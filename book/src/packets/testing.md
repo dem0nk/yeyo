@@ -345,7 +345,8 @@ faster.
 
 <div class="next">
 
-This is the end of Part III. Part IV, Reading the payload, takes the bytes
-in `Packet::payload` and finds the HTTP requests in them.
+This is the end of Part III. Part IV, Reading the payload, starts with
+[HTTP](../payload/http.md): finding requests and responses in
+`Packet::payload`.
 
 </div>

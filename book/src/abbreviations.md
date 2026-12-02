@@ -14,6 +14,9 @@ where it first appears and is explained.
 | BPF          | Berkeley Packet Filter                         | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-program-gets-a-copy) |
 | BSD          | Berkeley Software Distribution                 | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-program-gets-a-copy) |
 | CI           | Continuous Integration                         | [A Rust project](foundations/rust-project.md#cargolock) |
+| Cow          | clone on write (`std::borrow::Cow`)            | [Forms](payload/forms.md#bytes-to-text) |
+| CR           | carriage return (byte 13, `\r`)                | [HTTP](payload/http.md#http1x-on-the-wire) |
+| CRLF         | carriage return, line feed                     | [HTTP](payload/http.md#http1x-on-the-wire) |
 | CWR          | Congestion Window Reduced (TCP flag)           | [TCP and UDP](packets/tcp-udp.md#the-flags) |
 | DEI          | Drop Eligible Indicator                        | [The link layer](packets/link-layer.md#vlan-tags) |
 | DLT          | Data Link Type                                 | [What a packet sniffer is](foundations/packet-sniffer.md#what-libpcap-delivers) |
@@ -35,8 +38,10 @@ where it first appears and is explained.
 | IPsec        | IP Security                                    | [IPv6](packets/ipv6.md#extension-headers) |
 | IPv4         | Internet Protocol version 4                    | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
 | IPv6         | Internet Protocol version 6                    | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
+| JSON         | JavaScript Object Notation                     | [Forms](payload/forms.md#the-format) |
 | KiB          | kibibyte, 1024 bytes                           | [Talking to libpcap](capture/libpcap.md#converting-the-options) |
 | LAN          | Local Area Network                             | [The C program we started from](foundations/c-original.md#4-it-only-knows-one-link-type) |
+| LF           | line feed (byte 10, `\n`)                      | [HTTP](payload/http.md#http1x-on-the-wire) |
 | LLDP         | Link Layer Discovery Protocol                  | [The link layer](packets/link-layer.md#dispatching-on-the-ethertype) |
 | MAC          | Media Access Control                           | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
 | Mbit/s       | megabits per second                            | [What a packet sniffer is](foundations/packet-sniffer.md#what-libpcap-delivers) |
@@ -71,6 +76,7 @@ where it first appears and is explained.
 | UB           | Undefined Behaviour                            | [The C program we started from](foundations/c-original.md#1-it-never-checks-how-many-bytes-it-has) |
 | UDP          | User Datagram Protocol                         | [What a packet sniffer is](foundations/packet-sniffer.md#packets-and-layers) |
 | URG          | urgent (TCP flag)                              | [TCP and UDP](packets/tcp-udp.md#the-flags) |
+| URL          | Uniform Resource Locator                       | [Forms](payload/forms.md#the-format) |
 | µs           | microsecond                                    | [Talking to libpcap](capture/libpcap.md#tests-1) |
 | UTF-8        | 8-bit Unicode Transformation Format            | [Errors as values](foundations/errors.md#yeyoerror) |
 | VLAN         | Virtual Local Area Network                     | [The C program we started from](foundations/c-original.md#4-it-only-knows-one-link-type) |

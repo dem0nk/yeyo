@@ -27,8 +27,8 @@
 
 # Part IV · Reading the payload
 
-- [HTTP]()
-- [Forms]()
+- [HTTP](payload/http.md)
+- [Forms](payload/forms.md)
 
 # Part V · A tiny language
 
