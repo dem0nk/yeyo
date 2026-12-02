@@ -396,6 +396,6 @@ That's the hand-off to Part III, where those bytes become typed headers.
 <div class="next">
 
 This is the end of Part II. Part III, Bytes into packets, starts with
-reading bytes safely.
+[Reading bytes safely](../packets/reading-bytes.md).
 
 </div>

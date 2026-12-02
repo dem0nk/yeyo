@@ -223,8 +223,10 @@ Every item has a **path** through this tree, with `::` between the parts:
 tiring, so **`use`** brings a path into scope under its last name:
 
 ```rust
-use yeyo::packet::link::LinkType;   // now "LinkType" means that type
+use yeyo::packet::link::LinkType;
 ```
+
+After that line, `LinkType` on its own means `yeyo::packet::link::LinkType`.
 
 A few forms from `main.rs`:
 
