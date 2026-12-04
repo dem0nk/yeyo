@@ -113,7 +113,7 @@ fn values<'a>(field: Field, context: &Context<'_, 'a>) -> Vec<Got<'a>> {
 }
 
 fn compare(field: Field, op: Op, want: &Value, got: &[Got]) -> bool {
-    // A field the packet doesn't have never matches, for '!=' too (as in Wireshark).
+    // A field the packet doesn't have never matches, for '!=' too.
     if got.is_empty() {
         return false;
     }

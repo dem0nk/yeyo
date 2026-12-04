@@ -15,7 +15,7 @@ jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: shellcheck install.sh
         run: shellcheck -s sh install.sh
       - name: PSScriptAnalyzer install.ps1
@@ -34,7 +34,7 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Use a folder of our own
         run: echo "YEYO_INSTALL_DIR=$RUNNER_TEMP/bin" >> "$GITHUB_ENV"
       - name: Install an old version
@@ -71,9 +71,9 @@ jobs:
   alpine:
     # BusyBox sh and wget, no curl or bash.
     runs-on: ubuntu-24.04
-    container: alpine:3
+    container: alpine:3@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install with BusyBox only
         run: |
           sh install.sh
@@ -91,7 +91,7 @@ jobs:
       run:
         shell: ${{ matrix.shell }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Npcap can't be installed in CI, so yeyo.exe can't start here; check the
       # files, the messages and the Path instead. Write-Host output is stream 6.
       - name: Install an old version
