@@ -534,7 +534,6 @@ fn mark_style(side: Option<Side>, mark: Mark) -> Style {
     }
 }
 
-// Filter text is user input; sanitize it like payloads and keep it to one row.
 fn list_width(words: &[&str]) -> usize {
     words
         .iter()
@@ -590,6 +589,7 @@ fn more_label(count: usize) -> String {
     format!("+{count} more · w")
 }
 
+// Filter text is user input; sanitize it like payloads and keep it to one row.
 fn one_line(expr: &str) -> String {
     printable(expr.as_bytes()).replace('\n', " ")
 }
