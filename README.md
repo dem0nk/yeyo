@@ -1,3 +1,7 @@
+<p align="center">
+  <img alt="" src="docs/src/images/logo.svg" width="112">
+</p>
+
 <h1 align="center">yeyo</h1>
 
 <p align="center">
