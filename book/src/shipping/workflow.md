@@ -49,6 +49,10 @@ Every change to `master` since the first release arrived this way:
 | #6  | `ci/one-macos-job`         | ci: build both macOS archives in one job                        |
 | #7  | `fix/encoded-secret-keys`  | fix: catch percent-encoded secret keys in form and query highlighting |
 | #8  | `ci/lint`                  | ci: add a lint job for formatting, clippy and docs              |
+| #9  | `docs/teaching-book`       | Docs: add the teaching book "Building yeyo"                     |
+| #10 | `docs/link-book`           | docs: link the Building yeyo book from the README and docs      |
+| #11 | `ci/pin-supply-chain`      | ci: pin actions and images by digest and verify mdBook's checksum |
+| #12 | `docs/logo`                | docs: add the yeyo logo to the README, docs favicons and social preview |
 
 The commits before #1, the whole pipeline of Parts II to VI, were made
 directly on `master`, before anyone else could use yeyo and before the
@@ -173,7 +177,7 @@ patch, and `ci`, `docs` or `test` alone no release at all. Reading the
 types in `git log` since the last tag is most of the work of choosing a
 version number.
 
-Two of the eight PR titles in the table above don't follow the convention:
+Two of the twelve PR titles in the table above don't follow the convention:
 `Release builds for Linux, macOS and Windows` and `feat/installer and docs`.
 Both PRs had several commits, so GitHub used the pull request's title as
 the message, and neither title had been written as a commit message; the
