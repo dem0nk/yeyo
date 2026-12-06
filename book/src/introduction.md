@@ -91,7 +91,9 @@ book describes, even after the code moves on.
 One addition came after v0.2.1: the `lint` workflow (chapter 26), which
 changed how yeyo is checked but not the program, so it has no release of its
 own. Its excerpts, and those from the `CONTRIBUTING.md` it updated, link to
-commit `3be6e4d` on `master` instead.
+commit `3be6e4d` on `master` instead. A second came later: pinning the
+actions, images and downloads the workflows use (end of chapter 26, and
+chapter 29), whose excerpts link to commit `b85cc35`.
 
 Excerpts sometimes leave out lines that don't matter to the point being made.
 The link always leads to the complete code.

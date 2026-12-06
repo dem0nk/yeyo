@@ -486,6 +486,33 @@ settings it accepts; a fixed version means the site changes only when the
 docs do. `GITHUB_PATH` works like `GITHUB_ENV` in chapter 26: a folder
 appended to it is on the `PATH` for every later step.
 
+A fixed version doesn't prove the download is the file mdBook published.
+After v0.2.1, the step was changed to check the archive's SHA-256 before
+unpacking it, the same check the Npcap SDK gets (chapter 26, "Pinning what
+CI runs"):
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/b85cc35/.github/workflows/docs.yml#L22-L33"><code>.github/workflows/docs.yml</code></a></p>
+
+```yaml
+      MDBOOK_VERSION: 0.5.4
+      MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install mdBook
+        run: |
+          url="https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          mkdir -p "$HOME/bin"
+          curl -fsSL "$url" -o mdbook.tar.gz
+          echo "$MDBOOK_SHA256  mdbook.tar.gz" | sha256sum -c -
+          tar -xzf mdbook.tar.gz -C "$HOME/bin"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+```
+
+`sha256sum -c -` reads "hash, two spaces, file name" lines from its input
+and fails if the file's hash differs, so a changed download stops the job
+before anything in it runs. `curl -f` also fails on an HTTP error page,
+which the old pipe would have handed to `tar`.
+
 **Build, then deploy.** `mdbook build docs` writes the site into
 `docs/book/`. `upload-pages-artifact` packs that folder as an artifact, and
 the `deploy` job hands it to Pages. The `environment: github-pages` block

@@ -6,6 +6,11 @@ on:
   push:
     branches: [master]
     paths: ["install.sh", "install.ps1", ".github/workflows/installer.yml"]
+  # Also test each published release. A release made with GITHUB_TOKEN can't
+  # start other workflows, so follow the release workflow's runs instead.
+  workflow_run:
+    workflows: [release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -13,6 +18,7 @@ permissions:
 
 jobs:
   lint:
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -28,6 +34,7 @@ jobs:
 
   unix:
     name: unix (${{ matrix.os }})
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +77,7 @@ jobs:
 
   alpine:
     # BusyBox sh and wget, no curl or bash.
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     container: alpine:3@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     steps:
@@ -81,6 +89,7 @@ jobs:
 
   windows:
     name: windows (${{ matrix.os }}, ${{ matrix.shell }})
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     strategy:
       fail-fast: false
       matrix:
@@ -126,6 +135,14 @@ jobs:
           if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains $dir) { throw "$dir is still on the Path" }
           $out = Get-Content -Raw install.ps1 | Invoke-Expression 6>&1 | Out-String
           if ($out -notmatch 'nothing to remove') { throw "second uninstall: $out" }
+      - name: Latest release, then removed
+        run: |
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\yeyo\yeyo.exe'
+          if (-not (Test-Path $exe)) { throw "yeyo.exe was not installed" }
+          $env:YEYO_UNINSTALL = '1'
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          if (Test-Path $exe) { throw "yeyo.exe is still there" }
       - name: Rejects bad settings
         run: |
           foreach ($bad in @{ YEYO_VERSION = '0.1.1' }, @{ YEYO_UNINSTALL = 'yes' }) {

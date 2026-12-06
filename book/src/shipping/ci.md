@@ -131,6 +131,8 @@ what one job needs, as the `release` job will in the next chapter.
 `uses: actions/checkout@v4` runs a published action, a reusable step
 someone else wrote. `actions/checkout` copies the repository's code, at the
 commit being tested, onto the runner. `@v4` picks its major version.
+(Since v0.2.1, yeyo names a commit instead; see "Pinning what CI runs" at
+the end of this chapter.)
 
 `run: |` runs a shell script. The `|` is YAML for "the following indented
 lines are one block of text, line breaks kept", so the five lines under it
@@ -348,6 +350,10 @@ docker run
   rust:1-alpine                the image: Alpine with the newest Rust 1.x
   sh -c '…'                    the command to run inside
 ```
+
+"The newest Rust 1.x" means the image changes under the same name with
+every Rust release. After v0.2.1, yeyo pinned it to one exact image; see
+"Pinning what CI runs" at the end of this chapter.
 
 Because the code is shared through `-v`, the built binary appears in the
 runner's own `target/` folder when the container exits, where the later
@@ -698,6 +704,76 @@ can be tried before it's merged. The `release` job collects them from there
 (chapter 27). `if-no-files-found: error` fails the step if no archive was
 made; the default is only a warning, and a warning would let a broken pack
 step pass.
+
+## Pinning what CI runs
+
+Everything above was written against v0.2.1. One change came after it,
+with no release of its own: commit `b85cc35` (pull request #11) pinned
+every outside piece the workflows run.
+
+### The problem
+
+`actions/checkout@v4` and `rust:1-alpine` are names. Their owners can point
+them at different code at any time, and the next run uses whatever they
+point at. For most jobs a bad version means a failed build. For the
+`release` job it's worse: that job has `contents: write`, and it packs the
+archives users install. Whoever controls an action or image it runs
+controls what ends up in a release, before `SHA256SUMS` is written, so the
+checksums would match the tampered files.
+
+### Actions by commit
+
+A commit hash can't be moved: it's computed from the content. So each
+`uses:` names the full 40-character commit, with the version it had when
+pinned as a comment for the reader:
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/b85cc35/.github/workflows/release.yml#L134-L151"><code>.github/workflows/release.yml</code></a></p>
+
+```yaml
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+…
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+```
+
+### Images by digest
+
+A container image's **digest** is the SHA-256 of its manifest, the file
+that lists its layers. Docker accepts it after the name; the tag in front
+is then ignored and kept only for the reader:
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/b85cc35/.github/workflows/release.yml#L44-L46"><code>.github/workflows/release.yml</code></a></p>
+
+```yaml
+          docker run --rm -v "$PWD":/src -w /src \
+            -e PKG_CONFIG_ALL_STATIC=1 \
+            rust:1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 sh -c '
+```
+
+`rust:1-alpine` is published for several CPUs. This digest is the image
+**index**, the list of one image per CPU, so the same line still gives the
+`linux-amd64` job an x86-64 image and the `linux-arm64` job an ARM one.
+The installer tests' `alpine:3` container is pinned the same way.
+
+### Downloads by checksum
+
+A file fetched with `curl` gets the check the Npcap SDK already had: a
+SHA-256 written into the workflow, compared before the file is used.
+Chapter 29 shows it for mdBook.
+
+### The cost
+
+Nothing updates by itself any more. The release builds keep the Rust
+version inside the pinned image until someone changes the digest, while
+`lint` still installs the newest stable Rust, so the two can drift apart.
+Each pin is bumped by hand, in a pull request, where the checks run on the
+new version before anything is released with it.
 
 ## Required checks
 
