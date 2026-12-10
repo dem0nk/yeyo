@@ -7,6 +7,12 @@ tag that commit, and push the tag. The tag starts the `release` job, which
 collects the six archives, checks them, writes a checksum file and publishes
 everything as a GitHub Release.
 
+A release is the one step in this book that can't be taken back: once people
+have downloaded a version, it exists. So the process is built to make the
+mistakes impossible rather than unlikely: a tag that doesn't match the code,
+an archive changed in transit, a version number that lies about what
+changed.
+
 This chapter covers choosing the number, the steps that make a release, and
 the `release` job line by line.
 
@@ -357,6 +363,39 @@ GitHub marks the newest release as **Latest**, and gives it a fixed address,
 `releases/latest/download/<file>`, that always serves that file from the
 newest release. The install scripts use that address, so they never need
 updating for a new version.
+
+## Try it
+
+1. yeyo is at `0.2.1`. Which version comes next for: a new `-T` flag; a fix
+   to how ICMP names print; renaming the public `Filter::text` method?
+2. A change only edits `.github/workflows/lint.yml`. Should it get a release?
+3. You tag `v0.2.2` on the commit *before* the version bump. What happens?
+4. You bump `Cargo.toml` but forget `Cargo.lock`. Where does that fail?
+5. Why does the `build` job run again for the tag, even though it passed on
+   the pull request?
+6. `SHA256SUMS` matches your download. What does that prove, and what
+   doesn't it?
+
+<details>
+<summary>Answers</summary>
+
+1. `-T` is a new feature: `0.3.0` by yeyo's habit, though Cargo's rule
+   would also allow `0.2.2`. The ICMP fix: `0.2.2`. Renaming a public method
+   breaks the API: `0.3.0`.
+2. No. Nothing in the archives changes, so a release would publish six
+   identical archives under a new name.
+3. The tag check sees `Cargo.toml` still says `0.2.1`, prints the mismatch,
+   exits 1, and nothing is published. Delete the tag and tag the right
+   commit.
+4. In CI: every build runs with `--locked`, which fails rather than updating
+   the lockfile.
+5. The published archives must come from exactly the tagged commit on
+   `master`, after the merge, not from the PR branch.
+6. That the file arrived exactly as the release job made it. Not that the
+   release itself is genuine: whoever could replace the archives could
+   replace `SHA256SUMS` too.
+
+</details>
 
 <div class="next">
 

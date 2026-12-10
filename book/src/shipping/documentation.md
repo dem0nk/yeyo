@@ -14,6 +14,10 @@ Plus two files at the top of the repository: `README.md`, the first page a
 visitor to the repository sees, and `CONTRIBUTING.md`, for people who want
 to change yeyo (chapter 30).
 
+Documentation is usually the part written last and checked never. yeyo's
+is written for four different readers, and as much of it as possible is
+checked by tools, built by CI, and kept at addresses that don't break.
+
 Keeping the four apart matters more than it seems. A user guide that
 explains Rust loses the user; a book that lists every flag duplicates the
 reference and goes stale. Each place says what its reader needs, and links
@@ -559,6 +563,34 @@ Each book's `site-url` setting (`/yeyo/` and `/yeyo/book/`) tells mdBook
 where it will be served from, so the links on its 404 page and between its
 pages resolve correctly at that address. And `paths:` gains `book/**`, so a
 change to the book publishes the site too.
+
+## Try it
+
+1. A user on a server with no browser wants to know which display-filter
+   fields exist. Where do they look?
+2. Someone wants to know what `Filter::parse` returns on an error. Which of
+   the four places answers that?
+3. Someone posted a link to `/yeyo/filters.html` a year ago. What happens when
+   it's clicked today?
+4. Why is the book built into `site/book` instead of being published as its
+   own site?
+5. A pull request changes only `book/src/foundations/errors.md`. Does
+   `docs.yml` deploy anything when it's merged?
+
+<details>
+<summary>Answers</summary>
+
+1. `yeyo --help`: the full help has a section on the display-filter
+   language.
+2. The API docs: `Filter::parse` has an `# Errors` section.
+3. The redirect in `docs/book.toml` sends the browser to
+   `guide/display-filters.html`.
+4. A repository gets one Pages site. The user guide is its root, so the book
+   lives in a subfolder of it.
+5. Yes. `paths:` includes `book/**`, so a push to `master` that touches the
+   book rebuilds and deploys the site.
+
+</details>
 
 <div class="next">
 

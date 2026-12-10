@@ -6,6 +6,11 @@ of computer, the release that publishes it, the scripts that install it, the
 documentation that explains it, and the way a change moves from an idea to a
 release.
 
+None of Part VII is Rust syntax, and it's easy to treat as paperwork. It
+isn't: it's the part that decides whether anyone else can rely on the code
+in Parts I to VI. Each piece here answers one plain question. This chapter
+answers "how do we know it still works after the next change?"
+
 This chapter is about the first of those: what "finished" means for a piece
 of yeyo, and the tools that check it on every change. None of it is in
 `src/`. It lives in `tests/`, in `CONTRIBUTING.md`, and in a handful of
@@ -495,6 +500,37 @@ the parts this book exists to teach.
 
 `proptest` is a dev-dependency, used only by `cargo test`, so it never
 reaches the built program.
+
+## Try it
+
+1. You add a public function without a `///` comment. Which of the four
+   commands fails?
+2. A doc comment links to `[`Packet::prase`]` (a typo). Which command
+   catches it?
+3. Why does CI run `cargo fmt --all --check` instead of `cargo fmt --all`?
+4. What does `--` do in `cargo clippy --all-targets -- -D warnings`?
+5. Someone edits `Cargo.toml` to require a newer `clap` but doesn't commit an
+   updated `Cargo.lock`. What does CI's `cargo test --locked` do?
+6. Why does yeyo write its own `YeyoError` instead of using an
+   error-handling crate?
+
+<details>
+<summary>Answers</summary>
+
+1. `cargo clippy ... -D warnings`: `missing_docs` is a compiler lint, and
+   `-D warnings` makes it an error.
+2. `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`: a broken intra-doc link
+   is a rustdoc warning.
+3. CI should report a problem, not fix it in a copy nobody sees. `--check`
+   changes nothing and fails if anything would change.
+4. Everything after it goes to the compiler, not to cargo.
+5. It fails instead of updating the lockfile, so every machine builds exactly
+   the tested versions.
+6. It's small and central, and a dependency must replace something that's
+   hard to get right. Every dependency is more code running as root on
+   hostile input.
+
+</details>
 
 <div class="next">
 

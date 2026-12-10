@@ -16,6 +16,12 @@ curl -fsSL https://raw.githubusercontent.com/dem0nk/yeyo/master/install.sh | sh
 irm https://raw.githubusercontent.com/dem0nk/yeyo/master/install.ps1 | iex
 ```
 
+Shell scripts have a bad name: easy to write, easy to get subtly wrong.
+These two are short, and each line answers a specific way an install can
+fail on someone else's machine. The most surprising line is the last one in
+`install.sh`, and the reason for it says a lot about what `curl … | sh`
+actually does.
+
 This chapter walks through both scripts, `install.sh` for Linux and macOS and
 `install.ps1` for Windows, and the workflow that tests them on every
 platform.
@@ -1002,6 +1008,36 @@ the pull request's version is tested.
 stream, which is shown on screen but not passed down a pipeline. `6>&1`
 redirects stream 6 into stream 1, the normal output, so `Out-String` can
 collect the messages into `$out` for `-notmatch` to check.
+
+## Try it
+
+1. Why `curl -f`? What would `sh` run without it on a 404?
+2. `YEYO_INSTALL_DIR=$HOME/bin`, a folder the user owns. Is `sudo` used?
+   Why not run the whole script with `sudo` anyway?
+3. The download is cut off after 60% of `install.sh`. What runs?
+4. `YEYO_UNINSTALL=yes`. What happens?
+5. In `as_owner_of`, what is `"$@"` after `shift`, for
+   `as_owner_of "/My Tools" rm -f "/My Tools/yeyo"`?
+6. Why does `install.ps1` throw instead of calling `exit`?
+
+<details>
+<summary>Answers</summary>
+
+1. `-f` fails on an HTTP error. Without it, curl prints the error page, and
+   `sh` tries to run the HTML.
+2. No: the folder is writable. Running everything as root would create files
+   as root in the user's own folder.
+3. Only function definitions arrive; `main "$@"` on the last line never does,
+   so nothing runs and the system is untouched.
+4. It stops with an error: only `1` (remove) or empty/`0` (install) are
+   accepted, rather than guessing.
+5. Three words: `rm`, `-f`, `/My Tools/yeyo`. The path stays one word,
+   spaces and all.
+6. The script is piped into `iex` in the user's own PowerShell window.
+   `exit` would close that window; a thrown error stops the script and
+   leaves the window open with the message.
+
+</details>
 
 <div class="next">
 
