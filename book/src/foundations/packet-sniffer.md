@@ -4,18 +4,34 @@ A **packet sniffer** is a program that records the network traffic passing
 through a computer's network interface and shows it to you, one packet at a
 time. tcpdump and Wireshark are the best-known examples, and yeyo is one too.
 
-This chapter covers what a packet is, how one reaches your machine, how the
-operating system lets a program copy it, and what yeyo receives when it does.
-At the end you'll see the first pieces of yeyo's code: the struct that holds
-one captured packet, and the enum that says how to read it.
+Sniffers have a reputation for being deep magic: kernel drivers, raw sockets,
+hex dumps. Don't let that put you off. One C library handles nearly all of
+it for us. What's left is reading bytes in a known order, and that's ordinary
+programming you already know how to do.
+
+We'll get there by answering four questions, one at a time:
+
+1. What is a packet?
+2. How does one reach your machine?
+3. How does a program get a copy?
+4. What exactly does that program receive?
+
+The answers turn straight into yeyo's first two types: a struct that holds
+one captured packet, and an enum that says how to read it. You don't need to
+know any networking to follow along; every term is explained the first time
+it shows up.
 
 ## Packets and layers
 
-Programs don't send data across a network in one piece. The data is split into
-**packets**: blocks of bytes, usually up to about 1500 bytes each, sent one at
-a time. Each packet is built in **layers**. Every layer adds a **header**, a
-block of bytes at the front that holds the information that layer needs, and
-treats everything after it as its **payload**:
+Start with something you've done a thousand times: opening a web page. Your
+browser sends the text `GET / HTTP/1.1` and a few more lines to a server.
+How does that text get there?
+
+Not in one piece. Programs' data is split into **packets**: blocks of bytes,
+usually up to about 1500 bytes each, sent one at a time. And each packet is
+built in **layers**. Every layer adds a **header**, a block of bytes at the
+front holding what that layer needs to know, and treats everything after it
+as its **payload**. Here's the browser's request on its way out:
 
 ```text
  a browser sends "GET / HTTP/1.1 ..." to a web server
@@ -28,8 +44,10 @@ treats everything after it as its **payload**:
                  14 bytes     20 bytes      20 bytes     the HTTP request
 ```
 
-Wrapping data in a header for each layer is called **encapsulation**. Each
-layer has a different job:
+Read it from the top down. The request starts as plain text. TCP puts its
+header in front. IP puts its header in front of that. Ethernet adds the
+outermost one. Wrapping data in a header for each layer is called
+**encapsulation**, and each layer has a different job:
 
 | Layer       | Example protocols                     | Its header answers                                  |
 |-------------|---------------------------------------|-----------------------------------------------------|
@@ -41,8 +59,11 @@ layer has a different job:
 A packet at the link layer is usually called a **frame**. A sniffer receives
 whole frames, so it sees every header, from the link layer down to the
 application data. Taking those headers apart again, outermost first, is
-called **parsing** or **dissecting** the packet. That is most of what yeyo
-does, and Part III covers it one layer at a time.
+called **parsing** or **dissecting** the packet.
+
+That's most of what yeyo does. If you remember one picture from this
+chapter, make it the diagram above: a sniffer peels headers off the front,
+one layer at a time. Part III does exactly that, one layer per chapter.
 
 ## How a frame reaches your machine
 
@@ -90,16 +111,19 @@ most modern networks that is not much more than your own traffic:
   encryption keys. yeyo doesn't use monitor mode.
 
 So in practice, a sniffer mostly shows traffic to and from the machine it
-runs on, plus broadcast and multicast traffic. That is exactly what you want
-for debugging your own programs, and it limits what a sniffer can see on a
+runs on, plus broadcast and multicast traffic. If you expected to see the
+whole office, that may be a letdown, but it's exactly what you want for
+debugging your own programs, and it limits what a sniffer can see on a
 network you don't control.
 
 ## How a program gets a copy
 
 A normal program asks the operating system for data on one connection: one
-TCP stream, for example. A sniffer instead asks for a copy of *every frame*
-on an interface, before the operating system's network code processes it.
-Each operating system has its own mechanism for that. (BSD, Berkeley
+TCP stream, for example. It never sees headers at all; the operating system
+strips them off and hands over just the payload. A sniffer wants the
+opposite. It asks for a copy of *every frame* on an interface, headers and
+all, before the operating system's network code touches it. Each operating
+system has its own mechanism for that. (BSD, Berkeley
 Software Distribution, is the family of Unix systems that FreeBSD, OpenBSD and
 much of macOS come from.)
 
@@ -109,10 +133,10 @@ much of macOS come from.)
 | macOS, BSD | BPF (Berkeley Packet Filter) devices, `/dev/bpf0`, `/dev/bpf1`, … |
 | Windows | The Npcap driver, which hooks into the network stack              |
 
-**libpcap** (from "packet capture") is a C library that hides those
-differences behind one interface:
-open an interface, set some options, read frames. tcpdump, Wireshark and yeyo
-all use it. On Windows it is provided by Npcap. yeyo talks to libpcap through
+You don't have to learn any of these. **libpcap** (from "packet capture") is
+a C library that hides the differences behind one interface: open an
+interface, set some options, read frames. tcpdump, Wireshark and yeyo all
+use it. On Windows it is provided by Npcap. yeyo talks to libpcap through
 the `pcap` crate, a Rust library that wraps libpcap's C functions (Part II).
 
 Because a sniffer sees traffic belonging to every user and program on the
@@ -152,9 +176,10 @@ header with three values:
  └──────────────────────────────────────────────────────────┘
 ```
 
-`caplen` and `len` are equal unless the snapshot length cut the frame short.
-A 1514-byte frame captured with a snaplen of 96 arrives with `caplen` 96 and
-`len` 1514. yeyo keeps both, because a header that runs past byte 96 is then
+Why two lengths? Because of the snapshot length. Most of the time they're
+equal. But a 1514-byte frame captured with a snaplen of 96 arrives with
+`caplen` 96 and `len` 1514: libpcap kept 96 bytes and tells you how many
+there were in total. yeyo keeps both, because a header that runs past byte 96 is then
 *cut off*, not *broken*, and should be shown as far as it goes (chapter 8).
 
 libpcap also reports one value for the whole capture: the **link type**,
@@ -174,11 +199,25 @@ header; on macOS it uses the 4-byte `DLT_NULL` header instead.
 
 ## yeyo's first types
 
-Here is where yeyo's code starts. Everything above becomes two types: a
-`Frame`, holding what libpcap delivered for one packet, and a `LinkType`,
-saying how to read the first header.
+That's all the networking we need for now. Here is where yeyo's code
+starts, and everything above becomes just two types: a `Frame`, holding
+what libpcap delivered for one packet, and a `LinkType`, saying how to read
+the first header.
 
 ### `Frame`: one captured packet
+
+yeyo needs one value per captured packet that holds the three things libpcap
+delivered: the bytes, the length on the wire and the time. Three pieces of
+Rust are enough to read it:
+
+- A **struct** groups named values, called **fields**, into one type. Each
+  field has a **type**, written after a colon: `len: u32`.
+- **`Vec<u8>`** is a list of bytes. `u8` is an unsigned 8-bit integer, a value
+  from 0 to 255: exactly one byte. A `Vec` (**vector**) is a list that lives on
+  the heap and can be any length.
+- **`Option<T>`** holds either `Some(value)` or `None`. It is how Rust says
+  "this value might be missing", without a null that every piece of code must
+  remember to check.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/frame.rs#L5-L14"><code>src/capture/frame.rs</code></a></p>
 
@@ -195,24 +234,17 @@ pub struct Frame {
 }
 ```
 
-A **struct** groups named values, called **fields**, into one type. `Frame`
-has three fields, and each has a **type**, written after the colon:
+Field by field:
 
-- **`data: Vec<u8>`** holds the captured bytes. `u8` is an unsigned 8-bit
-  integer, a value from 0 to 255: exactly one byte. `Vec<u8>` is a
-  **vector** of them: a list that lives on the heap and can be any length.
-  `Vec<u8>` is Rust's usual type for "some bytes this value owns". Its
-  length, `data.len()`, is libpcap's `caplen`, so the struct doesn't store
-  `caplen` separately.
+- **`data: Vec<u8>`** holds the captured bytes. `Vec<u8>` is Rust's usual type
+  for "some bytes this value owns". Its length, `data.len()`, is libpcap's
+  `caplen`, so the struct doesn't store `caplen` separately.
 - **`len: u32`** is the length on the wire, an unsigned 32-bit integer
   (0 to about 4.29 billion), the same type libpcap uses for it.
 - **`time: Option<SystemTime>`** is the capture time. `SystemTime` is the
-  standard library's type for a point in time. **`Option<T>`** is a type that
-  holds either `Some(value)` or `None`. It is how Rust represents "this value
-  might be missing", without a special null value that every piece of code
-  must remember to check. A capture file can contain a corrupt timestamp;
-  yeyo stores that as `None` and shows the time as unknown, instead of
-  showing a wrong time.
+  standard library's type for a point in time. A capture file can contain a
+  corrupt timestamp; yeyo stores that as `None` and shows the time as
+  unknown, instead of showing a wrong time.
 
 **`pub`** makes the struct and each field visible outside the module that
 defines it. Without `pub`, other parts of yeyo couldn't read `frame.data`.
@@ -287,6 +319,16 @@ packet itself, so it reads all of them the same way.
 
 ### Turning a DLT number into a `LinkType`
 
+libpcap hands over an `i32`; the packet parser wants a `LinkType`. So we
+need a conversion, and it can fail: most numbers aren't a link type yeyo
+reads. Before the code, two ideas it rests on:
+
+- A **trait** describes an ability a type can have, as a set of functions the
+  type must provide. **`TryFrom<i32>`** is the standard library's trait for
+  "can be built from an `i32`, but building it can fail".
+- A **`Result`** is either `Ok(value)` on success or `Err(error)` on failure.
+  It is how a fallible function returns. Chapter 4 is all about it.
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/link.rs#L24-L35"><code>src/packet/link.rs</code></a></p>
 
 ```rust
@@ -304,16 +346,10 @@ impl TryFrom<i32> for LinkType {
 }
 ```
 
-A **trait** describes an ability a type can have, as a set of functions the
-type must provide. **`TryFrom<i32>`** is the standard library's trait for "can
-be built from an `i32`, but building it can fail". `impl TryFrom<i32> for
-LinkType` **implements** that trait for `LinkType`: it provides the
-`try_from` function the trait requires.
-
-`try_from` returns a **`Result`**, which is either `Ok(value)` on success or
-`Err(error)` on failure. The trait lets each implementation choose its error
-type, with the line `type Error = YeyoError;`. `Self` means "the type being
-implemented", here `LinkType`. Chapter 4 is about `Result` and `YeyoError`.
+`impl TryFrom<i32> for LinkType` **implements** the trait for `LinkType`: it
+provides the `try_from` function the trait requires. The trait lets each
+implementation choose its error type, with the line `type Error = YeyoError;`.
+`Self` means "the type being implemented", here `LinkType`.
 
 **`match`** compares a value against a list of **patterns**, top to bottom,
 and runs the code after `=>` for the first pattern that fits:
@@ -409,6 +445,48 @@ This keeps the two stages independent. The capture stage only knows libpcap's
 numbers, and exposes the link type as a plain `i32`. The packet stage only
 knows `LinkType`, and never sees libpcap at all. The conversion between them
 happens in exactly one place, at the boundary between the two stages.
+
+## What to take away
+
+If this chapter felt like a lot of new words, hold on to just these:
+
+- A frame is headers in front of headers in front of data. A sniffer peels
+  them off, outermost first.
+- libpcap does the hard part: it hands us each frame's bytes, its length on
+  the wire and its capture time.
+- In yeyo, that's a `Frame`. The capture's link type, a plain number from
+  libpcap, becomes a `LinkType` enum in exactly one place.
+- An enum plus an exhaustive `match` means the compiler checks we handled
+  every case.
+
+## Try it
+
+1. A 1514-byte frame is captured with a snaplen of 128. What are `caplen`,
+   `len` and `frame.data.len()`?
+2. You run yeyo on a laptop on office Wi-Fi with promiscuous mode on. Will
+   you see a colleague's web traffic? Why or why not?
+3. What does `LinkType::try_from(101)` return? And `LinkType::try_from(14)`?
+4. Why can `LinkType` derive `Copy` but `Frame` can't?
+5. Delete the `other =>` arm from the `match`. What happens, and when?
+
+<details>
+<summary>Answers</summary>
+
+1. `caplen` 128, `len` 1514, `frame.data.len()` 128. `data` holds only what
+   was captured.
+2. No. The Wi-Fi driver hands the operating system only this machine's frames,
+   and seeing others needs monitor mode and the network's keys. Promiscuous
+   mode can't show frames that never arrive.
+3. `Ok(LinkType::Raw)`: 101 is the portable `LINKTYPE_RAW`. 14 is
+   `Err(UnsupportedLinkType(14))`: it's raw IP only on OpenBSD, and yeyo
+   doesn't list it. OpenBSD capture files store 101 instead.
+4. `LinkType` is a small value with no heap data, so copying it is free.
+   `Frame` owns a `Vec<u8>`; copying it means copying every byte, and Rust
+   makes that visible by requiring `.clone()`.
+5. A compile error, before the program ever runs: the `match` is no longer
+   exhaustive, because most `i32` values match no pattern.
+
+</details>
 
 <div class="next">
 

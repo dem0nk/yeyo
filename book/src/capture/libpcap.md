@@ -5,8 +5,15 @@ job ends at "here are the raw bytes": it picks an interface, opens it with the
 right options, reads frames, and hands them to the rest of the program on
 another thread. It never looks inside a frame.
 
-This chapter follows a live capture from start to finish, in the order `main`
-drives it:
+This is the longest chapter in Part II, and the first with threads in it.
+Threads have a reputation for being where programs go to die. Here there are
+exactly two, they share one flag and one queue, and Rust checks at compile
+time that they can't trip over each other. The hard part is the order in
+which things are shut down, and that's spelled out step by step.
+
+It's a long chapter, so here's a map. We'll follow one live capture from start
+to finish, in the order `main` drives it, and you can come back to this
+table whenever you lose your place:
 
 ```text
 main.rs                          capture module
@@ -26,6 +33,21 @@ feed.finish()                ──▶ stop, join, return Stats       (feed.rs, 
 A computer has several network interfaces: a Wi-Fi card, perhaps a wired
 port, the loopback interface, VPN tunnels, virtual interfaces for containers.
 `yeyo -i en0` names one. Without `-i`, yeyo picks one itself.
+
+Without `-i`, the question is simple to say: of all the interfaces, which is
+the first one that's actually usable? In Rust that's three method calls in a
+chain. They're **iterator adapters**: methods that take an iterator and return a new
+one, evaluated lazily, one item at a time.
+
+- **`into_iter()`** turns the `Vec<Device>` into an iterator that gives away
+  each `Device` by value. The vector is consumed; that's fine, because the
+  chosen `Device` is returned and the rest are no longer needed.
+- **`find(is_usable)`** returns the first item for which `is_usable` returns
+  `true`, as `Some(device)`, or `None` if there is none. It stops at the
+  first match. A function's name can be passed wherever a closure is
+  expected.
+- **`ok_or(YeyoError::NoDevice)`** converts the `Option` into a `Result`:
+  `Some(d)` becomes `Ok(d)`, `None` becomes `Err(NoDevice)`.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/device.rs#L36-L60"><code>src/capture/device.rs</code></a></p>
 
@@ -74,18 +96,7 @@ text inside instead of moving it out, which is what `device` takes.
 
 ### Picking the first usable interface
 
-`first_connected` is a chain of **iterator adapters**: methods that take an
-iterator and return a new one, evaluated lazily, one item at a time.
-
-- **`into_iter()`** turns the `Vec<Device>` into an iterator that gives away
-  each `Device` by value. The vector is consumed; that's fine, because the
-  chosen `Device` is returned and the rest are no longer needed.
-- **`find(is_usable)`** returns the first item for which `is_usable` returns
-  `true`, as `Some(device)`, or `None` if there is none. It stops at the
-  first match. A function's name can be passed wherever a closure is
-  expected.
-- **`ok_or(YeyoError::NoDevice)`** converts the `Option` into a `Result`:
-  `Some(d)` becomes `Ok(d)`, `None` becomes `Err(NoDevice)`.
+`find` needs a rule for "usable". It's one function, `is_usable`:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/device.rs#L89-L105"><code>src/capture/device.rs</code></a></p>
 
@@ -255,6 +266,25 @@ stored in the program's binary, so no new memory is allocated for them.
 
 ## Opening the interface
 
+Think about the order libpcap requires. You set the snapshot length, the
+buffer size and so on *first*, and only then open the interface. Setting the
+snapshot length after opening is a mistake. In C, that mistake compiles and
+fails at run time. The `pcap` crate makes it fail to compile instead.
+
+Here's how. It gives a capture handle a type parameter that records its
+**state**:
+`Capture<Inactive>` while options can still be set, `Capture<Active>` once a
+live interface is open, `Capture<Offline>` for a file. Methods exist only in
+the states where they make sense: you can't set the snapshot length on an
+open capture, because `Capture<Active>` has no `snaplen` method. This
+technique is called **typestate**: using types to make calls in the wrong
+state impossible to compile.
+
+yeyo's `Capture` holds a `pcap::Capture<dyn Activated>`. `Activated` is a
+trait that both `Active` and `Offline` implement. **`dyn Activated`** means "some type that implements `Activated`, decided at
+run time". It lets one `Capture` field hold either a live or a file handle,
+and use the methods the two share: reading packets, filtering, saving.
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L24-L35"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
@@ -281,20 +311,6 @@ other modules can only use the methods.
 | `source`   | the path given to `-r`, or `None` for a live capture                |
 | `stop`     | the flag that asks the read loop to end (below)                     |
 | `captured` | frames read so far, for the statistics at exit                      |
-
-**`pcap::Capture<dyn Activated>`** needs some explanation. The `pcap` crate
-gives a capture handle a type parameter that records its **state**:
-`Capture<Inactive>` while options can still be set, `Capture<Active>` once a
-live interface is open, `Capture<Offline>` for a file. Methods exist only in
-the states where they make sense: you can't set the snapshot length on an
-open capture, because `Capture<Active>` has no `snaplen` method. This
-technique is called **typestate**: using types to make calls in the wrong
-state impossible to compile.
-
-`Activated` is a trait that both `Active` and `Offline` implement.
-**`dyn Activated`** means "some type that implements `Activated`, decided at
-run time". It lets one `Capture` field hold either a live or a file handle,
-and use the methods the two share: reading packets, filtering, saving.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L48-L67"><code>src/capture/mod.rs</code></a></p>
 
@@ -495,10 +511,11 @@ Before returning a frame, it's written to the savefile if `-w` was given, so
 
 ### `Frame::from_packet`: copying the bytes
 
-`next_packet` returns a `pcap::Packet<'_>`. The `'_` is a **lifetime**: the
-packet *borrows* libpcap's internal buffer, and is only valid until the next
-read, which reuses that buffer. A borrowed packet can't be kept, and can't be
-sent to another thread.
+`next_packet` returns a `pcap::Packet<'_>`. The `'_` is a **lifetime**, which
+chapter 8 explains properly. For now it's enough to know what it means here:
+the packet *borrows* libpcap's internal buffer, and is only valid until the
+next read, which reuses that buffer. A borrowed packet can't be kept, and
+can't be sent to another thread. So we copy it.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/frame.rs#L16-L31"><code>src/capture/frame.rs</code></a></p>
 
@@ -854,7 +871,21 @@ interface the same way after opening.
 ## Stopping from another thread
 
 Ctrl+C has to stop a capture that is running on another thread, from inside
-a signal handler that runs on a third.
+a signal handler that runs on a third. That sounds tangled, but the whole
+solution is one boolean, "please stop", that all three can see.
+
+Two types make sharing the flag between threads safe:
+
+- **`AtomicBool`** is a boolean that several threads can read and write at the
+  same time. A plain `bool` can't be shared that way: Rust refuses to compile
+  code where two threads could change the same ordinary value, because
+  unsynchronised access is a **data race**, undefined behaviour in Rust as in
+  C. Atomic types use special processor instructions so every read and write
+  happens as one indivisible step.
+- **`Arc<T>`** (atomically reference counted) lets several owners share one
+  value. Each `Arc::clone` creates another pointer to the *same* value and
+  increments a counter; the value is freed when the last `Arc` is dropped.
+  The counter itself is atomic, so clones can live on different threads.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L37-L46"><code>src/capture/mod.rs</code></a></p>
 
@@ -876,19 +907,6 @@ names. It has one field, reached as `self.0`. Wrapping a type in a struct of
 its own like this is called a **newtype**: it gives the value a name and
 limits what can be done with it. Code holding a `Stop` can only call
 `stop()`; it can't read the flag or reset it.
-
-Two types make sharing the flag between threads safe:
-
-- **`AtomicBool`** is a boolean that several threads can read and write at the
-  same time. A plain `bool` can't be shared that way: Rust refuses to compile
-  code where two threads could change the same ordinary value, because
-  unsynchronised access is a **data race**, undefined behaviour in Rust as in
-  C. Atomic types use special processor instructions so every read and write
-  happens as one indivisible step.
-- **`Arc<T>`** (atomically reference counted) lets several owners share one
-  value. Each `Arc::clone` creates another pointer to the *same* value and
-  increments a counter; the value is freed when the last `Arc` is dropped.
-  The counter itself is atomic, so clones can live on different threads.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L127-L130"><code>src/capture/mod.rs</code></a></p>
 
@@ -921,6 +939,10 @@ Two types make sharing the flag between threads safe:
 the program exits.
 
 ### `Ordering::Relaxed`
+
+This is the one truly subtle idea in the chapter. If it doesn't land on
+first reading, that's normal, and the code works either way; the short
+version is "for a lone stop flag, `Relaxed` is enough".
 
 `store(true, Ordering::Relaxed)` and `load(Ordering::Relaxed)` take a
 **memory ordering**. Modern processors and compilers reorder memory
@@ -1091,6 +1113,57 @@ Each `write!` ends in `?`, which passes a formatter error on immediately.
 `packets` takes a `u64`; the kernel counters are `u32`, and `.into()` widens
 them, which can never lose a value. The interface-drop line appears only when
 it's non-zero, because most systems always report 0 there.
+
+## What to take away
+
+That was the longest chapter of Part II. Its main points:
+
+- Without `-i`, yeyo picks the first interface that's up, running, connected,
+  not loopback and not a WAN Miniport. One function, `is_usable`, holds that
+  rule.
+- The `pcap` crate's typestate makes "set options, then open" a rule the
+  compiler checks.
+- `next_frame` has three outcomes: a frame, a normal end, or an error. Ending
+  isn't an error.
+- Capture runs on its own thread and sends `Frame`s over a bounded channel,
+  so a slow screen slows capture down instead of eating memory.
+- Shutdown order matters: set the stop flag, drop the receiver, then join.
+  Skip the drop and quitting hangs.
+- One `Arc<AtomicBool>`, wrapped as `Stop`, lets Ctrl+C reach the capture
+  thread.
+
+## Try it
+
+1. A Mac lists `lo0` (up, loopback), `en0` (up, running, Wi-Fi not
+   associated) and `en7` (up, running, connected). Which does yeyo pick
+   without `-i`?
+2. A device's description is `"WAN"`. What does `desc.get(..12)` return, and
+   what would `&desc[..12]` do?
+3. `Options { snaplen: 0, .. }` and `Options { snaplen: 1_000_000, .. }`:
+   what does `snaplen_bytes` return for each?
+4. Why does `next_frame` loop on `TimeoutExpired` instead of returning it to
+   the caller?
+5. Remove `drop(self.frames)` from `Feed::finish`. Which test notices, and
+   how?
+6. Would `Ordering::Relaxed` still be enough if the worker, after seeing the
+   flag, read a buffer the stopping thread had filled before setting it?
+
+<details>
+<summary>Answers</summary>
+
+1. `en7`. `lo0` is loopback; `en0` isn't connected.
+2. `None`, because the string is only 3 bytes long. `&desc[..12]` would panic.
+3. Both return 262,144. 0 means "the maximum", and anything larger is
+   clamped to `MAX_SNAPLEN`.
+4. A timeout isn't an event the caller cares about. It's only there so the
+   loop wakes up to check the stop flag. Returning it would make every caller
+   loop on it instead.
+5. `test_feed_finish_early_does_not_hang_ok`. It doesn't fail, it hangs: the
+   worker stays blocked in `send` on a full channel, and `join` never returns.
+6. No. `Relaxed` makes only the flag itself visible. Publishing other data
+   needs `Release` on the store and `Acquire` on the load.
+
+</details>
 
 <div class="next">
 

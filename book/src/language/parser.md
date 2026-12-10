@@ -7,9 +7,15 @@ field, and that each operator makes sense for it. When `parse` returns `Ok`,
 the filter can be evaluated on any packet without another error being
 possible.
 
-This chapter covers the technique yeyo uses, **recursive descent**, how it
-encodes operator precedence, how it stays safe against deeply nested input,
-and how comparisons are checked.
+Parsers have a reputation as the dark heart of compiler courses, full of
+tables and automata. The technique here needs none of that: write the grammar
+as a few lines of rules, then write one ordinary function per rule. Operator
+precedence, the part that seems to need cleverness, falls out of which
+function calls which.
+
+This chapter covers that technique, **recursive descent**, how it encodes
+operator precedence, how it stays safe against deeply nested input, and how
+comparisons are checked.
 
 ## Grammar and precedence
 
@@ -57,6 +63,11 @@ anything.
 **Recursive descent** turns such a grammar into code directly: one function
 per rule, each calling the functions for the rules it's built from. The call
 structure of the parser follows the grammar.
+
+So before reading the code, you can already predict it. There'll be a
+function `or` that calls `and` in a loop, a function `and` that calls `not`
+in a loop, and a function `not` that handles `!`, `(` or a comparison. The
+code below is exactly that, plus three tiny helpers for looking at tokens.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/parser.rs#L1-L57"><code>src/filter/parser.rs</code></a></p>
 
@@ -228,7 +239,9 @@ parsed the inside, and therefore how the nodes were joined.
 
 ### Bounding the recursion
 
-Each function call uses some memory on the thread's **stack**, the memory
+There's one danger in a parser that calls itself: the input decides how
+deep the calls go. Each function call uses some memory on the thread's
+**stack**, the memory
 that holds function calls' local variables, and the stack is limited, often
 8 MiB (mebibytes) for the main thread. Every `!` and every `(` makes the
 parser call itself once more. A filter of a million `(`s would make a million
@@ -320,7 +333,7 @@ parse: no tokens left                              Ok
 }
 ```
 
-A comparison is read in three steps, each with its own error.
+A comparison is read in four steps, each with its own error.
 
 **1. The field.** The next token must be a `Word`. The let-else pattern
 (chapter 8) reaches into the token: `Some(Token { kind: Kind::Word(name), .. })`
@@ -657,6 +670,44 @@ fn test_parse_many_nots_err() {
   limit. A sibling test, `test_parse_nesting_at_limit_ok`, shows 32 levels
   parse. 1000 `!`s, well within the length limit, are stopped by the depth
   limit after 33 calls, not 1000.
+
+## What to take away
+
+- Write the grammar as layered rules; the layering *is* the precedence. `!`
+  binds tightest, then `&&`, then `||`.
+- Recursive descent: one function per rule, each calling the next. `or` and
+  `and` loop, which groups chains to the left.
+- Parentheses never reach the tree; they only change which function parses
+  what.
+- The input controls recursion depth, so `MAX_DEPTH` caps it, alongside the
+  lexer's length limit.
+- Comparisons are type-checked while parsing: field, operator, value, each
+  with its own error at its own column. `value` and `invalid` are a pair.
+
+## Try it
+
+1. Draw the tree for `!tcp || udp && arp`.
+2. Draw the tree for `tcp.port == 1 && tcp.port == 2 && tcp.port == 3`.
+3. Is `ip.proto > TCP` valid? If so, what's its tree?
+4. What error, at what column, for `ip.dst >= 10.0.0.1`?
+5. What error, at what column, for `icmp.type == 256`?
+6. Without `MAX_DEPTH`, what would `"(".repeat(1000)` + `tcp` do? Why doesn't
+   the 1024-character limit alone prevent it?
+
+<details>
+<summary>Answers</summary>
+
+1. `Or(Not(Has(Tcp)), And(Has(Udp), Has(Arp)))`.
+2. `And(And(Cmp 1, Cmp 2), Cmp 3)`: chains are left-grouped.
+3. Yes. Protocols are ordered, and names are compared ignoring case:
+   `Cmp(IpProto, Gt, Num(6))`.
+4. `'ip.dst' only supports '==' and '!='`, at column 8, the operator.
+5. `'256' is not a number (0-255)`, at column 14, the value.
+6. Recurse 1,000 calls deep. That's within the length limit (1,003
+   characters), and a deeper limit on stack size isn't something the
+   program controls, so the depth needs its own cap.
+
+</details>
 
 <div class="next">
 

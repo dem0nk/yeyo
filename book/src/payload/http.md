@@ -5,6 +5,12 @@ TCP packet to port 80, those bytes are often an HTTP request or response, in
 plain text. The `dissect` module recognises them and picks out the parts a
 user wants to see or filter on: the method, the path, the `Host` header.
 
+After Part III, this is a change of pace: the input is text, not bit fields.
+The hard part moves too. Packet parsers had to avoid reading too far; this
+one has to avoid *believing* too much, because most payloads aren't HTTP, and
+a loose parser would find requests in random bytes. Every check below exists
+to say "no" correctly.
+
 This chapter covers what HTTP/1.x looks like on the wire, the types that
 represent a parsed message, the parser and its helpers, and who uses the
 result.
@@ -70,6 +76,11 @@ binary protocols and look nothing like this; they also nearly always run
 inside TLS. yeyo reads HTTP/1.0 and 1.1.
 
 ## The types
+
+Look back at the request above and list what a user would want from it: the
+method, the path, the version, the headers, and the body. A response has a
+status and a reason instead of a method and a path. That list *is* the type
+below; most of the code is documentation for each field:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L1-L65"><code>src/dissect/http.rs</code></a></p>
 
@@ -145,7 +156,8 @@ enum Start<'a> {
 
 Every piece of text in an `Http` is a **`&'a str`**: a string slice that
 borrows from the payload, just as `Packet::payload` borrows from the frame
-(chapter 8). Parsing an HTTP request copies no text at all. The `Vec` of
+(chapter 8). If `<'a>` made you pause, read it exactly as you did there:
+"an `Http` can't outlive the payload it was parsed from". Parsing an HTTP request copies no text at all. The `Vec` of
 headers is the only allocation, and it holds pairs of references.
 
 ```text
@@ -521,7 +533,9 @@ Http::Response { headers, .. } => headers` binds `headers` from whichever
 variant it is. That's allowed because both bind a variable of the same name
 and type. `..` ignores the other fields.
 
-**Two lifetimes in one signature.** Compare:
+**Two lifetimes in one signature.** This is the subtlest point in the
+chapter, and you can skip it on a first reading; nothing later depends on
+it. Compare:
 
 ```rust
     pub fn headers(&self) -> &[Header<'a>] {
@@ -702,6 +716,51 @@ in one test crate can share helpers like any modules.
 - **The header cap** sends 1000 headers. Exactly 64 are kept, the 64th is
   `X-63` (counting from 0), and the body is still found after all 1000: the
   loop keeps reading lines after the cap, it just stops storing them.
+
+## What to take away
+
+- `dissect` reads one payload at a time and only plain text: no
+  reassembly, no HTTPS.
+- An HTTP/1.x message is a start line, header lines, an empty line, then a
+  body. The parser follows that shape line by line.
+- The parser's real job is saying "no" correctly. Every check makes it
+  harder to find a fake request in random bytes.
+- "Not HTTP" is `None`, not an error, so `?` on `Option` keeps the code
+  short.
+- Nothing is copied: every string in an `Http` borrows from the payload, and
+  at most 64 headers are kept.
+
+## Try it
+
+1. Which of these does `dissect` recognise, and why not the others?
+   `GET /a HTTP/1.1\r\n\r\n`, `get /a HTTP/1.1\r\n\r\n`,
+   `GET /a HTTP/1.1\n\n`, `HTTP/1.1 200\r\n\r\n`, `HTTP/1.1 2000 OK\r\n\r\n`.
+2. A payload ends `…\r\nHost: a.com` with no line ending. What does
+   `host()` return?
+3. What value does `header("Host: example.com:8080")` produce?
+4. Why does `parse` return `Option` and not `Result`?
+5. `body()` returns `&'a [u8]` but `headers()` returns `&[Header<'a>]`. Which
+   can a caller keep after dropping the `Http`?
+6. Why is the `headers.len() < MAX_HEADERS` check first in the let chain, and
+   why does the loop keep reading lines after the cap?
+
+<details>
+<summary>Answers</summary>
+
+1. Recognised: the first (normal), the third (bare LF is accepted) and the
+   fourth (a response without a reason phrase). Not: `get` (methods are
+   case-sensitive) and `2000` (status must be exactly three digits).
+2. `None`. The last line has no `\n`, so `next_line` never returns it.
+3. `Header { name: "Host", value: "example.com:8080" }`: the split is at the
+   first colon, and the value is trimmed.
+4. "Not HTTP" is a normal answer for most payloads, not a failure anyone
+   needs to fix.
+5. The body. It borrows the payload (`'a`). The headers slice borrows the
+   `Http`'s own `Vec`, although each `Header` inside points into the payload.
+6. First, so once 64 are stored, `header(line)` isn't even called. The loop
+   continues because the body starts after the empty line, wherever that is.
+
+</details>
 
 <div class="next">
 

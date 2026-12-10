@@ -7,6 +7,12 @@ conversation from a list, and from then on the stream box shows only that
 conversation, with the client's text in one colour and the server's in
 another.
 
+Everything in this chapter is a small data structure with a hard rule
+attached: a key that's the same in both directions, a table that never holds
+more than 128 entries, a stream that never holds more than 64 KiB. The rules
+are what let yeyo run for days on a busy network, or through a port scan,
+without its memory growing.
+
 This chapter covers the data behind that: how packets are grouped into
 conversations, how yeyo decides which side is the client, how memory stays
 bounded, and how following works, including following every connection to a
@@ -41,7 +47,9 @@ reply     10.0.0.2:80    ─▶ 10.0.0.1:51000   src = server, dst = client
 ```
 
 Both belong to one conversation, so the key that identifies a conversation
-must be the same for both directions.
+must be the same for both directions. How do you make two different pairs
+give the same key? Put them in a fixed order: smaller endpoint first. That's
+the whole trick behind `Key`.
 
 ### `Key`: both directions, one key
 
@@ -525,7 +533,9 @@ wrap and highlight in well under a tick.
 
 ### `trim`: dropping the oldest text
 
-While the stream is over the limit, `trim` removes text from the front:
+The idea is the obvious one, keep the newest 64 KiB, and only one detail
+needs care. While the stream is over the limit, `trim` removes text from the
+front:
 
 - If the whole first chunk is no bigger than the excess, the chunk is
   dropped.
@@ -1384,6 +1394,58 @@ order and counters, preselection, moving and its limits, `Esc` and `f`
 closing it, `q` and Ctrl+C still quitting, the snapshot staying put while
 packets arrive, a `(gone)` row that can't be followed, and drawing it on a
 tiny terminal.
+
+## What to take away
+
+- A conversation's `Key` sorts its two endpoints, so both directions give
+  the same key.
+- Roles come from the first packet seen: SYN means the sender is the
+  client, SYN+ACK means the receiver is. Anything else is a documented
+  guess.
+- Every structure has a hard cap: 128 conversations (evict the quietest, not
+  the oldest) and 64 KiB per stream (drop the oldest text, on a character
+  boundary). That's what keeps memory flat through a port scan.
+- A packet counter, not a clock, orders activity.
+- Following copies the history into the follow itself, so eviction can't
+  delete what the user is reading. A server follow includes connections
+  opened later.
+
+That completes the pipeline: capture, parse, dissect, filter, render. Part
+VII is about everything around the code that makes it a tool.
+
+## Try it
+
+1. Build the `Key` for a packet from `10.0.0.2:80` to `10.0.0.1:51000`.
+   Which endpoint is `a`?
+2. The capture starts and the first packet of a conversation is a SYN+ACK
+   from `10.0.0.2:443` to `10.0.0.1:51000`. Who's the client? And if the first
+   packet were a plain ACK from the server?
+3. The table holds 128 conversations. A packet arrives for one already in the
+   table. Is anything evicted?
+4. Why does `record` count packets with `clock` instead of reading the time?
+5. With `LIMIT` 10, the stream holds `["ab", "cdefgh"]` (8 bytes) and
+   `"XYZW"` is pushed. What's left?
+6. Following the server `10.0.0.2:80` for client `10.0.0.1`: is
+   `10.0.0.1:52000 ↔ 10.0.0.2:80` followed? `10.0.0.1:52000 ↔ 10.0.0.2:8080`?
+
+<details>
+<summary>Answers</summary>
+
+1. `a` = `10.0.0.1:51000`, `b` = `10.0.0.2:80`. The smaller endpoint goes in
+   `a`, whichever direction the packet travelled.
+2. SYN+ACK comes from the server, so the client is the receiver,
+   `10.0.0.1:51000`. With a plain ACK, the sender is assumed to be the
+   client, so the roles come out swapped. That's the documented limit of
+   the guess.
+3. No. Eviction happens only when a *new* key arrives at a full table.
+4. A counter needs no system call, and no two packets ever get the same value,
+   even when they share a timestamp.
+5. 12 bytes, 2 over. `"ab"` (2 ≤ 2) is dropped whole:
+   `["cdefgh", "XYZW"]`, 10 bytes.
+6. Yes: same client IP, same server endpoint; a new client port doesn't
+   matter. No: the server port differs.
+
+</details>
 
 <div class="next">
 

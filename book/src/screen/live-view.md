@@ -7,6 +7,12 @@ conversation. This chapter covers how that view is built: taking over the
 terminal and giving it back, the loop that reads packets and keys, the
 `View` that holds the state, and how it is drawn.
 
+A full-screen terminal program looks like a lot of moving parts. The design
+here keeps it to three: a loop that never waits for long, a `View` struct that
+holds every piece of state, and a `draw` function that rebuilds the whole
+screen from that state each time. If you understand why `draw` takes `&self`,
+you understand the chapter.
+
 All of it lives in `src/render/tui.rs`, with colours in `theme.rs`. It uses
 **ratatui**, a crate for drawing terminal interfaces, together with
 **crossterm**, which ratatui uses to talk to the terminal on Unix and
@@ -205,8 +211,9 @@ fn drain(feed: &Feed, link_type: LinkType, filter: Option<&Filter>, view: &mut V
 }
 ```
 
-The program has two sources of input: packets from the capture thread, and
-keys from the user. Neither may block the other. A loop that waited for the
+Start with the problem the loop solves. The program has two sources of
+input: packets from the capture thread, and keys from the user. Neither may
+block the other. A loop that waited for the
 next packet would ignore `q` on a quiet network; a loop that waited for the
 next key would never show new packets. So each pass does three steps and
 none of them waits for long:
@@ -426,9 +433,10 @@ anything there, including escape sequences or line breaks. `printable`
 spaces so a filter can't push the filter bar's second row off the box.
 
 The comment that explains this, "Filter text is user input; sanitize it like
-payloads and keep it to one row", is in the source at line 537, above
-`list_width`, where it doesn't belong. It describes `one_line`. That's a
-misplaced comment to move in a future code change; the code is right.
+payloads and keep it to one row", is at line 537 in v0.2.1, above
+`list_width`, where it doesn't belong. It describes `one_line`. It has since
+been moved above `one_line` on the main branch (#11); the code itself was
+always right.
 
 ### Packets into state
 
@@ -899,7 +907,8 @@ fn more_label(count: usize) -> String {
 }
 ```
 
-(The first comment is the misplaced one mentioned under `one_line`.)
+(The first comment is the misplaced one mentioned under `one_line`, as it
+stands in v0.2.1.)
 
 `word.len()` counts bytes, and here that equals columns: chapter 23 shows
 that keywords may only contain printable ASCII (American Standard Code for
@@ -986,7 +995,9 @@ ended, whether the view is paused no longer matters.
 ## Scrolling the stream
 
 The stream box normally shows the newest text, pinned to the bottom. The
-arrow keys scroll back through older text; End returns to the newest.
+arrow keys scroll back through older text; End returns to the newest. The
+whole design rests on one small idea, which is worth spotting before the
+code: "live" isn't a row number, it's the *absence* of one.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L397-L448"><code>src/render/tui.rs</code></a></p>
 
@@ -1095,7 +1106,8 @@ box full instead of showing empty rows past the end.
 
 ### `Cell`: drawing that records something
 
-The scroll keys need two numbers that only drawing knows: `max_top`, which
+Here is the one place the "draw takes `&self`" design pinches. The scroll
+keys need two numbers that only drawing knows: `max_top`, which
 depends on the box's height and width after wrapping, and `page`, the box's
 height. Drawing takes `&self`, so it can't assign to fields in the usual
 way.
@@ -1343,6 +1355,56 @@ seen, but not what this test is checking.
 The rest of the file covers each key in each mode, the colours of every kind
 of row, the keywords box at several widths, the pop-ups, following, and
 hostile filter text in the filter bar.
+
+## What to take away
+
+It was a long chapter, but it comes down to three parts and a few rules:
+
+- **The loop** never waits for long: drain at most 10,000 frames, draw,
+  poll for a key for up to 100 ms.
+- **`View`** holds every piece of state. The mode is one enum, so nonsense
+  states can't be written down.
+- **`draw(&self)`** rebuilds the whole screen from the state each time;
+  ratatui sends only what changed. That makes the view testable in memory.
+- The terminal is restored on every path: errors are held without `?` until
+  after `try_restore`.
+- Scrolling stores "live" as `None`, so the box stays pinned to new text.
+- `Cell` is the one, documented exception that lets drawing record two
+  numbers for the scroll keys.
+
+## Try it
+
+1. In `show_tui`, why is `run`'s result stored in `shown` without `?`, and
+   which error is returned if both the loop and the restore fail?
+2. The network floods yeyo with packets. Without `MAX_FRAMES_PER_TICK`, what
+   would the user see when they press `q`?
+3. Why does `key` return early unless `key.kind` is `Press`?
+4. The picker is open and the user presses ↑. Does the stream behind it
+   scroll?
+5. The stream has 30 wrapped rows and the box is 6 rows high. The view is
+   live. The user presses ↑ once, then ↓ once. What is `scroll_top` after each?
+6. What would go wrong if `draw` took `&mut self` and updated parts of the
+   state as it drew?
+
+<details>
+<summary>Answers</summary>
+
+1. With `?`, a draw error would return before the terminal is restored,
+   leaving the shell in raw mode. If both fail, the loop's error is
+   returned: it happened first and probably caused the other.
+2. Nothing: `drain` could keep finding frames and never return, so the screen
+   would freeze and the key would never be read.
+3. Some terminals, and Windows consoles, also send a release for every key.
+   Acting on both would, for example, toggle pause twice per press.
+4. No. Each pop-up handles its own keys and returns, so the key never
+   reaches the main view.
+5. `max_top` is 24. ↑: `Some(23)`. ↓: 23 + 1 = 24, which isn't below 24, so
+   `None`: back to live.
+6. The screen would depend on how many times it had been drawn, not only on
+   the state. Drawing from `&self` keeps the screen a pure function of the
+   state, which is what makes it testable with `TestBackend`.
+
+</details>
 
 <div class="next">
 

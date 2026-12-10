@@ -12,6 +12,12 @@ This chapter covers how yeyo chooses between them, the plain-line renderer,
 the one-line summary of a packet that both renderers share, and the text
 helpers that make captured bytes safe to show on a terminal.
 
+Printing a line of text sounds like the easy part, and mostly it is. The
+interesting cases are at the edges: a reader that goes away mid-stream,
+clocks that run backwards in a file, and payload bytes that would take over
+your terminal if printed as they are. Each gets a few lines of code, and
+each is the difference between a demo and a tool.
+
 ## Choosing a renderer
 
 Chapter 4 showed the end of `run` in `main.rs`. The choice is one `if`:
@@ -586,7 +592,9 @@ BEL (0x07)   is_hidden (control)     .]0;pwned.
 h i          other                   .]0;pwned.hi
 ```
 
-The output contains no ESC byte, so the terminal sees ordinary text. The
+If you take one thing from this chapter, take this: never print bytes you
+didn't write without passing them through something like `printable`. The
+output contains no ESC byte, so the terminal sees ordinary text. The
 user still sees roughly what was sent, with dots where the controls were,
 which is more useful than dropping them: an unexpected run of dots is itself
 a sign of something unusual.
@@ -649,8 +657,11 @@ that conversion loses precision, but only in digits that `.1` doesn't show.
 ## Wrapping text to a width
 
 The live view draws text into boxes a fixed number of columns wide. Text
-longer than the box has to continue on the next row. That's what `wrap` and
-`wrap_tagged` do:
+longer than the box has to continue on the next row. Wrapping `hello world`
+into a box 4 columns wide gives `hell`, `o wo`, `rld`: fill a row until the
+next character won't fit, then start a new one. That's all `wrap` and
+`wrap_tagged` do; the code is longer only because it keeps colours attached
+and measures width the way a terminal does:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/text.rs#L43-L83"><code>src/render/text.rs</code></a></p>
 
@@ -1022,6 +1033,51 @@ needs `::<u8>`, which names the type parameter explicitly (the `::<>`
 syntax is nicknamed the "turbofish"), because an empty slice gives
 the compiler no way to infer `T`. `1024 * 1024 - 1` is the rounding case
 the 1023.95 threshold exists for.
+
+## What to take away
+
+- yeyo picks the renderer by asking whether stdout is a terminal. No flag,
+  no trait: one `if`.
+- `Lines<W: Write>` writes anywhere, so tests render into a `Vec<u8>` and
+  check the exact text.
+- Edges make it a tool: an untimed packet prints `?`, time going backwards
+  prints a minus sign, and a closed pipe ends quietly.
+- One `summary` line per packet, shared by both renderers, built by walking
+  the layers outside in.
+- Every payload goes through `printable`, which hides control characters,
+  lone CRs and bidirectional overrides, and keeps every real letter.
+- `wrap_tagged` wraps by terminal columns and keeps each piece's tag, so
+  colours survive line breaks.
+
+## Try it
+
+1. What does the summary show for TCP flag bytes `0x11`, `0x29` and `0x00`?
+2. What does `human_bytes` return for 1023, 2048 and 1,048,575?
+3. What does `printable(b"a\r\nb\x1b[2J")` return? And `printable(b"x\ry")`?
+4. `yeyo -r big.pcap | head -3`. Why does yeyo exit quietly, and does a `-w`
+   savefile still get flushed?
+5. Three packets arrive stamped 10 s, (no timestamp), 9 s. What does
+   `elapsed` print for each?
+6. Why are `show_tui` and `print_lines` two functions instead of two
+   implementations of one `Renderer` trait?
+
+<details>
+<summary>Answers</summary>
+
+1. `0x11` = FIN + ACK: `FA`. `0x29` = FIN + PSH + URG: `FPU`. `0x00`:
+   `none`.
+2. `1023 B`, `2.0 KiB`, `1.0 MiB` (1023.999 KiB crosses the 1023.95
+   threshold).
+3. `"a\nb.[2J"`: CRLF becomes LF, and ESC becomes `.`. `"x.y"`: a lone CR
+   is hidden, since it could move the cursor.
+4. The write fails with `BrokenPipe`, which `print_lines` treats as the
+   reader saying "enough" and returns `Ok(())`. `main` then runs
+   `feed.finish()` as usual, which flushes the savefile.
+5. `0.000000`, `?` (and the start stays at 10 s), `-1.000000`.
+6. They need different arguments, and `main` calls each in one place. A
+   trait would force one signature, and one side would ignore half of it.
+
+</details>
 
 <div class="next">
 

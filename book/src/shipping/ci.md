@@ -12,6 +12,12 @@ combinations, and someone has to build each one. CI builds them all, on
 every change, so a change that breaks the Windows build is found the day it's
 made rather than the day of a release.
 
+YAML files and build matrices look like configuration, not engineering. But
+every line here exists because of a concrete failure: a binary that wouldn't
+start on another Linux distribution, a Windows on ARM machine missing a DLL,
+an action that could be swapped under a release. Read each section as "what
+went wrong, and what stops it happening again".
+
 This chapter covers GitHub Actions, the CI service yeyo uses; the `lint`
 workflow; the `release` workflow's five build jobs, one per platform; and the
 repository rule that makes their results required.
@@ -813,6 +819,52 @@ its own pull request.
 `installer.yml` and `docs.yml` aren't required. They only run when certain
 files change, and a required check that never runs would block every
 unrelated PR, waiting forever for a result.
+
+## What to take away
+
+- CI runs the checks on every pull request, so nobody has to remember to
+  run them, and builds every platform so a broken build shows up the day
+  it's made.
+- Linux binaries link musl and libpcap statically on Alpine, so one binary
+  runs on any distribution. `file` checks that it really is static.
+- macOS builds both architectures in one job (scarce runners), and
+  `lipo -archs` checks each binary is the one it claims to be.
+- Windows links the C runtime statically (`+crt-static`) so `yeyo.exe`
+  needs no `VCRUNTIME140.dll`, and checks the imports to prove it.
+- Everything CI runs is pinned: actions by commit, images by digest,
+  downloads by checksum. A required check is matched by name, so renaming
+  a job means updating the ruleset.
+
+## Try it
+
+1. Split `aarch64-pc-windows-msvc` into its parts and say what each means.
+2. With `fail-fast: true` (the default), the Windows ARM64 build fails. What
+   happens to the Linux builds, and why is that the wrong trade here?
+3. Why is yeyo's Linux binary built for `musl` on Alpine instead of the usual
+   `gnu` target?
+4. What did `target-feature=+crt-static` fix, and on which machine did the
+   problem show up?
+5. Why is `actions/checkout@v4` riskier in the `release` job than in `lint`?
+6. A change makes a Windows-only build fail. Can it be merged?
+
+<details>
+<summary>Answers</summary>
+
+1. `aarch64`: 64-bit ARM CPU. `pc`: vendor. `windows`: operating system.
+   `msvc`: Microsoft's toolchain and C runtime.
+2. GitHub cancels the others, so you don't learn whether the problem is
+   Windows-only. `fail-fast: false` lets every entry finish.
+3. A static musl binary loads no shared libraries, so it runs on any Linux
+   distribution. glibc links statically badly; Alpine ships static libpcap.
+4. v0.1.0 needed `VCRUNTIME140.dll`. On a Windows on ARM machine only the x64
+   DLL was present, so the ARM64 binary failed with `0xc000007b`. Linking the
+   C runtime into `yeyo.exe` removed the dependency.
+5. `release` has `contents: write` and packs what users install. Whoever can
+   move the `v4` tag controls the archives, before `SHA256SUMS` is written.
+   Pinning by commit hash closes that.
+6. No. The Windows builds are required status checks in the ruleset.
+
+</details>
 
 <div class="next">
 

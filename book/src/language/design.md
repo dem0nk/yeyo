@@ -12,9 +12,14 @@ yeyo -r capture.pcap -Y 'http.request.method == POST'
 ```
 
 This is a small programming language, and yeyo has to implement it: read the
-text, check it, and run it against every packet. This part of the book does
-that in three chapters, one per stage. This chapter defines the language and
-the types that represent a filter in memory.
+text, check it, and run it against every packet.
+
+"Implement a language" sounds like a semester of compiler theory. It isn't,
+for a language this size. The whole of `filter/` is about 600 lines, built
+from three ideas you already have: enums, `match`, and functions that call
+themselves. This part of the book does it in three chapters, one per stage.
+This chapter defines the language and the types that represent a filter in
+memory.
 
 ## What the language looks like
 
@@ -178,8 +183,9 @@ into a half-finished stage.
 | `And(Box<Expr>, Box<Expr>)` | two children                    | `a && b`            |
 | `Or(Box<Expr>, Box<Expr>)`  | two children                    | `a \|\| b`          |
 
-`Not`, `And` and `Or` contain other `Expr`s: the type is **recursive**. That
-needs a **`Box`**. Rust must know the size of every type at compile time. An
+Take `!arp`. It's a `Not` holding a `Has(Arp)`. And `!!arp` is a `Not`
+holding a `Not` holding a `Has(Arp)`. So `Not`, `And` and `Or` contain other
+`Expr`s: the type is **recursive**. That needs a **`Box`**. Rust must know the size of every type at compile time. An
 `Expr` that contained an `Expr` directly would contain one that contains
 another, without end, so its size would be infinite. A `Box<Expr>` is a
 pointer to an `Expr` stored on the heap; a pointer has a fixed size, so the
@@ -337,7 +343,9 @@ impl Net {
 
 ### How `contains` works
 
-An IPv4 address is 32 bits, so it can be treated as a `u32`:
+In plain words: an address is in `10.0.0.0/8` if its first 8 bits are the
+same as `10.0.0.0`'s. The code just says that with numbers. An IPv4 address
+is 32 bits, so it can be treated as a `u32`:
 `u32::from(Ipv4Addr)` gives that number. A prefix of length `p` corresponds to
 a **mask** with the top `p` bits set. Two addresses are in the same network
 when they agree on those bits, that is, when they're equal after ANDing both
@@ -488,6 +496,50 @@ the boundary in between: `10.0.0.0/32` must miss `10.0.0.1`, while
 `10.0.0.0/31`, which covers `.0` and `.1`, must hit it. The second test pins
 down the family rule: even the networks that contain *every* address of one
 family contain none of the other.
+
+## What to take away
+
+- The display filter is a small language: fields, comparisons, presence
+  tests, `&&`, `||`, `!` and parentheses.
+- Two rules settle the unclear cases: a missing field never matches, and a
+  two-sided field means "either side" (and `!=` means "neither").
+- Lexer, parser, evaluator. The first two run once at startup and produce
+  every error; only the evaluator runs per packet.
+- The filter becomes an `Expr` tree. It's recursive, so children are boxed.
+- Values are converted and checked while parsing, so the evaluator can never
+  fail. "Parse, don't validate."
+- A CIDR match is "equal after masking the top `p` bits", with
+  `checked_shl` covering `/0`.
+
+## Try it
+
+1. For an ARP packet, what do `ip.src == 10.0.0.1` and
+   `ip.src != 10.0.0.1` evaluate to?
+2. A packet goes from `10.0.0.1` to `10.0.0.2`. What do `ip.addr == 10.0.0.1`
+   and `ip.addr != 10.0.0.1` evaluate to?
+3. Does `192.168.1.0/24` contain `192.168.2.5`? Write out the mask.
+4. Why can't `Expr::Not` hold an `Expr` directly instead of a `Box<Expr>`?
+5. Why does `contains` use `checked_shl` instead of `<<`?
+6. What is `uses_http` for `tcp && !(http.host == "a.com")`? And for
+   `tcp.port == 80`?
+
+<details>
+<summary>Answers</summary>
+
+1. Both `false`. A field the packet doesn't have never matches, for `!=` too.
+2. `==`: `true`, one side is `10.0.0.1`. `!=`: `false`; it means *neither*
+   side equals it.
+3. No. The mask is the top 24 bits:
+   `11111111 11111111 11111111 00000000`. The third bytes, 1 and 2, differ.
+4. An `Expr` containing an `Expr` would have infinite size. A `Box` is a
+   fixed-size pointer to a node on the heap.
+5. A `/0` prefix needs a shift by 32 (or 128), the full width, which is an
+   overflow: a panic in debug builds. `checked_shl` returns `None` and the
+   mask becomes 0.
+6. `true`: the `Not` arm recurses and finds `HttpHost`. `false` for
+   `tcp.port == 80`.
+
+</details>
 
 <div class="next">
 

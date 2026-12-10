@@ -10,9 +10,13 @@ tcpdump uses:
 sudo yeyo -f 'tcp port 80'
 ```
 
-This chapter covers what libpcap turns that text into, where that program
-runs, how yeyo installs it and reports mistakes, and what a capture filter
-can't do.
+This chapter has a page of assembly language in it. Don't skip it: the
+machine it runs on has two registers and seven instructions, and every number
+in the program is a header field you already met in chapters 1 and 2. Once
+you can read it, you'll know exactly what a capture filter can and can't do.
+
+In order: what libpcap turns the text into, where that program runs, how yeyo
+installs it and reports mistakes, and what a capture filter can't do.
 
 ## From text to a program
 
@@ -28,8 +32,38 @@ ends by returning a number: **0** means drop the frame; anything else means
 keep it, and says how many bytes to keep. That's how the snapshot length is
 applied too: it's simply the number the program returns on a match.
 
-Here is the program libpcap produces for `tcp port 80` on Ethernet, as
-`tcpdump -d` prints it (libpcap 1.10, snaplen 262,144):
+The machine has two registers, places that hold one number each: the
+**accumulator** `A`, which most instructions use, and an index register `X`.
+
+| Instruction          | Does                                                                   |
+|----------------------|------------------------------------------------------------------------|
+| `ldh [k]`            | load the 2 bytes at offset `k` into `A` (big-endian)                    |
+| `ldb [k]`            | load the byte at offset `k` into `A`                                    |
+| `ldxb 4*([k]&0xf)`   | load the low nibble of byte `k`, times 4, into `X`                      |
+| `ldh [x + k]`        | load 2 bytes at offset `X + k`                                         |
+| `jeq #v jt a jf b`   | if `A == v`, go to instruction `a`, else to `b`                         |
+| `jset #v jt a jf b`  | if `A & v` is non-zero, go to `a`, else to `b`                          |
+| `ret #n`             | stop; keep `n` bytes of the frame (0 = drop it)                         |
+
+Start with the smallest useful filter, `ip`: keep IPv4 frames, drop the
+rest. On Ethernet it compiles to four instructions:
+
+```text
+(000) ldh      [12]
+(001) jeq      #0x800           jt 2	jf 3
+(002) ret      #262144
+(003) ret      #0
+```
+
+Read it as a sentence. Load the two bytes at offset 12, the EtherType from
+chapter 1. If they equal `0x800`, IPv4, go to 2 and keep the frame;
+otherwise go to 3 and drop it. That's the whole program.
+
+Every capture filter is this same pattern, just longer: load a field,
+compare it, jump. Here is the program libpcap produces for `tcp port 80` on
+Ethernet, as `tcpdump -d` prints it (libpcap 1.10, snaplen 262,144). Don't
+try to read it all at once; the table and the trace after it walk through
+it:
 
 ```text
 (000) ldh      [12]
@@ -53,19 +87,6 @@ Here is the program libpcap produces for `tcp port 80` on Ethernet, as
 (018) ret      #262144
 (019) ret      #0
 ```
-
-The machine has two registers, places that hold one number each: the
-**accumulator** `A`, which most instructions use, and an index register `X`.
-
-| Instruction          | Does                                                                   |
-|----------------------|------------------------------------------------------------------------|
-| `ldh [k]`            | load the 2 bytes at offset `k` into `A` (big-endian)                    |
-| `ldb [k]`            | load the byte at offset `k` into `A`                                    |
-| `ldxb 4*([k]&0xf)`   | load the low nibble of byte `k`, times 4, into `X`                      |
-| `ldh [x + k]`        | load 2 bytes at offset `X + k`                                         |
-| `jeq #v jt a jf b`   | if `A == v`, go to instruction `a`, else to `b`                         |
-| `jset #v jt a jf b`  | if `A & v` is non-zero, go to `a`, else to `b`                          |
-| `ret #n`             | stop; keep `n` bytes of the frame (0 = drop it)                         |
 
 Every offset in that program is a field from chapters 1 and 2:
 
@@ -295,6 +316,45 @@ kept in `result`. The file is removed, and only then is `result?` returned.
 - **`test_filter_wrong_link_type_err`** opens a file with link type 0
   (loopback) and asks for Ethernet addresses, which libpcap refuses to
   compile.
+
+## What to take away
+
+- A capture filter is compiled once into a tiny BPF program: load a field,
+  compare, jump, and finally keep or drop.
+- It runs before yeyo sees the frame, so dropped frames cost almost nothing,
+  and `-w` saves only what it keeps.
+- BPF can't loop, so it can't walk IPv6 extension headers or look inside
+  HTTP. That's what the display filter, `-Y`, is for.
+- yeyo installs the filter after the capture opens, because the offsets
+  depend on the link type, and turns every failure into a `CaptureFilter`
+  error that quotes your expression.
+
+## Try it
+
+1. Using the trace as a model, follow a frame from port 80 to port 51034
+   through the program. Which instruction keeps it?
+2. An IPv4 frame has a fragment offset of 185. Which instruction drops it,
+   and why is that the right thing to do?
+3. A TCP packet to port 80 over IPv6 has a Hop-by-Hop extension header.
+   Does `tcp port 80` match it?
+4. You capture with `-f 'tcp port 443' -w out.pcap`. Does `out.pcap` contain
+   your DNS (Domain Name System) traffic?
+5. Why must `cap.filter(expr)` come after the capture is opened, not before?
+
+<details>
+<summary>Answers</summary>
+
+1. 000 → 008 → 009 → 010 → 011 → 012 → 013 → 014: `A` = 80 (the source
+   port). 015 matches, jt → 018, `ret #262144`. Either port can match.
+2. 012, `jset #0x1fff`: the offset bits are non-zero. Only the first fragment
+   holds the TCP header, so bytes `x + 14` in this one aren't ports.
+3. No. Offset 20 holds the extension header's type (0), not 6, so 003 jumps
+   to `ret #0`. BPF can't walk a chain of headers.
+4. No. `-w` saves only what the capture filter kept, and DNS is UDP port 53.
+5. The BPF program's offsets depend on the link type, which is only known
+   once a capture is open.
+
+</details>
 
 <div class="next">
 

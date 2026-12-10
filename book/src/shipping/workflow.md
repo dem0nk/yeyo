@@ -6,6 +6,11 @@ a change takes from an idea to something users install, and the rules that
 keep `master` releasable at every moment along the way. It ends with a look
 back over the whole book.
 
+Git workflows can be argued about endlessly. This one has a single rule
+(`master` always works) and every habit in the chapter follows from it:
+branches, required checks, squash merges, and commit messages that say what
+kind of change they are.
+
 ## GitHub flow
 
 yeyo uses **GitHub flow**, the simplest branching model in common use. It
@@ -229,6 +234,47 @@ The rest of `CONTRIBUTING.md` is the material of chapter 25 in short form:
 the conventions, the test layout, the four commands, where each kind of
 change goes in `src/`, and the release steps from chapter 27, marked as the
 maintainer's.
+
+## What to take away
+
+- One rule, `master` always works, and the rest follows from it: short
+  branches, required checks, pull requests, squash merges.
+- A squash merge puts one commit on `master` with exactly the content the
+  checks ran on.
+- Conventional Commits say what kind of change each commit is, which
+  points straight at the next version number.
+- Anyone can branch, code and test; the maintainer merges and chooses when
+  to release.
+
+## Try it
+
+1. Write the Conventional Commits message for: a fix to the UDP payload
+   length; a new `udp.length` filter field; pinning an action by commit.
+2. Since the last tag, `git log` shows only `docs:`, `ci:` and `test:`
+   commits. What release does that call for?
+3. Your branch has five commits including "fix typo" and "undo that". What
+   lands on `master` after a squash merge?
+4. Your long-lived branch has diverged from `master`, and you've already
+   pushed it. Merge or rebase to catch up, and why?
+5. Why is a broken `install.sh` on `master` urgent even with no release
+   planned?
+
+<details>
+<summary>Answers</summary>
+
+1. `fix: trim the udp payload to the declared length`;
+   `feat: add a udp.length display-filter field`;
+   `ci: pin actions by commit`. (Any wording works if the type is right and
+   the message is lowercase and imperative.)
+2. None: nothing users download has changed.
+3. One commit with the content the checks ran on, titled from the PR, with
+   the five messages in its body.
+4. Merge. It doesn't rewrite commits that are already pushed, and the
+   squash merge hides the difference on `master` anyway.
+5. The install scripts are downloaded from `master`, so every new install
+   breaks immediately.
+
+</details>
 
 ## The whole picture
 

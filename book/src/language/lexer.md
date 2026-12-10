@@ -18,6 +18,12 @@ Each token keeps the **column** where it started, so that any error found
 later, even by the parser, can point at the exact place in what the user
 typed.
 
+If you've never written one, here's the good news: a lexer is a loop with a
+`match` inside, and you could probably write this one from the description
+alone. The only subtle parts are knowing when one character isn't enough
+(`!` versus `!=`), and counting columns the way the user's terminal does,
+which is in characters, not bytes.
+
 ## Tokens
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/lexer.rs#L1-L24"><code>src/filter/lexer.rs</code></a></p>
@@ -80,6 +86,11 @@ a column and a reason, and writing `Result<Vec<Token>, Error>` reads better
 than spelling out the tuple each time.
 
 ## The main loop
+
+Here's the loop in one sentence before the code: look at the current
+character (and maybe the next), decide which token starts here and how many
+characters it takes, record it, and move past it. Each arm of the `match`
+below is one line of that decision.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/lexer.rs#L26-L84"><code>src/filter/lexer.rs</code></a></p>
 
@@ -407,6 +418,42 @@ fn test_parse_huge_input_err() {
   characters and fails, while a sibling test, `test_parse_length_at_limit_ok`,
   shows 1024 is accepted. 10,000 `!`s fail at the length check, before any
   parsing happens.
+
+## What to take away
+
+- The lexer turns characters into tokens, each with the column where it
+  started, so every later error can point at the right place.
+- It's one loop: look at a character (and at most one more), pick a token
+  and its width, move on.
+- Words aren't classified; the parser decides what a word means. `and`,
+  `or` and `not` become the same tokens as `&&`, `||` and `!`.
+- Columns count `char`s, not bytes, so they match what the user sees.
+- Errors are specific (`expected '=='`) and safe to print, and the length
+  limit caps the work hostile input can cause.
+
+## Try it
+
+1. Tokenize `!(tcp.port>=443)` and give each token's column.
+2. What does the lexer do with `android`? With `and`? With `AND`?
+3. What error, and what column, for `ip.src == 10.0.0.1 & tcp`?
+4. The filter text is `http.host == "x\\y"`. What text does the
+   `Quoted` token hold?
+5. Why does the lexer build a `Vec<char>` instead of indexing the `&str`?
+
+<details>
+<summary>Answers</summary>
+
+1. `Not`@1, `Open`@2, `Word("tcp.port")`@3, `Op(Ge)`@11, `Word("443")`@13,
+   `Close`@16.
+2. `android` is a `Word`: only the exact word becomes an operator. `and` is
+   `Kind::And`. `AND` is a `Word("AND")`: the comparison is case-sensitive,
+   and the parser will reject it later.
+3. `expected '&&'` at column 20, where the single `&` is.
+4. `x\y`: the first `\` escapes the second, so one backslash remains.
+5. Columns. Counting `char`s matches what the user sees; byte offsets would
+   drift after any non-ASCII character.
+
+</details>
 
 <div class="next">
 

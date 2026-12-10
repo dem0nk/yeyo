@@ -6,6 +6,12 @@ each naming the one after it. The fixed part is easier to parse than IPv4's.
 The chain is harder: its length isn't known until it has been walked, one
 header at a time.
 
+The chain sounds like a linked list you have to chase through untrusted
+memory. It's simpler than that: every extension header starts with the same
+two bytes, "what comes next" and "how long am I". The parser reads those two
+bytes, skips ahead, and repeats. The care goes into making sure a hostile
+packet can't make it read too far or loop forever.
+
 This chapter covers both, in the order
 [`Ipv6Header::parse`](https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv6.rs)
 reads them, and the IPv6 cases in `datagram_len`.
@@ -193,6 +199,11 @@ header and length, and 6 bytes of content.
 
 ### The loop
 
+Before the code, the idea in four words: read, check, skip, repeat. Hold
+on to that while reading the loop; everything else in it is checks that
+keep a hostile packet from making it read too far. If you'd like to see it
+run first, the trace further down walks one packet through it.
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv6.rs#L80-L131"><code>src/packet/ipv6.rs</code></a></p>
 
 ```rust
@@ -284,7 +295,9 @@ fragment header below.
 
 ### Why the loop always ends
 
-A loop that a packet controls must not run forever. This one can't: every pass
+You saw the same argument for VLAN tags in chapter 9, and it works the same
+way here. A loop that a packet controls must not run forever. This one
+can't: every pass
 either returns an error or advances `offset` by at least 8, and every pass
 first checks that `offset + 8` bytes exist. A frame of `n` bytes allows at
 most `(n − 40) / 8` passes. A packet built to loop, with each extension header
@@ -515,6 +528,50 @@ fragment header.
 The AH test's 12-byte header also exercises the bound on the walk: with the
 other formula, `(1 + 1) × 8 = 16`, the parser would want 4 bytes that aren't
 there and fail with `Truncated`.
+
+## What to take away
+
+- IPv6's fixed header is always 40 bytes, so its start is simpler than
+  IPv4's: one length check, one version check.
+- Extension headers form a chain. Each starts with "next header" and "my
+  length", so the walk is: read, check, skip, repeat.
+- Lengths come in different units per header type: 8-byte units for most,
+  4-byte for AH, fixed 8 for fragments.
+- The walk always ends, because each pass moves at least 8 bytes forward
+  after checking they exist. It also stops at a later fragment, whose bytes
+  are data, not headers.
+- The chain has to fit inside the declared payload length, except when that
+  length is 0.
+
+## Try it
+
+1. A routing header's length byte is 2. How many bytes is it? An
+   authentication header's length byte is 4. How many bytes is that?
+2. A fragment header's bytes 2–3 are `0x0b 0x51`. What are the offset in
+   bytes and the more-fragments flag?
+3. The fixed header's next header is 60 (destination options), and that
+   header names 0 (hop-by-hop). What does `parse` return?
+4. A packet has payload length 0 and 1,000 bytes after the link layer. What
+   does `datagram_len` return, and why?
+5. A 104-byte packet is 40 bytes of fixed header followed by 8-byte
+   destination-options headers, each naming 60 again. How many passes run,
+   and how does it end?
+
+<details>
+<summary>Answers</summary>
+
+1. Routing: `(2 + 1) × 8` = 24 bytes. AH: `(4 + 2) × 4` = 24 bytes.
+2. `0x0b51 & 0xfff8` = `0x0b50` = 2896 bytes (362 units). `0x0b51 & 1` = 1:
+   more fragments follow.
+3. `Malformed` on `Ipv6Extension`: "hop-by-hop header at offset 48, must
+   directly follow the IPv6 header".
+4. 1,000. A payload length of 0 means a jumbogram or an offloaded capture,
+   so the captured length is the best information there is.
+5. Eight passes read headers at offsets 40, 48, …, 96, each ending at most at
+   byte 104. The ninth, at offset 104, needs 112 bytes:
+   `Truncated { layer: Ipv6Extension, needed: 112, got: 104 }`.
+
+</details>
 
 <div class="next">
 

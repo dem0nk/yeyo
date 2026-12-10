@@ -6,8 +6,13 @@ of computer, the release that publishes it, the scripts that install it, the
 documentation that explains it, and the way a change moves from an idea to a
 release.
 
-This chapter is about the first of those: what "finished" means for a piece
-of yeyo, and the tools that check it on every change. None of it is in
+None of Part VII is Rust syntax, and it's easy to treat as paperwork. It
+isn't: it's the part that decides whether anyone else can rely on the code
+in Parts I to VI. Each chapter here answers one plain question.
+
+This chapter answers the first: "how do we know it still works after the
+next change?" It covers what "finished" means for a piece of yeyo, and the
+tools that check it on every change. None of it is in
 `src/`. It lives in `tests/`, in `CONTRIBUTING.md`, and in a handful of
 commands.
 
@@ -495,6 +500,52 @@ the parts this book exists to teach.
 
 `proptest` is a dev-dependency, used only by `cargo test`, so it never
 reaches the built program.
+
+## What to take away
+
+- A module is finished when it handles every input and failure in its own
+  scope. Other protocols and later stages can wait; known gaps inside the
+  scope can't.
+- Tests live in `tests/`, one folder per module and one file per source
+  file, and try to break the code: boundaries, hostile input, and random
+  bytes from `proptest`.
+- Four commands check every change: `cargo fmt`, `cargo clippy` with
+  `-D warnings`, `cargo doc`, and `cargo test --locked`. Each catches what
+  the others miss.
+- Comments explain why, never what. Every dependency is code that runs as
+  root on hostile input, so the list stays lean and the small, central
+  parts are written by hand.
+
+## Try it
+
+1. You add a public function without a `///` comment. Which of the four
+   commands fails?
+2. A doc comment links to `[`Packet::prase`]` (a typo). Which command
+   catches it?
+3. Why does CI run `cargo fmt --all --check` instead of `cargo fmt --all`?
+4. What does `--` do in `cargo clippy --all-targets -- -D warnings`?
+5. Someone edits `Cargo.toml` to require a newer `clap` but doesn't commit an
+   updated `Cargo.lock`. What does CI's `cargo test --locked` do?
+6. Why does yeyo write its own `YeyoError` instead of using an
+   error-handling crate?
+
+<details>
+<summary>Answers</summary>
+
+1. `cargo clippy ... -D warnings`: `missing_docs` is a compiler lint, and
+   `-D warnings` makes it an error.
+2. `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`: a broken intra-doc link
+   is a rustdoc warning.
+3. CI should report a problem, not fix it in a copy nobody sees. `--check`
+   changes nothing and fails if anything would change.
+4. Everything after it goes to the compiler, not to cargo.
+5. It fails instead of updating the lockfile, so every machine builds exactly
+   the tested versions.
+6. It's small and central, and a dependency must replace something that's
+   hard to get right. Every dependency is more code running as root on
+   hostile input.
+
+</details>
 
 <div class="next">
 

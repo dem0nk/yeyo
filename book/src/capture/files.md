@@ -6,9 +6,15 @@ frames of a live capture for later. Files make captures repeatable: a
 problem seen once can be examined again and again, shared with someone else,
 or turned into a test.
 
-This chapter covers the `.pcap` file format, how yeyo reads and writes it,
-the one way writing could destroy data and how yeyo prevents it, and what a
-file tells the next stage about frames cut short by the snapshot length.
+After chapter 5 this one is a rest. libpcap does nearly all the work, and a
+`.pcap` file turns out to be something you already know: a 24-byte header,
+then the same three numbers per frame you met in chapter 1. The one part to
+read carefully is about **not** destroying a file, because that's a mistake
+that can't be undone.
+
+In order: the `.pcap` format, reading with `-r`, writing with `-w` without
+overwriting the input, and what a file tells the next stage about frames cut
+short by the snapshot length.
 
 ## The `.pcap` format
 
@@ -202,6 +208,13 @@ file that isn't a capture at all, and, on Unix, a path that isn't UTF-8.
 it. The savefile contains the raw frames, so it can be opened later by yeyo,
 tcpdump or Wireshark, and nothing yeyo fails to parse is lost.
 
+`save_to` uses one piece of syntax that's new in the 2024 edition, a
+**let chain**:
+`if let Some(source) = &self.source && condition` runs the block only if the
+pattern matches *and* the condition is true, and the condition can use
+`source`, which the pattern just bound. Before let chains, this needed two
+nested `if`s.
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L109-L125"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
@@ -236,7 +249,8 @@ Truncation is the danger. `yeyo -r capture.pcap -w capture.pcap` would empty
 `capture.pcap` before reading its first frame, and the capture would be gone.
 So `save_to` refuses when the output is the file being read.
 
-Comparing the two paths as text isn't enough. All of these name the same
+The obvious check is to compare the two paths as text. Try it on a few
+examples, though, and it falls apart quickly. All of these name the same
 file:
 
 ```text
@@ -252,12 +266,6 @@ The `same-file` crate asks the operating system instead. On Unix, each file
 has a device number and an **inode** number, which identify the file itself,
 whatever names point at it. On Windows, it compares the volume serial number
 and file index. Two paths are the same file if those match.
-
-The condition uses a **let chain**, available since the 2024 edition:
-`if let Some(source) = &self.source && condition` runs the block only if the
-pattern matches *and* the condition is true, and the condition can use
-`source`, which the pattern just bound. Before let chains, this needed two
-nested `if`s.
 
 **`is_same_file(...)`** returns a `Result`, because it has to open both files
 to identify them, and that can fail. The normal reason is that the output
@@ -392,6 +400,50 @@ always fits in `u64`. A frame shorter than it was on the wire goes to
 it goes. Every other frame goes to the strict `parse`.
 
 That's the hand-off to Part III, where those bytes become typed headers.
+
+## What to take away
+
+- A `.pcap` file is a file header (with the link type) followed by one
+  record per frame: timestamp, `caplen`, `len`, bytes.
+- `-r` needs no options and no privileges, which is why every capture test
+  uses files.
+- `-w` saves raw frames before parsing, and refuses to overwrite the file
+  being read. "Same file" is asked of the operating system, not decided by
+  comparing paths as text.
+- The savefile is flushed on every way out: Ctrl+C, `q`, end of file or an
+  error.
+- A frame shorter than its wire length goes to `parse_partial`, so a cut
+  header is shown as far as it goes.
+
+## Try it
+
+1. The first four bytes of a `.pcap` file are `a1 b2 c3 d4`. In what byte
+   order are the record headers?
+2. Write the 16-byte record header `pcap_record(&[0; 64], 1500)` produces,
+   with `sec` 1 and `usec` 0, as little-endian bytes.
+3. Why does `utf8` use `ok_or_else` rather than `ok_or`?
+4. `yeyo -r a.pcap -w ./a.pcap`. What happens, and what would have happened
+   without the check?
+5. A frame has `data.len()` 64 and `len` 1500. Which parser does `parse` call?
+   And for `data.len()` 1500 and `len` 1500?
+
+<details>
+<summary>Answers</summary>
+
+1. Big-endian. The magic number reads in the order it was written.
+2. `01 00 00 00` (seconds), `00 00 00 00` (microseconds), `40 00 00 00`
+   (captured length, 64), `dc 05 00 00` (original length, 1500).
+3. `ok_or` builds its argument every time, so it would copy the path into a
+   `PathBuf` even when the conversion succeeds. `ok_or_else` only calls its
+   closure on `None`.
+4. `save_to` returns `SameFile`, and yeyo exits with
+   `yeyo: refusing to overwrite the input file ./a.pcap` before reading
+   anything. Without the check, opening the
+   savefile would truncate `a.pcap` to just a file header, and the capture
+   would be lost.
+5. `parse_partial` for the cut frame, `parse` for the whole one.
+
+</details>
 
 <div class="next">
 

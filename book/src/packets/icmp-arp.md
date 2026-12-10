@@ -6,6 +6,12 @@ reachable, finding which hardware address belongs to an IP address. They have
 no ports. This chapter covers the three yeyo parses, **ICMP**, **ICMPv6** and
 **ARP**, and what yeyo does with every other protocol.
 
+After IPv6's chain this chapter is light work: the headers are short and
+fixed, and there's little new parsing. What's worth watching is a pattern
+that recurs: a length check whose size depends on
+what an earlier byte said, and a refusal to guess when a message doesn't
+have the layout the code expects.
+
 ## ICMP and ICMPv6
 
 **ICMP (Internet Control Message Protocol)** carries control messages for
@@ -229,8 +235,10 @@ so the rest of the function is the same for both protocols.
     }
 ```
 
-The two arrays have different types: `[(u8, &str); 6]` and
-`[(u8, &str); 11]`, because an array's length is part of its type. A `match`
+The idea is a plain table lookup: find the pair whose number matches, and
+return its name. The only wrinkle is a type one. The two arrays have
+different types, `[(u8, &str); 6]` and `[(u8, &str); 11]`, because an
+array's length is part of its type. A `match`
 must give one type from every arm. Annotating `names` as **`&[(u8, &str)]`**,
 a slice, solves it: a reference to an array of any length converts
 automatically to a slice of the same elements. That conversion is called
@@ -374,8 +382,10 @@ ICMPv6 message, but not for an echo.
 
 ## ARP
 
-On an Ethernet network, frames are addressed by MAC address, but programs
-address each other by IP address. **ARP (Address Resolution Protocol)** finds
+Here's a puzzle. Your laptop wants to send a packet to `10.0.0.2` on the same
+network. The Ethernet header needs a destination MAC address. Where does it
+get one? On an Ethernet network, frames are addressed by MAC address, but
+programs address each other by IP address. **ARP (Address Resolution Protocol)** finds
 the MAC address for an IPv4 address on the local network. A machine that
 wants to send to `10.0.0.2` broadcasts "who has 10.0.0.2? tell 10.0.0.1",
 and the machine with that address replies "10.0.0.2 is at
@@ -594,6 +604,52 @@ fn test_parse_other_protocol_over_ipv6_ok() -> Result<(), Box<dyn Error>> {
 The pattern `Transport::Other(132)` matches a variant *and* the value inside
 it. So the user sees an SCTP packet with its addresses and protocol number,
 rather than an error or nothing at all.
+
+## What to take away
+
+- ICMP and ICMPv6 share one layout and one parser; a `Version` says which
+  set of type numbers applies.
+- Some length checks depend on what an earlier byte said: an echo message
+  needs 8 bytes even where 4 would otherwise do.
+- ARP's 28-byte layout only holds for Ethernet/IPv4, so all four layout
+  fields are checked before reading addresses. If they don't match, the
+  message is `Malformed`, never guessed at.
+- Unknown values are kept, not dropped: `Operation::Other`,
+  `Transport::Other`, and a `None` name for an unknown ICMP type.
+
+That's the last protocol in Part III. One chapter left: how all of these
+parsers are tested.
+
+## Try it
+
+1. An ICMP (IPv4) message is 6 bytes long. What does `Icmp::parse` return?
+   And a 4-byte ICMPv6 neighbor solicitation (type 135)?
+2. A 6-byte ICMPv6 message has type 128. What happens, and why does the type
+   matter?
+3. Why is the field called `kind` and not `type`?
+4. `name()` annotates `names` as `&[(u8, &str)]`. What goes wrong without the
+   annotation?
+5. An ARP message has protocol `0x86dd`. What error does the user see?
+6. A 60-byte Ethernet frame carries ARP. How long is `pkt.payload`?
+
+<details>
+<summary>Answers</summary>
+
+1. ICMP: `Truncated { layer: Icmp, needed: 8, got: 6 }`; every ICMPv4 message
+   has 8 bytes. ICMPv6 type 135: `Ok`, with `header_len` 4 and `echo: None`.
+2. Type 128 is an echo request, so bytes 4–7 must hold the identifier and
+   sequence: `Truncated { layer: Icmpv6, needed: 8, got: 6 }`. The second
+   length check depends on the type.
+3. `type` is a Rust keyword and can't be used as a field name.
+4. The arms have different types, `&[(u8, &str); 6]` and
+   `&[(u8, &str); 11]`, and a `match` must produce one type. The slice
+   annotation lets both coerce to `&[(u8, &str)]`.
+5. `malformed ARP header: hardware 1 protocol 0x86dd lengths 6/4, only
+   Ethernet/IPv4 is supported` (with whatever hardware type and lengths the
+   message has).
+6. 0. ARP's payload is always empty; the 18 padding bytes are ignored.
+
+</details>
 
 <div class="next">
 

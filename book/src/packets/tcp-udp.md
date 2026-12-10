@@ -20,6 +20,11 @@ The two protocols differ in everything else:
 SSH is Secure Shell; QUIC is the transport under HTTP/3, a name rather than an
 abbreviation.)
 
+After IPv4 and IPv6, these two are a relief. TCP's header uses the same
+tricks as IPv4's (a length in 4-byte words, a byte of flags), and UDP's is
+four numbers. The new idea in this chapter is a small one: wrapping the flag
+byte in a type of its own, so code can't ask about the wrong bit.
+
 This chapter covers both parsers, how `layers` cuts out each payload, and the
 `Endpoints` type the rest of yeyo uses to name a conversation.
 
@@ -78,6 +83,11 @@ server answers SYN+ACK, the client sends ACK. yeyo's live view uses exactly
 that to decide which side of a conversation is the client (Part VI).
 
 ### `TcpFlags`
+
+The flags could simply be a `u8`, and code would ask `flags & 0x02 != 0`.
+That works, but nothing stops someone writing `0x20` when they meant SYN, or
+`0x12` thinking it's one flag. The fix is to give the byte a type of its own
+that only knows the eight named flags:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/tcp.rs#L1-L38"><code>src/packet/tcp.rs</code></a></p>
 
@@ -382,8 +392,8 @@ cut the data, and the header itself is complete.
 
 ### Cutting out the UDP payload
 
-UDP has its own length, and it doesn't always agree with IP's. The payload
-must respect both:
+UDP has its own length, and it doesn't always agree with IP's. Which one do
+we believe? Both: the payload ends at whichever comes first.
 
 ```rust
         PROTO_UDP => UdpHeader::parse(ip_payload).map(|udp| {
@@ -565,6 +575,48 @@ it has ports.
 `IpHeader::src()` returns an **`IpAddr`**, the standard library's enum of
 `V4(Ipv4Addr)` or `V6(Ipv6Addr)`, so callers handle both IP versions with one
 type.
+
+## What to take away
+
+- Ports say which program a packet belongs to. TCP and UDP both start with
+  them.
+- TCP's header length works like IPv4's IHL. `parse_fixed` reads the 20
+  fixed bytes, and `parse` adds the options check, so a cut header still
+  shows its ports.
+- `TcpFlags` is a newtype: only named flags exist outside the module, so a
+  wrong bit can't be written.
+- UDP is 8 bytes. Its payload ends at the smaller of the UDP length and the
+  IP payload.
+- `Endpoints` is "who's talking to whom", and most of yeyo asks for that
+  rather than for raw headers.
+
+## Try it
+
+1. Byte 12 of a TCP header is `0x80`. What is `header_len`? And for `0x30`?
+2. Byte 13 is `0x18`. Which flags are set? What does
+   `flags.contains(TcpFlags::SYN)` return?
+3. Why can't code outside `packet::tcp` write `TcpFlags(0x20)`?
+4. A UDP header declares length 4. What does `UdpHeader::parse` return?
+5. A UDP header declares length 20, and `ip_payload` is 15 bytes. How long
+   is the payload?
+6. `endpoints()` lists `Icmp`, `Icmpv6` and `Other` instead of using `_`.
+   What does that buy?
+
+<details>
+<summary>Answers</summary>
+
+1. `0x80 >> 4` = 8, × 4 = 32 bytes. `0x30`: 3 × 4 = 12, below 20, so
+   `Malformed`.
+2. `0x18` = `0x10 | 0x08`: ACK and PSH. `contains(SYN)` is `false`.
+3. The field of `TcpFlags` is private, so its constructor is too. Outside the
+   module, the only values are the named constants and parsed headers.
+4. `Malformed`: "length 4, minimum 8".
+5. 7 bytes: `end = min(20, 15)` = 15, and the payload is `[8..15]`.
+6. If a new `Transport` variant is added, this `match` stops compiling until
+   someone decides whether the new protocol has ports. A `_` would silently
+   return `None` for it.
+
+</details>
 
 <div class="next">
 
