@@ -578,7 +578,9 @@ string literal**: the bytes of the ASCII text, as a `&[u8; 2]`.
 
 ## 10.3 Fragments, TTL, protocol and addresses
 
-The rest of the header is read in one go:
+The hard part is behind you. Once the header's length and end are settled,
+every remaining field sits at a fixed offset that check 1 already covered,
+so the rest of the header is read in one go:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv4.rs#L89-L104"><code>src/packet/ipv4.rs</code></a></p>
 
@@ -606,8 +608,9 @@ with the same name as the field.
 
 ### Fragmentation
 
-Each network link has an **MTU (Maximum Transmission Unit)**: the largest
-packet it can carry, 1500 bytes on most Ethernet. An IPv4 router that must
+Suppose a 4000-byte packet reaches a link that only carries 1500. Something
+has to give. Each network link has an **MTU (Maximum Transmission Unit)**:
+the largest packet it can carry, 1500 bytes on most Ethernet. An IPv4 router that must
 forward a packet onto a link with a smaller MTU can split it into
 **fragments**: several smaller packets, each with its own IPv4 header, which
 the destination puts back together. Three fields describe the split:
@@ -735,6 +738,20 @@ The protocol byte says UDP (17), and the 8 data bytes are long enough to be
 read as a UDP header. Only the offset (185 units, 1480 bytes) says they're
 fragment data. The test checks that yeyo believes the offset: the IP header
 is kept, and no transport header is invented from the data.
+
+## What to take away
+
+- Four checks, in order, before trusting anything: 20 bytes, version 4, IHL
+  at least 5, the whole header captured. Each failure gets its own precise
+  error.
+- `>>` and `&` pull small fields out of a byte; `from_be_bytes` reads
+  multi-byte fields in network byte order, with the order in the name.
+- The total length says where the packet ends. `min(declared, captured)`
+  drops Ethernet padding and respects a snapshot cut.
+- Those payload slices can't panic because of checks the parser already
+  made. That's why the checks live in the parser.
+- Only the first fragment has a transport header, so later fragments keep
+  their IP header and nothing more.
 
 ## Try it
 

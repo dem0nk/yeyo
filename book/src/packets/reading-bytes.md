@@ -5,10 +5,12 @@ length on the wire, and a timestamp. Part III turns those bytes into typed
 headers.
 
 This is the chapter where lifetimes appear, and lifetimes are the part of
-Rust people most often give up on. Here they come up for one concrete reason:
-a parsed packet points into the frame's bytes instead of copying them, and
-the compiler has to know the bytes outlive the packet. That's the whole idea.
-Everything else in the syntax is how you write it down.
+Rust people most often give up on. So let's be clear from the start about
+how much there is to them here. They come up for one concrete reason: a
+parsed packet points into the frame's bytes instead of copying them, and the
+compiler has to know the bytes outlive the packet. That's the whole idea.
+Everything else in the syntax is how you write it down, and we'll read that
+syntax one symbol at a time.
 
 This chapter lays the groundwork every parser in the `packet` module relies
 on:
@@ -24,9 +26,15 @@ The following chapters then go through each layer's parser in turn.
 
 ## Slices
 
-A **slice**, written `&[u8]`, is a view of a run of bytes that lives
-somewhere else: in a `Vec<u8>`, an array, or part of either. A slice is two
-values: the address of its first byte and its length.
+Every parser needs to say "here are some bytes, please read them". Often
+those bytes are only *part* of the frame: the IPv4 parser wants everything
+after the 14-byte Ethernet header, not the whole frame. Copying that part
+out for each parser would be wasteful. What we want is a way to point at a
+stretch of bytes where they already are.
+
+That's a **slice**, written `&[u8]`: a view of a run of bytes that lives
+somewhere else, in a `Vec<u8>`, an array, or part of either. A slice is just
+two values: the address of its first byte and its length.
 
 ```text
  frame.data: Vec<u8>    [ 0xaa 0xbb … 0x08 0x00 0x45 0x00 … 0x68 0x69 ]
@@ -106,11 +114,18 @@ Rule 5 is tested directly, with random input, in chapter 14.
 
 ## Borrowing: a packet that points into its frame
 
-The parsed headers are small structs of numbers and addresses, copied out of
-the bytes. The **payload**, the bytes after the last header, can be large: a
-1400-byte segment of a web page. Copying it for every packet would double the
-memory yeyo uses and cost time for nothing. So a `Packet` doesn't copy the
-payload; it holds a **reference** to the payload's bytes inside the frame:
+Let's start with the problem, because lifetimes only make sense once you've
+felt it.
+
+A captured frame is a `Vec<u8>`: some bytes the frame owns. After parsing,
+we want a `Packet` that holds the headers and the **payload**, the bytes after
+the last header. The headers are small, a few numbers and addresses, so we
+copy them out. The payload is another matter. It can be 1400 bytes of web
+page, and copying it for every packet would double the memory yeyo uses, for
+nothing.
+
+So we don't copy it. The `Packet` keeps a **reference** to the payload's bytes,
+right where they already are, inside the frame:
 
 ```text
  Frame (owns the bytes)                   Packet (borrows some of them)
@@ -121,20 +136,52 @@ payload; it holds a **reference** to the payload's bytes inside the frame:
                                           └──────────────────────────────┘
 ```
 
-A **reference** (`&T`) gives access to a value without owning it. The value
-it refers to stays with its owner. Creating a reference is called
-**borrowing**, and Rust's **borrow checker** enforces one rule about it at
-compile time: **a reference must never outlive the value it refers to**. If
-the frame's `Vec` were freed while a `Packet` still pointed into it, the
-`Packet` would point at freed memory, a **dangling reference**, which in C is
-undefined behaviour and in Rust doesn't compile.
+A reference, written `&T`, gives access to a value without owning it. Making
+one is called **borrowing**. You met one in chapter 4 (`&self`), and every
+`&bytes` in this book is a borrow.
+
+Now the problem. What if the frame goes away while the packet still points
+into it?
+
+```text
+let frame = feed.recv()?;                        the frame owns its bytes
+let packet = Packet::parse(link, &frame.data)?;  packet points into them
+drop(frame);                                     the bytes are freed
+show(&packet);                                   packet points at nothing
+```
+
+(That's an illustration, not code from yeyo.)
+
+In C this compiles, runs, and reads whatever memory happens to be there now.
+That's a **dangling reference**, a close cousin of the bugs chapter 2 found
+in `sniffex.c`: reading memory the program no longer has any right to. In Rust it doesn't compile. The compiler refuses with
+"cannot move out of `frame` because it is borrowed", and points at the
+`drop`.
+
+That's the whole idea of this section, so it's worth saying plainly: **a
+reference must never outlive the thing it points to, and Rust checks this
+before the program runs.** The part of the compiler that checks it is the
+**borrow checker**.
+
+Everything below is just how we tell the borrow checker which reference
+points into what.
 
 ## Lifetimes
 
-To check that rule across function calls and structs, the compiler needs to
-know which references are tied to which values. A **lifetime** is the name
-for "the span of the program during which a reference is valid". Lifetimes
-are written as `'a`, `'b`, and so on.
+Inside one function, the compiler can see everything: where the frame is
+made, where the packet is made, where each is last used. It works the
+answer out on its own.
+
+The trouble starts at the edges of a function, and inside structs. Look at a
+`Packet` on its own. It holds a `&[u8]`. Into *what*? A struct definition
+doesn't say where its references will point when it's used. So we have to
+say it, and the way we say it is a **lifetime**.
+
+A lifetime is a name for "however long some borrowed data stays alive". It's
+written with an apostrophe: `'a`, `'b`. The name itself means nothing; `'a`
+is just the usual first choice, like `T` for a type.
+
+Here is the real struct:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L78-L90"><code>src/packet/mod.rs</code></a></p>
 
@@ -154,11 +201,20 @@ pub struct Packet<'a> {
 }
 ```
 
-`Packet<'a>` declares that the struct has a **lifetime parameter** named
-`'a`, and `payload: &'a [u8]` says the payload reference is valid for `'a`.
-Read it as: "a `Packet` can't outlive the bytes its payload borrows from".
+Only two spots mention `'a`. Read them together:
 
-The parse function connects the two:
+- **`Packet<'a>`** says: this struct borrows something, and we'll call how
+  long that something lives `'a`.
+- **`payload: &'a [u8]`** says: the payload is that borrowed something.
+
+Put into one sentence: **a `Packet` can't outlive the bytes its payload
+points into.** That's all the annotation says. Notice that `link`, `network`
+and `transport` have no `'a`. They're copies, so they don't care what
+happens to the frame.
+
+### Connecting the input to the output
+
+The struct says a packet borrows *something*. The parse function says *what*:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L126-L153"><code>src/packet/mod.rs</code></a> (documentation left out)</p>
 
@@ -169,32 +225,61 @@ impl<'a> Packet<'a> {
     }
 ```
 
-`impl<'a> Packet<'a>` introduces `'a` for the whole `impl` block. The
-signature then says: the input bytes are borrowed for `'a`, and the returned
-`Packet` borrows from them for the same `'a`. So wherever the caller keeps
-the `Packet`, the compiler checks the bytes are still alive. In practice:
+Find the three `'a`s on the second line and read them left to right:
 
-```text
-let frame = feed.recv()?;                        the frame owns its bytes
-let packet = Packet::parse(link, &frame.data)?;  packet borrows from frame.data
-drop(frame);                                     compile error: frame.data is still
-show(&packet);                                   borrowed by packet, used here
-```
+1. `bytes: &'a [u8]`: the input bytes are borrowed for `'a`.
+2. `Packet<'a>`: the packet that comes back borrows for that same `'a`.
+3. So the packet borrows *from the input bytes*.
 
-(That's an illustration of the rule, not code from yeyo.) yeyo never needs to keep a
-`Packet` for long: the renderer parses each frame as it arrives, copies out
-the text and numbers it will show, and lets both go (Part VI).
+The first line, `impl<'a> Packet<'a>`, only introduces the name `'a` so the
+functions inside can use it, the same way `impl<T>` introduces a type name.
 
-The internal function that does the work writes the same thing more briefly:
+Now go back to the broken example. `parse` was called with `&frame.data`, so
+`'a` is "as long as `frame.data` lives". The packet is tied to that. When
+`drop(frame)` comes before `show(&packet)`, the compiler sees a packet used
+after its `'a` has ended, and stops. It didn't need to run anything. The
+signature told it everything.
+
+In yeyo this never comes up in practice: the renderer parses each frame as
+it arrives, copies out what it'll show, and drops both together (Part VI).
+But the guarantee is there for every caller, including ones not written yet.
+
+### Most of the time, you write nothing
+
+You might expect every function that takes or returns a reference to carry
+these annotations. Most don't. Here is the function that does the actual
+work:
 
 ```rust
 fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, YeyoError> {
 ```
 
-`'_` asks the compiler to infer the lifetime. With exactly one reference
-among the inputs, the rule is simple: the output borrows from that input.
-This inference is called **lifetime elision**, and it's why most functions
-that take and return references need no lifetime names at all.
+No `'a` in the input at all, and `'_` in the output. `'_` means "work it out
+yourself", and the compiler can, by one simple rule: **if exactly one
+reference goes in, anything borrowed that comes out borrows from it.**
+`bytes` is the only reference here, so the `Packet` borrows from `bytes`.
+That's the same thing `parse` spelled out by hand.
+
+The rule is called **lifetime elision**, and it covers most real functions.
+You'll write lifetime names when there's more than one reference coming in
+and the compiler can't guess which one the output borrows from, or when a
+struct holds a reference, as `Packet` does. Elsewhere, leave them out.
+
+### In short
+
+If lifetimes still feel slippery, hold on to just this:
+
+- A lifetime doesn't change how long anything lives. It's a *label* that
+  lets you tell the compiler which data a reference points into.
+- `Packet<'a>` plus `payload: &'a [u8]` means "a packet can't outlive its
+  frame's bytes".
+- `bytes: &'a [u8]` in, `Packet<'a>` out means "the packet points into these
+  bytes".
+- With one reference in, the compiler works it out, and you write `'_` or
+  nothing.
+
+That's enough to read every lifetime in the rest of this book. Chapter 15
+meets the same pattern again with HTTP text, and it'll look familiar.
 
 ## The shape of a packet
 
@@ -275,8 +360,9 @@ These enums don't derive `Debug` or `PartialEq`; tests use `matches!`
 ## Walking the layers
 
 `Packet::parse` and `Packet::parse_partial` both call `layers`, which walks
-the frame from the outside in. It's the longest function in the module, and
-it's organised in three stages, one per layer:
+the frame from the outside in. It's the longest function in the module, but
+don't let the length worry you: it does the same thing three times, once per
+layer. Read a header, decide what comes next, move past it:
 
 ```text
 bytes ─▶ 1. link layer ──▶ which network protocol? (Next) ─▶ after_link
@@ -494,9 +580,11 @@ slice.
 
 Chapter 7 ended with `render::parse` choosing between two functions: `parse`
 for complete frames and `parse_partial` for frames the snapshot length cut
-short. They differ in one decision: what to do with a `Truncated` error.
+short. They differ in exactly one decision: what to do with a `Truncated`
+error.
 
-Consider a TCP packet captured with `-s 64`. The Ethernet and IPv4 headers
+Here's why that one decision matters. Consider a TCP packet captured with
+`-s 64`. The Ethernet and IPv4 headers
 fit, but the TCP header, with 12 bytes of options, is 32 bytes long, and only
 30 were captured. `parse` must report that: in a complete frame, a short
 header means something is wrong. But in a frame the capture deliberately
@@ -697,6 +785,22 @@ minimum: `Malformed`, which partial mode passes on. Offsets like
 of TCP. The last test checks that on a complete frame the two modes agree
 exactly, so `render::parse` choosing between them can never change how a
 complete packet is shown.
+
+## What to take away
+
+This chapter is the foundation for the rest of Part III. If you keep these,
+the next six chapters are each just "one more header":
+
+- A slice, `&[u8]`, is bytes plus a length. Check the length once, then
+  index freely.
+- Every parser takes a slice and returns `Result`, with `Truncated` for "not
+  enough bytes" and `Malformed` for "these bytes make no sense".
+- A `Packet` borrows its payload from the frame. `Packet<'a>` is how we tell
+  the compiler, and it stops the frame from being dropped too early.
+- `layers` walks link, network, transport, each step choosing the next
+  parser from the header it just read.
+- `parse_partial` differs from `parse` in one place: a `Truncated` error
+  becomes a packet marked `cut`.
 
 ## Try it
 

@@ -199,6 +199,11 @@ header and length, and 6 bytes of content.
 
 ### The loop
 
+Before the code, the idea in four words: read, check, skip, repeat. Hold
+on to that while reading the loop; everything else in it is checks that
+keep a hostile packet from making it read too far. If you'd like to see it
+run first, the trace further down walks one packet through it.
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv6.rs#L80-L131"><code>src/packet/ipv6.rs</code></a></p>
 
 ```rust
@@ -290,7 +295,9 @@ fragment header below.
 
 ### Why the loop always ends
 
-A loop that a packet controls must not run forever. This one can't: every pass
+You saw the same argument for VLAN tags in chapter 9, and it works the same
+way here. A loop that a packet controls must not run forever. This one
+can't: every pass
 either returns an error or advances `offset` by at least 8, and every pass
 first checks that `offset + 8` bytes exist. A frame of `n` bytes allows at
 most `(n − 40) / 8` passes. A packet built to loop, with each extension header
@@ -521,6 +528,20 @@ fragment header.
 The AH test's 12-byte header also exercises the bound on the walk: with the
 other formula, `(1 + 1) × 8 = 16`, the parser would want 4 bytes that aren't
 there and fail with `Truncated`.
+
+## What to take away
+
+- IPv6's fixed header is always 40 bytes, so its start is simpler than
+  IPv4's: one length check, one version check.
+- Extension headers form a chain. Each starts with "next header" and "my
+  length", so the walk is: read, check, skip, repeat.
+- Lengths come in different units per header type: 8-byte units for most,
+  4-byte for AH, fixed 8 for fragments.
+- The walk always ends, because each pass moves at least 8 bytes forward
+  after checking they exist. It also stops at a later fragment, whose bytes
+  are data, not headers.
+- The chain has to fit inside the declared payload length, except when that
+  length is 0.
 
 ## Try it
 

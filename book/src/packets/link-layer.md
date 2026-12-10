@@ -13,7 +13,8 @@ questions.
 
 Ethernet answers both from fixed offsets, unless VLAN tags push the answer
 further along. Loopback and raw IP barely have a link header at all. That's
-the whole chapter.
+the whole chapter, and after chapter 8 it should feel like a gentle start:
+one length check, a loop, and a couple of `match`es.
 
 ## Ethernet
 
@@ -41,9 +42,11 @@ where the EtherType was, and the real EtherType moves to after it:
                                  └─ tag (4 bytes) ┘
 ```
 
-The first two bytes of a tag, `0x8100`, are its **TPID (Tag Protocol
-Identifier)**, sitting exactly where an EtherType would be. A parser that
-doesn't know about tags sees an unknown EtherType. The next two bytes are the
+Notice the trick. The first two bytes of a tag, `0x8100`, are its **TPID
+(Tag Protocol Identifier)**, and they sit exactly where an EtherType would
+be. So a tag looks like "an EtherType that means *a tag follows*". A parser
+that doesn't know about tags just sees an unknown EtherType; one that does
+knows to skip 4 bytes and look again. The next two bytes are the
 **TCI (Tag Control Information)**, three fields packed into 16 bits:
 
 ```text
@@ -178,6 +181,7 @@ wrong number is a compile error. (Chapter 10 covers byte order in detail.)
 
 #### The tag loop
 
+The loop is the "skip 4 bytes and look again" from above, written in Rust.
 **`while matches!(ethertype, TPID_8021Q | TPID_8021AD | TPID_QINQ_LEGACY)`**
 repeats while the current EtherType is one of the three TPIDs. Each pass reads
 one tag at `offset`:
@@ -321,7 +325,9 @@ meaning IPv4) is 2 everywhere. The value for IPv6 differs between systems:
 written in the byte order of the machine that captured them, which matters
 when a capture file moves between machines.
 
-So the family field is unreliable, and yeyo doesn't read it:
+So the family field is unreliable. Rather than keep a table of every
+system's numbers in both byte orders, yeyo sidesteps the problem and doesn't
+read it at all:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L205-L218"><code>src/packet/mod.rs</code></a></p>
 
@@ -432,6 +438,18 @@ so the test can compare it with `assert_eq!` without `Packet` needing
 `PartialEq`. The two error tests show the delegation working: neither
 `ip_by_version` nor `layers` has code for these cases, yet each gets the
 exact error the IPv4 parser gives.
+
+## What to take away
+
+- A link-layer parser answers two questions: how long is my header, and who
+  reads next?
+- Ethernet is 14 bytes. A VLAN tag disguises itself as an EtherType, so the
+  parser loops: while the EtherType is a TPID, read a tag and look again.
+- The loop always ends, because every pass checks 4 more bytes exist and
+  then moves past them.
+- Loopback and raw IP ignore their (unreliable) family field and pick IPv4
+  or IPv6 from the version nibble. Anything that isn't 6 goes to the IPv4
+  parser, which gives the precise error.
 
 ## Try it
 

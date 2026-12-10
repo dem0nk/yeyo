@@ -84,6 +84,11 @@ that to decide which side of a conversation is the client (Part VI).
 
 ### `TcpFlags`
 
+The flags could simply be a `u8`, and code would ask `flags & 0x02 != 0`.
+That works, but nothing stops someone writing `0x20` when they meant SYN, or
+`0x12` thinking it's one flag. The fix is to give the byte a type of its own
+that only knows the eight named flags:
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/tcp.rs#L1-L38"><code>src/packet/tcp.rs</code></a></p>
 
 ```rust
@@ -387,8 +392,8 @@ cut the data, and the header itself is complete.
 
 ### Cutting out the UDP payload
 
-UDP has its own length, and it doesn't always agree with IP's. The payload
-must respect both:
+UDP has its own length, and it doesn't always agree with IP's. Which one do
+we believe? Both: the payload ends at whichever comes first.
 
 ```rust
         PROTO_UDP => UdpHeader::parse(ip_payload).map(|udp| {
@@ -570,6 +575,20 @@ it has ports.
 `IpHeader::src()` returns an **`IpAddr`**, the standard library's enum of
 `V4(Ipv4Addr)` or `V6(Ipv6Addr)`, so callers handle both IP versions with one
 type.
+
+## What to take away
+
+- Ports say which program a packet belongs to. TCP and UDP both start with
+  them.
+- TCP's header length works like IPv4's IHL. `parse_fixed` reads the 20
+  fixed bytes, and `parse` adds the options check, so a cut header still
+  shows its ports.
+- `TcpFlags` is a newtype: only named flags exist outside the module, so a
+  wrong bit can't be written.
+- UDP is 8 bytes. Its payload ends at the smaller of the UDP length and the
+  IP payload.
+- `Endpoints` is "who's talking to whom", and most of yeyo asks for that
+  rather than for raw headers.
 
 ## Try it
 
