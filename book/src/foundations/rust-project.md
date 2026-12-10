@@ -7,9 +7,10 @@ looks. There are two questions underneath all of it:
 1. **Which files make up the program?** Cargo and the module tree answer it.
 2. **Which code may use which?** Visibility answers it.
 
-This chapter answers both for yeyo, then shows where the tests live. Every
-later chapter relies on this layout, and most of it applies to any Rust
-project you build.
+We'll answer both for yeyo, then see where the tests live. Every later
+chapter relies on this layout, and most of it carries over to any Rust
+project you build. If a term doesn't stick on first reading, don't worry:
+you'll see each one used again and again, and that's how they sink in.
 
 ## Cargo, packages and crates
 
@@ -163,8 +164,10 @@ Why split the code this way, rather than putting everything in the binary?
 
 ## Modules
 
-A crate is organised into **modules**: named containers for functions, types
-and other modules. Modules form a tree, rooted at the crate root.
+One file per crate would get long fast; yeyo has 37 source files. So
+a crate is split into **modules**: named containers for functions, types and
+other modules. Modules nest, so they form a tree, rooted at the crate root.
+The library's root declares just six:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/lib.rs"><code>src/lib.rs</code></a></p>
 
@@ -250,8 +253,10 @@ parent module: `use super::{Capture, Frame, Stats};` in
 
 ### Visibility
 
-Everything in Rust is **private** by default: visible only in the module
-that defines it and that module's children. Visibility is widened with `pub`:
+Now the second question: which code may use which? Rust's answer starts
+strict. Everything is **private** by default: visible only in the module
+that defines it and that module's children. You open it up, a step at a
+time, with `pub`:
 
 | Written          | Visible in                                                 |
 |------------------|------------------------------------------------------------|
@@ -437,6 +442,16 @@ A **debug build** compiles quickly and includes extra checks, such as
 stopping the program when an integer overflows. A **release build** takes
 longer to compile and runs much faster. Chapter 25 covers `fmt`, Clippy and
 how yeyo's CI runs them.
+
+## What to take away
+
+- A package is a folder with a `Cargo.toml`. yeyo's holds two crates: a
+  library (`lib.rs`) with all the logic, and a thin binary (`main.rs`).
+- `mod name;` pulls in `name.rs` or `name/mod.rs`. The modules form a tree,
+  and `use` gives a path through it a short name.
+- Everything is private until you say `pub`. Use the narrowest `pub` that
+  works, and `pub use` to give an item one tidy public path.
+- Tests in `tests/` only see the public API, so that's what they test.
 
 ## Try it
 

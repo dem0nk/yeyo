@@ -11,9 +11,10 @@ You don't need to write C to follow this chapter; you only need to read a few
 lines of it, and each new piece of C is explained before it appears.
 
 The program works. It also trusts every byte it receives, in ways that are
-easy to miss when reading C. This chapter walks through it, finds each place
-where a bad or unusual packet makes it misbehave, and shows which part of
-yeyo exists because of it. Later chapters refer back here.
+easy to miss when reading C. So here's the plan: we'll read it once, the way
+its author meant it to be read, and then go back and poke at it with bad or
+unusual packets until it misbehaves. Each place it breaks is a reason some
+part of yeyo exists, and later chapters point back here.
 
 ## What it does
 
@@ -153,9 +154,13 @@ if (size_payload > 0) {
 }
 ```
 
-It's short and readable. Now look at what it never checks.
+It's short and readable, and if you've followed it this far you understand
+the whole program. Now look at what it never checks.
 
 ## Where it goes wrong
+
+None of the six problems below is exotic. Each one comes from asking a
+single question the C code skips: what if this packet isn't what we expect?
 
 ### 1. It never checks how many bytes it has
 
@@ -208,9 +213,11 @@ dispatch.
 
 The pointer cast has two more problems, even when enough bytes are present.
 
-**Byte order.** IP header fields are stored **big-endian**: the most
-significant byte first. x86 and ARM processors store numbers little-endian.
-Reading `ip->ip_len` directly gives the wrong number, so every multi-byte
+**Byte order.** Take the number 1500. In hex it's `0x05dc`, two bytes: `05`
+and `dc`. Which one goes first in memory? IP header fields put the most
+significant byte first, `05 dc`, which is called **big-endian**. x86 and ARM
+processors do the opposite, `dc 05`, called **little-endian**. So reading
+`ip->ip_len` directly on your laptop gives the wrong number, so every multi-byte
 field must be converted with `ntohs` ("network to host, short") or `ntohl`
 ("network to host, long"). The program remembers to on the lines shown above;
 nothing would warn it if it forgot.
@@ -286,6 +293,18 @@ Every piece of `sniffex.c` has a counterpart in yeyo:
 The C program was a good map. It shows every step a sniffer has to take, in
 order. What yeyo adds is mostly *checks*: places where the C program trusts
 the packet, and yeyo doesn't.
+
+## What to take away
+
+You don't need to remember the C. Remember the six questions it skips,
+because yeyo answers each one:
+
+- Are there enough bytes? (Check the length before reading.)
+- Is this really the protocol I think? (Read it from the header.)
+- Which byte comes first? (Say it in the function name.)
+- What link type is this? (Handle more than Ethernet.)
+- Can I use the result without printing it? (Parse into a value.)
+- Who decides to exit? (Only `main`.)
 
 ## Try it
 

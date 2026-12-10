@@ -5,26 +5,33 @@ through a computer's network interface and shows it to you, one packet at a
 time. tcpdump and Wireshark are the best-known examples, and yeyo is one too.
 
 Sniffers have a reputation for being deep magic: kernel drivers, raw sockets,
-hex dumps. Most of that is handled for us by one C library. What's left is
-reading bytes in a known order, which is ordinary programming.
+hex dumps. Don't let that put you off. One C library handles nearly all of
+it for us. What's left is reading bytes in a known order, and that's ordinary
+programming you already know how to do.
 
-This chapter answers four questions, in order:
+We'll get there by answering four questions, one at a time:
 
 1. What is a packet?
 2. How does one reach your machine?
 3. How does a program get a copy?
 4. What exactly does that program receive?
 
-The answers turn into yeyo's first two types: the struct that holds one
-captured packet, and the enum that says how to read it.
+The answers turn straight into yeyo's first two types: a struct that holds
+one captured packet, and an enum that says how to read it. You don't need to
+know any networking to follow along; every term is explained the first time
+it shows up.
 
 ## Packets and layers
 
-Programs don't send data across a network in one piece. The data is split into
-**packets**: blocks of bytes, usually up to about 1500 bytes each, sent one at
-a time. Each packet is built in **layers**. Every layer adds a **header**, a
-block of bytes at the front that holds the information that layer needs, and
-treats everything after it as its **payload**:
+Start with something you've done a thousand times: opening a web page. Your
+browser sends the text `GET / HTTP/1.1` and a few more lines to a server.
+How does that text get there?
+
+Not in one piece. Programs' data is split into **packets**: blocks of bytes,
+usually up to about 1500 bytes each, sent one at a time. And each packet is
+built in **layers**. Every layer adds a **header**, a block of bytes at the
+front holding what that layer needs to know, and treats everything after it
+as its **payload**. Here's the browser's request on its way out:
 
 ```text
  a browser sends "GET / HTTP/1.1 ..." to a web server
@@ -37,8 +44,10 @@ treats everything after it as its **payload**:
                  14 bytes     20 bytes      20 bytes     the HTTP request
 ```
 
-Wrapping data in a header for each layer is called **encapsulation**. Each
-layer has a different job:
+Read it from the top down. The request starts as plain text. TCP puts its
+header in front. IP puts its header in front of that. Ethernet adds the
+outermost one. Wrapping data in a header for each layer is called
+**encapsulation**, and each layer has a different job:
 
 | Layer       | Example protocols                     | Its header answers                                  |
 |-------------|---------------------------------------|-----------------------------------------------------|
@@ -50,8 +59,11 @@ layer has a different job:
 A packet at the link layer is usually called a **frame**. A sniffer receives
 whole frames, so it sees every header, from the link layer down to the
 application data. Taking those headers apart again, outermost first, is
-called **parsing** or **dissecting** the packet. That is most of what yeyo
-does, and Part III covers it one layer at a time.
+called **parsing** or **dissecting** the packet.
+
+That's most of what yeyo does. If you remember one picture from this
+chapter, make it the diagram above: a sniffer peels headers off the front,
+one layer at a time. Part III does exactly that, one layer per chapter.
 
 ## How a frame reaches your machine
 
@@ -99,16 +111,19 @@ most modern networks that is not much more than your own traffic:
   encryption keys. yeyo doesn't use monitor mode.
 
 So in practice, a sniffer mostly shows traffic to and from the machine it
-runs on, plus broadcast and multicast traffic. That is exactly what you want
-for debugging your own programs, and it limits what a sniffer can see on a
+runs on, plus broadcast and multicast traffic. If you expected to see the
+whole office, that may be a letdown, but it's exactly what you want for
+debugging your own programs, and it limits what a sniffer can see on a
 network you don't control.
 
 ## How a program gets a copy
 
 A normal program asks the operating system for data on one connection: one
-TCP stream, for example. A sniffer instead asks for a copy of *every frame*
-on an interface, before the operating system's network code processes it.
-Each operating system has its own mechanism for that. (BSD, Berkeley
+TCP stream, for example. It never sees headers at all; the operating system
+strips them off and hands over just the payload. A sniffer wants the
+opposite. It asks for a copy of *every frame* on an interface, headers and
+all, before the operating system's network code touches it. Each operating
+system has its own mechanism for that. (BSD, Berkeley
 Software Distribution, is the family of Unix systems that FreeBSD, OpenBSD and
 much of macOS come from.)
 
@@ -118,10 +133,10 @@ much of macOS come from.)
 | macOS, BSD | BPF (Berkeley Packet Filter) devices, `/dev/bpf0`, `/dev/bpf1`, … |
 | Windows | The Npcap driver, which hooks into the network stack              |
 
-**libpcap** (from "packet capture") is a C library that hides those
-differences behind one interface:
-open an interface, set some options, read frames. tcpdump, Wireshark and yeyo
-all use it. On Windows it is provided by Npcap. yeyo talks to libpcap through
+You don't have to learn any of these. **libpcap** (from "packet capture") is
+a C library that hides the differences behind one interface: open an
+interface, set some options, read frames. tcpdump, Wireshark and yeyo all
+use it. On Windows it is provided by Npcap. yeyo talks to libpcap through
 the `pcap` crate, a Rust library that wraps libpcap's C functions (Part II).
 
 Because a sniffer sees traffic belonging to every user and program on the
@@ -161,9 +176,10 @@ header with three values:
  └──────────────────────────────────────────────────────────┘
 ```
 
-`caplen` and `len` are equal unless the snapshot length cut the frame short.
-A 1514-byte frame captured with a snaplen of 96 arrives with `caplen` 96 and
-`len` 1514. yeyo keeps both, because a header that runs past byte 96 is then
+Why two lengths? Because of the snapshot length. Most of the time they're
+equal. But a 1514-byte frame captured with a snaplen of 96 arrives with
+`caplen` 96 and `len` 1514: libpcap kept 96 bytes and tells you how many
+there were in total. yeyo keeps both, because a header that runs past byte 96 is then
 *cut off*, not *broken*, and should be shown as far as it goes (chapter 8).
 
 libpcap also reports one value for the whole capture: the **link type**,
@@ -183,9 +199,10 @@ header; on macOS it uses the 4-byte `DLT_NULL` header instead.
 
 ## yeyo's first types
 
-Here is where yeyo's code starts. Everything above becomes two types: a
-`Frame`, holding what libpcap delivered for one packet, and a `LinkType`,
-saying how to read the first header.
+That's all the networking we need for now. Here is where yeyo's code
+starts, and everything above becomes just two types: a `Frame`, holding
+what libpcap delivered for one packet, and a `LinkType`, saying how to read
+the first header.
 
 ### `Frame`: one captured packet
 
@@ -302,9 +319,9 @@ packet itself, so it reads all of them the same way.
 
 ### Turning a DLT number into a `LinkType`
 
-libpcap hands over an `i32`; the packet parser wants a `LinkType`. The
-conversion can fail, because most numbers aren't a link type yeyo reads. Two
-ideas carry the code:
+libpcap hands over an `i32`; the packet parser wants a `LinkType`. So we
+need a conversion, and it can fail: most numbers aren't a link type yeyo
+reads. Before the code, two ideas it rests on:
 
 - A **trait** describes an ability a type can have, as a set of functions the
   type must provide. **`TryFrom<i32>`** is the standard library's trait for
@@ -428,6 +445,19 @@ This keeps the two stages independent. The capture stage only knows libpcap's
 numbers, and exposes the link type as a plain `i32`. The packet stage only
 knows `LinkType`, and never sees libpcap at all. The conversion between them
 happens in exactly one place, at the boundary between the two stages.
+
+## What to take away
+
+If this chapter felt like a lot of new words, hold on to just these:
+
+- A frame is headers in front of headers in front of data. A sniffer peels
+  them off, outermost first.
+- libpcap does the hard part: it hands us each frame's bytes, its length on
+  the wire and its capture time.
+- In yeyo, that's a `Frame`. The capture's link type, a plain number from
+  libpcap, becomes a `LinkType` enum in exactly one place.
+- An enum plus an exhaustive `match` means the compiler checks we handled
+  every case.
 
 ## Try it
 

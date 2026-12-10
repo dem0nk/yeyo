@@ -8,10 +8,12 @@ stop cleanly.
 
 If you come from languages with exceptions, Rust's error handling looks like
 a lot of ceremony: `Result` everywhere, `?` at the end of lines, `map_err`.
-It's one idea applied consistently: **an error is an ordinary value**,
-returned like any other, that the caller can't ignore.
+Don't be put off by the first impression. It's one idea, applied
+consistently: **an error is an ordinary value**, returned like any other,
+that the caller can't ignore. Once that clicks, the ceremony turns out to be
+very little typing.
 
-This chapter follows one error from where it's created to where it's printed:
+We'll follow one error from where it's created to where it's printed:
 
 1. how Rust represents failure,
 2. yeyo's one error type, `YeyoError`,
@@ -217,8 +219,14 @@ the parsers pass it around freely. `YeyoError` can't be `Copy`: it holds
 
 ## Turning an error into a message
 
-`YeyoError` is data. To show it to a person, it implements the standard
-library's **`Display`** trait, which defines how a value is written as text
+`YeyoError` is data. What the user should see is a sentence:
+
+```text
+yeyo: truncated IPv4 header: needed 20 bytes, got 12
+```
+
+Getting from one to the other is the job of the standard library's
+**`Display`** trait, which defines how a value is written as text
 for users. Anything that implements `Display` can be used with `{}` in
 `format!` and `println!`, and gets a `.to_string()` method.
 
@@ -234,7 +242,7 @@ fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result
   afterwards. Chapter 8 covers references and borrowing properly.
 - **`f: &mut fmt::Formatter<'_>`** is where the text goes. `&mut` is a
   **mutable reference**: `fmt` may change the formatter, here by writing text
-  into it. The `'_` is a lifetime, covered in chapter 15; it can be ignored
+  into it. The `'_` is a lifetime, covered in chapter 8; it can be ignored
   for now.
 - **`fmt::Result`** is `Result<(), fmt::Error>`. Writing can fail, because
   the formatter may be writing somewhere that reports errors, so `fmt` passes
@@ -394,9 +402,11 @@ let handle = match pcap::Capture::from_file(name) {
 };
 ```
 
-The **`?`** operator writes exactly that. Placed after an expression that
-returns a `Result`, it gives the `Ok` value if there is one, and otherwise
-**returns early** from the current function with the error:
+Four lines for one call. A function with five fallible calls would be mostly
+`match`. The **`?`** operator writes exactly those four lines for you, in
+one character. Placed after an expression that returns a `Result`, it gives
+the `Ok` value if there is one, and otherwise **returns early** from the
+current function with the error:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L75-L78"><code>src/capture/mod.rs</code></a></p>
 
@@ -683,6 +693,21 @@ file. Getting the filter error proves the order in `run`.
 The last argument to `assert_eq!` and `assert!` is a message printed when the
 assertion fails. Including stderr means a failing test shows what yeyo
 actually said.
+
+## What to take away
+
+That was the longest chapter of Part I. Here's all of it in five lines:
+
+- Bad input is never a bug. It's a `Result`, and the caller has to deal with
+  it; a panic is only for bugs.
+- yeyo has one error type, `YeyoError`, with one variant per kind of failure.
+  `Display` turns each into the sentence the user reads.
+- `?` means "give me the `Ok` value, or return the error". `From` and
+  `map_err` convert other errors into `YeyoError` on the way.
+- Errors travel up to `main`, the only place that prints one and picks an
+  exit code. So cleanup at the end of `run` always happens.
+- Check what you can before doing anything expensive: the filter is parsed
+  before the capture opens.
 
 ## Try it
 
