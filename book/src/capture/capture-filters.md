@@ -10,9 +10,13 @@ tcpdump uses:
 sudo yeyo -f 'tcp port 80'
 ```
 
-This chapter covers what libpcap turns that text into, where that program
-runs, how yeyo installs it and reports mistakes, and what a capture filter
-can't do.
+This chapter has a page of assembly language in it. Don't skip it: the
+machine it runs on has two registers and seven instructions, and every number
+in the program is a header field you already met in chapters 1 and 2. Once
+you can read it, you'll know exactly what a capture filter can and can't do.
+
+In order: what libpcap turns the text into, where that program runs, how yeyo
+installs it and reports mistakes, and what a capture filter can't do.
 
 ## From text to a program
 
@@ -27,6 +31,19 @@ The program reads bytes at fixed offsets in the frame, compares them, and
 ends by returning a number: **0** means drop the frame; anything else means
 keep it, and says how many bytes to keep. That's how the snapshot length is
 applied too: it's simply the number the program returns on a match.
+
+The machine has two registers, places that hold one number each: the
+**accumulator** `A`, which most instructions use, and an index register `X`.
+
+| Instruction          | Does                                                                   |
+|----------------------|------------------------------------------------------------------------|
+| `ldh [k]`            | load the 2 bytes at offset `k` into `A` (big-endian)                    |
+| `ldb [k]`            | load the byte at offset `k` into `A`                                    |
+| `ldxb 4*([k]&0xf)`   | load the low nibble of byte `k`, times 4, into `X`                      |
+| `ldh [x + k]`        | load 2 bytes at offset `X + k`                                         |
+| `jeq #v jt a jf b`   | if `A == v`, go to instruction `a`, else to `b`                         |
+| `jset #v jt a jf b`  | if `A & v` is non-zero, go to `a`, else to `b`                          |
+| `ret #n`             | stop; keep `n` bytes of the frame (0 = drop it)                         |
 
 Here is the program libpcap produces for `tcp port 80` on Ethernet, as
 `tcpdump -d` prints it (libpcap 1.10, snaplen 262,144):
@@ -53,19 +70,6 @@ Here is the program libpcap produces for `tcp port 80` on Ethernet, as
 (018) ret      #262144
 (019) ret      #0
 ```
-
-The machine has two registers, places that hold one number each: the
-**accumulator** `A`, which most instructions use, and an index register `X`.
-
-| Instruction          | Does                                                                   |
-|----------------------|------------------------------------------------------------------------|
-| `ldh [k]`            | load the 2 bytes at offset `k` into `A` (big-endian)                    |
-| `ldb [k]`            | load the byte at offset `k` into `A`                                    |
-| `ldxb 4*([k]&0xf)`   | load the low nibble of byte `k`, times 4, into `X`                      |
-| `ldh [x + k]`        | load 2 bytes at offset `X + k`                                         |
-| `jeq #v jt a jf b`   | if `A == v`, go to instruction `a`, else to `b`                         |
-| `jset #v jt a jf b`  | if `A & v` is non-zero, go to `a`, else to `b`                          |
-| `ret #n`             | stop; keep `n` bytes of the frame (0 = drop it)                         |
 
 Every offset in that program is a field from chapters 1 and 2:
 
@@ -295,6 +299,33 @@ kept in `result`. The file is removed, and only then is `result?` returned.
 - **`test_filter_wrong_link_type_err`** opens a file with link type 0
   (loopback) and asks for Ethernet addresses, which libpcap refuses to
   compile.
+
+## Try it
+
+1. Using the trace as a model, follow a frame from port 80 to port 51034
+   through the program. Which instruction keeps it?
+2. An IPv4 frame has a fragment offset of 185. Which instruction drops it,
+   and why is that the right thing to do?
+3. A TCP packet to port 80 over IPv6 has a Hop-by-Hop extension header.
+   Does `tcp port 80` match it?
+4. You capture with `-f 'tcp port 443' -w out.pcap`. Does `out.pcap` contain
+   your DNS (Domain Name System) traffic?
+5. Why must `cap.filter(expr)` come after the capture is opened, not before?
+
+<details>
+<summary>Answers</summary>
+
+1. 000 → 008 → 009 → 010 → 011 → 012 → 013 → 014: `A` = 80 (the source
+   port). 015 matches, jt → 018, `ret #262144`. Either port can match.
+2. 012, `jset #0x1fff`: the offset bits are non-zero. Only the first fragment
+   holds the TCP header, so bytes `x + 14` in this one aren't ports.
+3. No. Offset 20 holds the extension header's type (0), not 6, so 003 jumps
+   to `ret #0`. BPF can't walk a chain of headers.
+4. No. `-w` saves only what the capture filter kept, and DNS is UDP port 53.
+5. The BPF program's offsets depend on the link type, which is only known
+   once a capture is open.
+
+</details>
 
 <div class="next">
 
