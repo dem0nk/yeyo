@@ -7,6 +7,12 @@ conversation. This chapter covers how that view is built: taking over the
 terminal and giving it back, the loop that reads packets and keys, the
 `View` that holds the state, and how it is drawn.
 
+A full-screen terminal program looks like a lot of moving parts. The design
+here keeps it to three: a loop that never waits for long, a `View` struct that
+holds every piece of state, and a `draw` function that rebuilds the whole
+screen from that state each time. If you understand why `draw` takes `&self`,
+you understand the chapter.
+
 All of it lives in `src/render/tui.rs`, with colours in `theme.rs`. It uses
 **ratatui**, a crate for drawing terminal interfaces, together with
 **crossterm**, which ratatui uses to talk to the terminal on Unix and
@@ -1343,6 +1349,40 @@ seen, but not what this test is checking.
 The rest of the file covers each key in each mode, the colours of every kind
 of row, the keywords box at several widths, the pop-ups, following, and
 hostile filter text in the filter bar.
+
+## Try it
+
+1. In `show_tui`, why is `run`'s result stored in `shown` without `?`, and
+   which error is returned if both the loop and the restore fail?
+2. The network floods yeyo with packets. Without `MAX_FRAMES_PER_TICK`, what
+   would the user see when they press `q`?
+3. Why does `key` return early unless `key.kind` is `Press`?
+4. The picker is open and the user presses ↑. Does the stream behind it
+   scroll?
+5. The stream has 30 wrapped rows and the box is 6 rows high. The view is
+   live. The user presses ↑ once, then ↓ once. What is `scroll_top` after each?
+6. What would go wrong if `draw` took `&mut self` and updated parts of the
+   state as it drew?
+
+<details>
+<summary>Answers</summary>
+
+1. With `?`, a draw error would return before the terminal is restored,
+   leaving the shell in raw mode. If both fail, the loop's error is
+   returned: it happened first and probably caused the other.
+2. Nothing: `drain` could keep finding frames and never return, so the screen
+   would freeze and the key would never be read.
+3. Some terminals, and Windows consoles, also send a release for every key.
+   Acting on both would, for example, toggle pause twice per press.
+4. No. Each pop-up handles its own keys and returns, so the key never
+   reaches the main view.
+5. `max_top` is 24. ↑: `Some(23)`. ↓: 23 + 1 = 24, which isn't below 24, so
+   `None`: back to live.
+6. The screen would depend on how many times it had been drawn, not only on
+   the state. Drawing from `&self` keeps the screen a pure function of the
+   state, which is what makes it testable with `TestBackend`.
+
+</details>
 
 <div class="next">
 

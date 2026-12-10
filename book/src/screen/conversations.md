@@ -7,6 +7,12 @@ conversation from a list, and from then on the stream box shows only that
 conversation, with the client's text in one colour and the server's in
 another.
 
+Everything in this chapter is a small data structure with a hard rule
+attached: a key that's the same in both directions, a table that never holds
+more than 128 entries, a stream that never holds more than 64 KiB. The rules
+are what let yeyo run for days on a busy network, or through a port scan,
+without its memory growing.
+
 This chapter covers the data behind that: how packets are grouped into
 conversations, how yeyo decides which side is the client, how memory stays
 bounded, and how following works, including following every connection to a
@@ -1384,6 +1390,40 @@ order and counters, preselection, moving and its limits, `Esc` and `f`
 closing it, `q` and Ctrl+C still quitting, the snapshot staying put while
 packets arrive, a `(gone)` row that can't be followed, and drawing it on a
 tiny terminal.
+
+## Try it
+
+1. Build the `Key` for a packet from `10.0.0.2:80` to `10.0.0.1:51000`.
+   Which endpoint is `a`?
+2. The capture starts and the first packet of a conversation is a SYN+ACK
+   from `10.0.0.2:443` to `10.0.0.1:51000`. Who's the client? And if the first
+   packet were a plain ACK from the server?
+3. The table holds 128 conversations. A packet arrives for one already in the
+   table. Is anything evicted?
+4. Why does `record` count packets with `clock` instead of reading the time?
+5. With `LIMIT` 10, the stream holds `["ab", "cdefgh"]` (8 bytes) and
+   `"XYZW"` is pushed. What's left?
+6. Following the server `10.0.0.2:80` for client `10.0.0.1`: is
+   `10.0.0.1:52000 ↔ 10.0.0.2:80` followed? `10.0.0.1:52000 ↔ 10.0.0.2:8080`?
+
+<details>
+<summary>Answers</summary>
+
+1. `a` = `10.0.0.1:51000`, `b` = `10.0.0.2:80`. The smaller endpoint goes in
+   `a`, whichever direction the packet travelled.
+2. SYN+ACK comes from the server, so the client is the receiver,
+   `10.0.0.1:51000`. With a plain ACK, the sender is assumed to be the
+   client, so the roles come out swapped. That's the documented limit of
+   the guess.
+3. No. Eviction happens only when a *new* key arrives at a full table.
+4. A counter needs no system call, and no two packets ever get the same value,
+   even when they share a timestamp.
+5. 12 bytes, 2 over. `"ab"` (2 ≤ 2) is dropped whole:
+   `["cdefgh", "XYZW"]`, 10 bytes.
+6. Yes: same client IP, same server endpoint; a new client port doesn't
+   matter. No: the server port differs.
+
+</details>
 
 <div class="next">
 

@@ -7,6 +7,12 @@ status lines, header names, form keys, and above all **secrets**, such as an
 of that, it marks every occurrence of a list of **keywords**, which the user
 can extend with `-k` and `-K`.
 
+Highlighting sounds cosmetic, but here it does security work: it's what makes
+a password in a login form jump out of a wall of traffic. The design rests
+on one promise, stated in the function's first line of documentation: the
+pieces join back into exactly the input. The highlighter can choose colours;
+it can never change or hide what was sent.
+
 This chapter covers `marks`, the function that decides how each piece of
 text is marked; `Keywords`, the list of words and the matcher that finds
 them; how the view turns marks into colours; and the pop-up that lists every
@@ -1547,6 +1553,37 @@ fn test_keywords_file_size_boundary_ok() -> Result<(), Box<dyn Error>> {
 
 The test helper `file_err` (not shown) also asserts, for every failing file,
 that the keywords are unchanged afterwards.
+
+## Try it
+
+1. Mark the line `Cookie: session=abc123` when it appears between a request
+   line and the blank line. And when it appears after the blank line?
+2. Which pieces does `marks("user=ann&mypassword=x", &Keywords::default())`
+   produce for the second pair?
+3. `Pieces::push` gets `(Plain, 5, 9)` then `(Plain, 9, 12)`. What's stored?
+   And then `(Secret, 12, 12)`?
+4. Which of these does `-k` accept: `PIN`, `otp code`, `a=b`, `x`?
+5. `-K` points at a file of exactly 10 MiB. Is it accepted? Why does the code
+   read one byte more than the limit?
+6. `-k pin,` (with a trailing comma). What happens, and is `pin` added?
+
+<details>
+<summary>Answers</summary>
+
+1. Inside the headers: `Header "Cookie"`, `Plain ": "`, `Secret
+   "session=abc123"`. After the blank line it's body text: no header mark.
+   (It has a space, so it isn't a form line either: plain.)
+2. `Key "my"`, `Found "pass"`, `Key "word"`, then `Plain "="` and
+   `Secret "x"`: the keyword is inside the key, so the value is a secret.
+3. One piece, `(Plain, 5, 12)`: same mark, touching, so it's extended. The
+   empty `(Secret, 12, 12)` is dropped.
+4. `PIN` (stored as `pin`) and `x`. `otp code` has a space; `a=b` has an `=`.
+5. Yes. Reading `limit + 1` bytes is the only way to tell a file of exactly
+   the limit from a larger one cut short.
+6. `keyword 2 is empty`, and nothing is added: every word is checked before
+   any is added.
+
+</details>
 
 <div class="next">
 

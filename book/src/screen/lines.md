@@ -12,6 +12,12 @@ This chapter covers how yeyo chooses between them, the plain-line renderer,
 the one-line summary of a packet that both renderers share, and the text
 helpers that make captured bytes safe to show on a terminal.
 
+Printing a line of text sounds like the easy part, and mostly it is. The
+interesting cases are at the edges: a reader that goes away mid-stream,
+clocks that run backwards in a file, and payload bytes that would take over
+your terminal if printed as they are. Each gets a few lines of code, and
+each is the difference between a demo and a tool.
+
 ## Choosing a renderer
 
 Chapter 4 showed the end of `run` in `main.rs`. The choice is one `if`:
@@ -1022,6 +1028,36 @@ needs `::<u8>`, which names the type parameter explicitly (the `::<>`
 syntax is nicknamed the "turbofish"), because an empty slice gives
 the compiler no way to infer `T`. `1024 * 1024 - 1` is the rounding case
 the 1023.95 threshold exists for.
+
+## Try it
+
+1. What does the summary show for TCP flag bytes `0x11`, `0x29` and `0x00`?
+2. What does `human_bytes` return for 1023, 2048 and 1,048,575?
+3. What does `printable(b"a\r\nb\x1b[2J")` return? And `printable(b"x\ry")`?
+4. `yeyo -r big.pcap | head -3`. Why does yeyo exit quietly, and does a `-w`
+   savefile still get flushed?
+5. Three packets arrive stamped 10 s, (no timestamp), 9 s. What does
+   `elapsed` print for each?
+6. Why are `show_tui` and `print_lines` two functions instead of two
+   implementations of one `Renderer` trait?
+
+<details>
+<summary>Answers</summary>
+
+1. `0x11` = FIN + ACK: `FA`. `0x29` = FIN + PSH + URG: `FPU`. `0x00`:
+   `none`.
+2. `1023 B`, `2.0 KiB`, `1.0 MiB` (1023.999 KiB crosses the 1023.95
+   threshold).
+3. `"a\nb.[2J"`: CRLF becomes LF, and ESC becomes `.`. `"x.y"`: a lone CR
+   is hidden, since it could move the cursor.
+4. The write fails with `BrokenPipe`, which `print_lines` treats as the
+   reader saying "enough" and returns `Ok(())`. `main` then runs
+   `feed.finish()` as usual, which flushes the savefile.
+5. `0.000000`, `?` (and the start stays at 10 s), `-1.000000`.
+6. They need different arguments, and `main` calls each in one place. A
+   trait would force one signature, and one side would ignore half of it.
+
+</details>
 
 <div class="next">
 
