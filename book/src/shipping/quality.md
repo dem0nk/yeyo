@@ -8,11 +8,11 @@ release.
 
 None of Part VII is Rust syntax, and it's easy to treat as paperwork. It
 isn't: it's the part that decides whether anyone else can rely on the code
-in Parts I to VI. Each piece here answers one plain question. This chapter
-answers "how do we know it still works after the next change?"
+in Parts I to VI. Each chapter here answers one plain question.
 
-This chapter is about the first of those: what "finished" means for a piece
-of yeyo, and the tools that check it on every change. None of it is in
+This chapter answers the first: "how do we know it still works after the
+next change?" It covers what "finished" means for a piece of yeyo, and the
+tools that check it on every change. None of it is in
 `src/`. It lives in `tests/`, in `CONTRIBUTING.md`, and in a handful of
 commands.
 
@@ -500,6 +500,21 @@ the parts this book exists to teach.
 
 `proptest` is a dev-dependency, used only by `cargo test`, so it never
 reaches the built program.
+
+## What to take away
+
+- A module is finished when it handles every input and failure in its own
+  scope. Other protocols and later stages can wait; known gaps inside the
+  scope can't.
+- Tests live in `tests/`, one folder per module and one file per source
+  file, and try to break the code: boundaries, hostile input, and random
+  bytes from `proptest`.
+- Four commands check every change: `cargo fmt`, `cargo clippy` with
+  `-D warnings`, `cargo doc`, and `cargo test --locked`. Each catches what
+  the others miss.
+- Comments explain why, never what. Every dependency is code that runs as
+  root on hostile input, so the list stays lean and the small, central
+  parts are written by hand.
 
 ## Try it
 

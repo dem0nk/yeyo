@@ -235,6 +235,17 @@ the conventions, the test layout, the four commands, where each kind of
 change goes in `src/`, and the release steps from chapter 27, marked as the
 maintainer's.
 
+## What to take away
+
+- One rule, `master` always works, and the rest follows from it: short
+  branches, required checks, pull requests, squash merges.
+- A squash merge puts one commit on `master` with exactly the content the
+  checks ran on.
+- Conventional Commits say what kind of change each commit is, which
+  points straight at the next version number.
+- Anyone can branch, code and test; the maintainer merges and chooses when
+  to release.
+
 ## Try it
 
 1. Write the Conventional Commits message for: a fix to the UDP payload

@@ -564,6 +564,17 @@ where it will be served from, so the links on its 404 page and between its
 pages resolve correctly at that address. And `paths:` gains `book/**`, so a
 change to the book publishes the site too.
 
+## What to take away
+
+- Four places, four readers: `--help` for the flag you forgot, rustdoc for
+  the library, the user guide for how to do a task, this book for how it
+  works. Each links to the others instead of repeating them.
+- As much as possible is checked by tools: tests on the help text, and
+  `missing_docs` with `-D warnings` on every public item.
+- Troubleshooting pages start from the exact error message a user sees.
+- Addresses don't break: old pages redirect to new ones, and `docs.yml`
+  publishes both books to one site.
+
 ## Try it
 
 1. A user on a server with no browser wants to know which display-filter

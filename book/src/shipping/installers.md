@@ -1009,6 +1009,20 @@ stream, which is shown on screen but not passed down a pipeline. `6>&1`
 redirects stream 6 into stream 1, the normal output, so `Out-String` can
 collect the messages into `$out` for `-notmatch` to check.
 
+## What to take away
+
+- An installer turns six manual steps into one command, and each line
+  answers a specific way an install fails on someone else's machine.
+- `curl … | sh` runs the script while it downloads. Calling `main` on the
+  last line means a script cut off mid-download defines functions and does
+  nothing.
+- Both scripts verify the archive against `SHA256SUMS` before installing,
+  use `sudo` only when the folder isn't writable, and update yeyo when run
+  again.
+- `install.ps1` throws instead of exiting, so a failure never closes the
+  window it was piped into.
+- CI runs both scripts for real on every platform they support.
+
 ## Try it
 
 1. Why `curl -f`? What would `sh` run without it on a 404?

@@ -364,6 +364,18 @@ GitHub marks the newest release as **Latest**, and gives it a fixed address,
 newest release. The install scripts use that address, so they never need
 updating for a new version.
 
+## What to take away
+
+- The version number is a message to users: MAJOR for breaking changes,
+  MINOR for features, PATCH for fixes, and no release at all when nothing
+  users download changed.
+- A release is a pushed tag. The `release` job refuses a tag that doesn't
+  match `Cargo.toml`.
+- `SHA256SUMS` proves a download arrived intact. It doesn't prove who made
+  it, because whoever could replace the archives could replace it too.
+- `releases/latest/download/<file>` always points at the newest release,
+  which is why the install scripts never need editing.
+
 ## Try it
 
 1. yeyo is at `0.2.1`. Which version comes next for: a new `-T` flag; a fix

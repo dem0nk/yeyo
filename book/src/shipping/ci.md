@@ -820,6 +820,21 @@ its own pull request.
 files change, and a required check that never runs would block every
 unrelated PR, waiting forever for a result.
 
+## What to take away
+
+- CI runs the checks on every pull request, so nobody has to remember to
+  run them, and builds every platform so a broken build shows up the day
+  it's made.
+- Linux binaries link musl and libpcap statically on Alpine, so one binary
+  runs on any distribution. `file` checks that it really is static.
+- macOS builds both architectures in one job (scarce runners), and
+  `lipo -archs` checks each binary is the one it claims to be.
+- Windows links the C runtime statically (`+crt-static`) so `yeyo.exe`
+  needs no `VCRUNTIME140.dll`, and checks the imports to prove it.
+- Everything CI runs is pinned: actions by commit, images by digest,
+  downloads by checksum. A required check is matched by name, so renaming
+  a job means updating the ruleset.
+
 ## Try it
 
 1. Split `aarch64-pc-windows-msvc` into its parts and say what each means.
