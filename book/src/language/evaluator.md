@@ -79,7 +79,9 @@ every HTTP field reads from there.
 ### Two lifetimes in one struct
 
 `Context` bundles what the evaluator reads: the packet, and the dissected
-HTTP message if any. It has **two lifetime parameters**:
+HTTP message if any. It has **two lifetime parameters**. If that looks
+daunting, know that you can read the rest of the chapter without it; this
+section only explains why two names are more precise than one:
 
 ```text
  Context<'p, 'a>
@@ -204,7 +206,9 @@ handles all of those by asking `values` and checking the list isn't empty.
 
 ### `values` returns a list
 
-A field can have **zero, one or two** values in a packet:
+Why a list, and not a single value? Ask what `tcp.port` is on a packet from
+port 51000 to port 80. It isn't one number; it's two. And on a UDP packet
+it's none. A field can have **zero, one or two** values in a packet:
 
 | Field                   | Values                                  |
 |-------------------------|-----------------------------------------|
@@ -470,6 +474,22 @@ ordering operators at their boundaries (`< 80` false and `<= 80` true for
 port 80), HTTP inside a UDP payload, a later IPv4 fragment (no ports, but
 `ip.proto == tcp` still true), and the combined filter
 `ip.src == 10.0.0.0/8 && (tcp.port == 443 || http.request.method == POST)`.
+
+## What to take away
+
+- The evaluator can't fail: the parser already checked everything. It only
+  looks things up and compares.
+- `eval` mirrors the tree, one arm per node, and `&&`/`||` short-circuit.
+- HTTP is dissected at most once per packet, and only if the filter
+  mentions it.
+- Every field yields a list of zero, one or two values. The two rules then
+  become list rules: none never matches; `==` and friends need *any* value;
+  `!=` needs *all* values to differ.
+- A frame that couldn't be parsed never matches a filter, but is still
+  shown when there's no filter.
+
+That completes the language: about 600 lines that read, check and run a
+filter. Part VI puts the result on screen.
 
 ## Try it
 

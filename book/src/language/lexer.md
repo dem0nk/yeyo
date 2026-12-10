@@ -18,9 +18,11 @@ Each token keeps the **column** where it started, so that any error found
 later, even by the parser, can point at the exact place in what the user
 typed.
 
-A lexer is a loop with a `match` inside. The only subtle parts are knowing
-when one character isn't enough (`!` versus `!=`), and counting columns the
-way the user's terminal does, which is in characters, not bytes.
+If you've never written one, here's the good news: a lexer is a loop with a
+`match` inside, and you could probably write this one from the description
+alone. The only subtle parts are knowing when one character isn't enough
+(`!` versus `!=`), and counting columns the way the user's terminal does,
+which is in characters, not bytes.
 
 ## Tokens
 
@@ -84,6 +86,11 @@ a column and a reason, and writing `Result<Vec<Token>, Error>` reads better
 than spelling out the tuple each time.
 
 ## The main loop
+
+Here's the loop in one sentence before the code: look at the current
+character (and maybe the next), decide which token starts here and how many
+characters it takes, record it, and move past it. Each arm of the `match`
+below is one line of that decision.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/lexer.rs#L26-L84"><code>src/filter/lexer.rs</code></a></p>
 
@@ -411,6 +418,18 @@ fn test_parse_huge_input_err() {
   characters and fails, while a sibling test, `test_parse_length_at_limit_ok`,
   shows 1024 is accepted. 10,000 `!`s fail at the length check, before any
   parsing happens.
+
+## What to take away
+
+- The lexer turns characters into tokens, each with the column where it
+  started, so every later error can point at the right place.
+- It's one loop: look at a character (and at most one more), pick a token
+  and its width, move on.
+- Words aren't classified; the parser decides what a word means. `and`,
+  `or` and `not` become the same tokens as `&&`, `||` and `!`.
+- Columns count `char`s, not bytes, so they match what the user sees.
+- Errors are specific (`expected '=='`) and safe to print, and the length
+  limit caps the work hostile input can cause.
 
 ## Try it
 

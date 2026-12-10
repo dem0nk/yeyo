@@ -183,8 +183,9 @@ into a half-finished stage.
 | `And(Box<Expr>, Box<Expr>)` | two children                    | `a && b`            |
 | `Or(Box<Expr>, Box<Expr>)`  | two children                    | `a \|\| b`          |
 
-`Not`, `And` and `Or` contain other `Expr`s: the type is **recursive**. That
-needs a **`Box`**. Rust must know the size of every type at compile time. An
+Take `!arp`. It's a `Not` holding a `Has(Arp)`. And `!!arp` is a `Not`
+holding a `Not` holding a `Has(Arp)`. So `Not`, `And` and `Or` contain other
+`Expr`s: the type is **recursive**. That needs a **`Box`**. Rust must know the size of every type at compile time. An
 `Expr` that contained an `Expr` directly would contain one that contains
 another, without end, so its size would be infinite. A `Box<Expr>` is a
 pointer to an `Expr` stored on the heap; a pointer has a fixed size, so the
@@ -342,7 +343,9 @@ impl Net {
 
 ### How `contains` works
 
-An IPv4 address is 32 bits, so it can be treated as a `u32`:
+In plain words: an address is in `10.0.0.0/8` if its first 8 bits are the
+same as `10.0.0.0`'s. The code just says that with numbers. An IPv4 address
+is 32 bits, so it can be treated as a `u32`:
 `u32::from(Ipv4Addr)` gives that number. A prefix of length `p` corresponds to
 a **mask** with the top `p` bits set. Two addresses are in the same network
 when they agree on those bits, that is, when they're equal after ANDing both
@@ -493,6 +496,20 @@ the boundary in between: `10.0.0.0/32` must miss `10.0.0.1`, while
 `10.0.0.0/31`, which covers `.0` and `.1`, must hit it. The second test pins
 down the family rule: even the networks that contain *every* address of one
 family contain none of the other.
+
+## What to take away
+
+- The display filter is a small language: fields, comparisons, presence
+  tests, `&&`, `||`, `!` and parentheses.
+- Two rules settle the unclear cases: a missing field never matches, and a
+  two-sided field means "either side" (and `!=` means "neither").
+- Lexer, parser, evaluator. The first two run once at startup and produce
+  every error; only the evaluator runs per packet.
+- The filter becomes an `Expr` tree. It's recursive, so children are boxed.
+- Values are converted and checked while parsing, so the evaluator can never
+  fail. "Parse, don't validate."
+- A CIDR match is "equal after masking the top `p` bits", with
+  `checked_shl` covering `/0`.
 
 ## Try it
 

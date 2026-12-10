@@ -64,6 +64,11 @@ anything.
 per rule, each calling the functions for the rules it's built from. The call
 structure of the parser follows the grammar.
 
+So before reading the code, you can already predict it. There'll be a
+function `or` that calls `and` in a loop, a function `and` that calls `not`
+in a loop, and a function `not` that handles `!`, `(` or a comparison. The
+code below is exactly that, plus three tiny helpers for looking at tokens.
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/parser.rs#L1-L57"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
@@ -234,7 +239,9 @@ parsed the inside, and therefore how the nodes were joined.
 
 ### Bounding the recursion
 
-Each function call uses some memory on the thread's **stack**, the memory
+There's one danger in a parser that calls itself: the input decides how
+deep the calls go. Each function call uses some memory on the thread's
+**stack**, the memory
 that holds function calls' local variables, and the stack is limited, often
 8 MiB (mebibytes) for the main thread. Every `!` and every `(` makes the
 parser call itself once more. A filter of a million `(`s would make a million
@@ -326,7 +333,7 @@ parse: no tokens left                              Ok
 }
 ```
 
-A comparison is read in three steps, each with its own error.
+A comparison is read in four steps, each with its own error.
 
 **1. The field.** The next token must be a `Word`. The let-else pattern
 (chapter 8) reaches into the token: `Some(Token { kind: Kind::Word(name), .. })`
@@ -663,6 +670,19 @@ fn test_parse_many_nots_err() {
   limit. A sibling test, `test_parse_nesting_at_limit_ok`, shows 32 levels
   parse. 1000 `!`s, well within the length limit, are stopped by the depth
   limit after 33 calls, not 1000.
+
+## What to take away
+
+- Write the grammar as layered rules; the layering *is* the precedence. `!`
+  binds tightest, then `&&`, then `||`.
+- Recursive descent: one function per rule, each calling the next. `or` and
+  `and` loop, which groups chains to the left.
+- Parentheses never reach the tree; they only change which function parses
+  what.
+- The input controls recursion depth, so `MAX_DEPTH` caps it, alongside the
+  lexer's length limit.
+- Comparisons are type-checked while parsing: field, operator, value, each
+  with its own error at its own column. `value` and `invalid` are a pair.
 
 ## Try it
 
