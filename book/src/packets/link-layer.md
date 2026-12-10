@@ -5,8 +5,15 @@ parser what comes next. yeyo reads three kinds, chosen by the capture's link
 type (chapter 1): Ethernet, BSD loopback, and raw IP. This chapter covers each,
 starting with Ethernet and the **VLAN tags** that can sit inside it.
 
-The job of every link-layer parser is the same: say how many bytes the link
-header uses, and which network-layer parser should read the rest.
+The job of every link-layer parser is the same, and small: answer two
+questions.
+
+1. How many bytes does the link header use?
+2. Which network-layer parser should read the rest?
+
+Ethernet answers both from fixed offsets, unless VLAN tags push the answer
+further along. Loopback and raw IP barely have a link header at all. That's
+the whole chapter.
 
 ## Ethernet
 
@@ -425,6 +432,38 @@ so the test can compare it with `assert_eq!` without `Packet` needing
 `PartialEq`. The two error tests show the delegation working: neither
 `ip_by_version` nor `layers` has code for these cases, yet each gets the
 exact error the IPv4 parser gives.
+
+## Try it
+
+1. An Ethernet frame's bytes 12–17 are `81 00 20 0a 08 06`. What are the
+   VLAN priority, drop bit and identifier, which EtherType follows, and what
+   is `header_len`?
+2. Why is `tci & 0x1000 != 0` correct in Rust but a bug in C?
+3. A 30-byte frame has `81 00` repeated in every pair of bytes from offset 12
+   to the end. How many tags are parsed before the error, and what is the
+   error?
+4. A Mac and a FreeBSD machine each capture IPv6 on loopback. Why doesn't
+   yeyo care that their family numbers differ?
+5. A 20-byte raw-IP frame starts with `0x55`. Which parser reads it, and what
+   error does the user see?
+
+<details>
+<summary>Answers</summary>
+
+1. TCI `0x200a` = `0010 0000 0000 1010`: priority 1, drop bit 0, identifier
+   10. EtherType `0x0806` (ARP). `header_len` 18.
+2. In Rust, `&` binds tighter than `!=`, so it's `(tci & 0x1000) != 0`. In C,
+   `!=` binds tighter, so it's `tci & (0x1000 != 0)` = `tci & 1`, which tests
+   bit 0.
+3. Four. Tags at offsets 14, 18, 22 and 26 each fit (the last ends exactly
+   at byte 30), and each one's EtherType is `0x8100` again. The fifth, at
+   30, needs 34 bytes: `Truncated { layer: Vlan, needed: 34, got: 30 }`.
+4. yeyo never reads the family field. It skips the 4 bytes and takes the IP
+   version from the first nibble of the IP header.
+5. The version nibble is 5, not 6, so `ip_by_version` sends it to the IPv4
+   parser, which reports `malformed IPv4 header: version 5, expected 4`.
+
+</details>
 
 <div class="next">
 

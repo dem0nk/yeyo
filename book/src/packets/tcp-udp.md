@@ -20,6 +20,11 @@ The two protocols differ in everything else:
 SSH is Secure Shell; QUIC is the transport under HTTP/3, a name rather than an
 abbreviation.)
 
+After IPv4 and IPv6, these two are a relief. TCP's header uses the same
+tricks as IPv4's (a length in 4-byte words, a byte of flags), and UDP's is
+four numbers. The new idea in this chapter is a small one: wrapping the flag
+byte in a type of its own, so code can't ask about the wrong bit.
+
 This chapter covers both parsers, how `layers` cuts out each payload, and the
 `Endpoints` type the rest of yeyo uses to name a conversation.
 
@@ -565,6 +570,34 @@ it has ports.
 `IpHeader::src()` returns an **`IpAddr`**, the standard library's enum of
 `V4(Ipv4Addr)` or `V6(Ipv6Addr)`, so callers handle both IP versions with one
 type.
+
+## Try it
+
+1. Byte 12 of a TCP header is `0x80`. What is `header_len`? And for `0x30`?
+2. Byte 13 is `0x18`. Which flags are set? What does
+   `flags.contains(TcpFlags::SYN)` return?
+3. Why can't code outside `packet::tcp` write `TcpFlags(0x20)`?
+4. A UDP header declares length 4. What does `UdpHeader::parse` return?
+5. A UDP header declares length 20, and `ip_payload` is 15 bytes. How long
+   is the payload?
+6. `endpoints()` lists `Icmp`, `Icmpv6` and `Other` instead of using `_`.
+   What does that buy?
+
+<details>
+<summary>Answers</summary>
+
+1. `0x80 >> 4` = 8, × 4 = 32 bytes. `0x30`: 3 × 4 = 12, below 20, so
+   `Malformed`.
+2. `0x18` = `0x10 | 0x08`: ACK and PSH. `contains(SYN)` is `false`.
+3. The field of `TcpFlags` is private, so its constructor is too. Outside the
+   module, the only values are the named constants and parsed headers.
+4. `Malformed`: "length 4, minimum 8".
+5. 7 bytes: `end = min(20, 15)` = 15, and the payload is `[8..15]`.
+6. If a new `Transport` variant is added, this `match` stops compiling until
+   someone decides whether the new protocol has ports. A `_` would silently
+   return `None` for it.
+
+</details>
 
 <div class="next">
 

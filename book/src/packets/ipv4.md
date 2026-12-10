@@ -7,6 +7,10 @@ or an error. This chapter goes through the header field by field, in the order
 the parser reads it, and then shows how `Packet::parse` uses the result to cut
 out the payload.
 
+IPv4 is where bit-level parsing starts in earnest: nibbles, masks, flags
+packed into the same two bytes as a number. None of it is hard once you've
+seen each operator on its own, so that's how the chapter introduces them.
+
 ## The header
 
 An IPv4 header is 20 bytes of fixed fields, optionally followed by up to 40
@@ -96,14 +100,27 @@ wire format.
 
 ## 10.1 Version and header length
 
-The function's first half makes four checks that decide whether the bytes are
-an IPv4 header at all, and how long that header is.
+The first byte of an IPv4 header looks like the worst part of the chapter: bit
+shifts, masks, a length counted in units that aren't bytes. It's four short
+checks. By the end of this section you'll read `(bytes[0] & 0x0f) as usize * 4`
+as easily as `x + 1`.
 
-### The first byte
+### What the four checks are for
 
-Byte 0 holds two 4-bit fields. A 4-bit field is called a **nibble**. The high
-nibble is the IP **version**, and the low nibble is the **IHL (Internet
-Header Length)**:
+Before yeyo trusts any field, it has to answer two questions:
+
+1. Are these bytes an IPv4 header at all?
+2. How long is the header?
+
+Everything after this section reads fields at fixed offsets. If either answer
+is wrong, every one of those reads is wrong too. So the parser settles both
+first, and gives up early with a precise error if it can't.
+
+### Reading the first byte
+
+Byte 0 holds two numbers, 4 bits each. A 4-bit half of a byte is called a
+**nibble**. The high nibble is the IP **version**; the low nibble is the
+**IHL (Internet Header Length)**:
 
 ```text
  byte 0 = 0x45
@@ -112,41 +129,61 @@ Header Length)**:
        ┌───┬───┬───┬───┬───┬───┬───┬───┐
        │ 0 │ 1 │ 0 │ 0 │ 0 │ 1 │ 0 │ 1 │
        └───┴───┴───┴───┴───┴───┴───┴───┘
-        version = 0b0100 = 4  IHL = 0b0101 = 5
+        version = 4       IHL = 5
 ```
 
-**The version** is 4 for IPv4 and 6 for IPv6. It sits in the same place in
-both, which is what `ip_by_version` relies on (chapter 9): it sends version 6
-to the IPv6 parser and everything else here, so this parser has to reject
-anything that isn't version 4 itself.
+**The version** is 4 for IPv4 and 6 for IPv6, in the same place in both.
+That's what lets `ip_by_version` (chapter 9) peek at it and pick a parser. It
+sends 6 to the IPv6 parser and everything else here, so this parser must
+reject anything that isn't 4.
 
-**The IHL** gives the header's length in 32-bit **words** (4 bytes each), not
-in bytes:
+**The IHL** counts the header in 32-bit **words**, 4 bytes each, not in bytes.
+Multiply by 4 to get bytes:
 
-| IHL  | Header length | What it means                                              |
-|------|---------------|------------------------------------------------------------|
-| 0–4  | 0–16 bytes    | Invalid: the fixed fields alone take 20 bytes              |
-| 5    | 20 bytes      | No options. Almost all traffic                             |
-| 6    | 24 bytes      | 4 bytes of options, e.g. IGMP's Router Alert option        |
-| 15   | 60 bytes      | The largest value 4 bits can hold                          |
+| IHL  | Header length | What it means                                 |
+|------|---------------|-----------------------------------------------|
+| 0–4  | 0–16 bytes    | Invalid: the fixed fields alone take 20 bytes |
+| 5    | 20 bytes      | No options. Almost all traffic                |
+| 6    | 24 bytes      | 4 bytes of options, e.g. Router Alert         |
+| 15   | 60 bytes      | The largest value 4 bits can hold             |
 
-(IGMP, the Internet Group Management Protocol, is how machines join multicast
-groups; its messages carry the Router Alert option.)
+Why words? Four bits only count to 15. Fifteen bytes is too short for the
+fixed fields; fifteen words is 60 bytes, room for 40 bytes of options. It also
+forces the header to a multiple of 4 bytes, which kept the fields after it
+aligned for the hardware IPv4 was designed on.
 
-Counting in words has two consequences:
+**Options** sit between the 20 fixed bytes and the payload. They're rare, and
+we won't decode them: yeyo only needs to know how many bytes to skip. But it
+must skip the right number, or every later field shifts.
 
-- **The range grows.** 4 bits count to 15. As bytes, that would allow only a
-  15-byte header, too short for the fixed fields. As words, it allows 60.
-- **The header is always a multiple of 4 bytes.** Options that don't fill a
-  whole word are padded with zeros. This keeps the 32-bit fields after the
-  header aligned to 4-byte boundaries, which was cheaper for the hardware
-  IPv4 was designed for.
+### Two operators you need first
 
-**Options** are extra fields between the 20 fixed bytes and the payload:
-Record Route, Timestamp, Router Alert and others. They're rare. Many routers
-drop packets that carry them, or process them slowly, so most applications
-never send them. A parser still has to handle them, because one packet with
-options must not shift every later field.
+The code uses two bit operators. Here is each one on its own, before it
+appears in context.
+
+`x >> n` **shifts** the bits of `x` right by `n` places. Bits that fall off
+the right end are gone; zeros come in from the left (for unsigned types such
+as `u8`). Shifting a byte right by 4 leaves just its high nibble:
+
+```text
+0b0100_0101 >> 4  =  0b0000_0100  =  4
+```
+
+`x & m` is **bitwise AND**: a result bit is 1 only where both inputs have a 1.
+The constant `m` is called a **mask**, and it works like a stencil cut to the
+shape of the bits you want. ANDing with `0x0f` (`0b0000_1111`) keeps the low
+nibble and clears the rest:
+
+```text
+  0b0100_0101
+& 0b0000_1111
+= 0b0000_0101  =  5
+```
+
+(`0b` starts a binary literal, as `0x` starts a hexadecimal one. Rust ignores
+the underscores; they're only there to make nibbles visible.)
+
+That's all the bit-twiddling in this section.
 
 ### The code, check by check
 
@@ -171,9 +208,9 @@ impl Ipv4Header {
         }
 ```
 
-**Check 1: at least 20 bytes.** Every later line reads fixed offsets up to
-byte 19. Checking the length once, at the top, guarantees all of them exist.
-Without it, `bytes[0]` on an empty slice would panic.
+**Check 1: at least 20 bytes.** Every later read is at a fixed offset up to
+byte 19. One length check here covers all of them. Without it, `bytes[0]` on
+an empty slice would panic.
 
 ```rust
         let version = bytes[0] >> 4;
@@ -185,22 +222,11 @@ Without it, `bytes[0]` on an empty slice would panic.
         }
 ```
 
-**Check 2: version 4.** `>>` is the **shift-right** operator. It moves every
-bit right by the given number of places. Bits shifted past bit 0 are
-discarded, and for unsigned types such as `u8`, zeros fill in from the left:
+**Check 2: version 4.** The shift from above, nothing more.
 
-```text
-0b0100_0101 >> 4  =  0b0000_0100  =  4
-```
-
-The underscores in `0b0100_0101` are ignored by the compiler; Rust allows them
-in any number literal for readability. `0b` starts a binary literal, as `0x`
-starts a hexadecimal one.
-
-The version is checked **before** the IHL on purpose. If the bytes aren't
-IPv4, the low nibble isn't an IHL, and an error about it would mislead. A
-misrouted IPv6 packet is reported as `version 6, expected 4`, which names the
-real problem.
+The order matters. If the bytes aren't IPv4, the low nibble isn't an IHL, and
+complaining about it would point at the wrong problem. A misrouted IPv6
+packet is reported as `version 6, expected 4`, which names the real one.
 
 ```rust
         let header_len = (bytes[0] & 0x0f) as usize * 4;
@@ -212,32 +238,24 @@ real problem.
         }
 ```
 
-**Check 3: IHL of at least 5.** `&` is **bitwise AND**: each result bit is 1
-only if that bit is 1 in both inputs. ANDing with a **mask**, a constant whose
-1-bits select the bits to keep, clears all the others. `0x0f` is
-`0b0000_1111`, so it keeps the low nibble:
+**Check 3: IHL of at least 5.** Read the first line inside out:
 
-```text
-  0b0100_0101    (0x45)
-& 0b0000_1111    (0x0f)
-= 0b0000_0101    = 5
-```
+1. `bytes[0] & 0x0f`: the mask, giving the IHL (say 5).
+2. `as usize`: convert to `usize`, Rust's type for lengths and indexes.
+3. `* 4`: words to bytes (20).
 
-The parentheses are required. In Rust, `as` binds more tightly than `*`, and
-`*` more tightly than `&`. Without them, `bytes[0] & 0x0f as usize * 4` would
-mean `bytes[0] & ((0x0f as usize) * 4)`: a `u8` ANDed with a `usize`, which
-doesn't compile, because Rust never converts between integer types
-implicitly.
+The parentheses aren't decoration. `as` binds tighter than `*`, and `*`
+tighter than `&`. Without them the line means
+`bytes[0] & ((0x0f as usize) * 4)`: a `u8` ANDed with a `usize`. That doesn't
+compile, because Rust never converts between integer types on its own.
 
-`as usize` converts the `u8` to `usize`, the type Rust uses for lengths and
-indexes. The conversion happens **before** the multiplication. Here the
-largest result, 15 × 4 = 60, would fit in a `u8` anyway, but converting first
-is the habit that matters: in a narrower type, a multiplication can
-**overflow**, where the true result needs more bits than the type has. Debug
-builds panic when that happens, and release builds silently wrap around.
+Converting before multiplying is a habit worth keeping. Here 15 × 4 = 60 fits
+in a `u8` anyway, but in a narrower type a multiplication can **overflow**:
+the true result needs more bits than the type has. Debug builds panic;
+release builds silently wrap.
 
-An IHL below 5 is `Malformed`, not `Truncated`. More capture wouldn't help: a
-header can't be shorter than its own fixed fields.
+A too-small IHL is `Malformed`, not `Truncated`. Capturing more bytes
+wouldn't fix it: no header is shorter than its own fixed fields.
 
 ```rust
         if bytes.len() < header_len {
@@ -249,24 +267,24 @@ header can't be shorter than its own fixed fields.
         }
 ```
 
-**Check 4: all of the header captured.** The header claims `header_len`
-bytes, and check 1 only guaranteed 20. If the options were cut off by the
-snapshot length, the header is valid but incomplete, so the error is
-`Truncated`.
+**Check 4: the whole header captured.** Check 1 guaranteed 20 bytes; the
+header may claim up to 60. If the snapshot length cut the options off, the
+header is fine but incomplete, so this one is `Truncated`.
 
 ### Which input fails which check
 
-| Input                           | Check 1 | Check 2 | Check 3 | Check 4 | Result                         |
-|---------------------------------|---------|---------|---------|---------|--------------------------------|
-| 19 bytes                        | ✗       |         |         |         | `Truncated` needed 20, got 19  |
-| `0x65…`, 20 bytes               | ✓       | ✗       |         |         | `Malformed` version 6          |
-| `0x44…`, 20 bytes               | ✓       | ✓       | ✗       |         | `Malformed` header length 16   |
-| `0x46…`, 20 bytes               | ✓       | ✓       | ✓       | ✗       | `Truncated` needed 24, got 20  |
-| `0x46…`, 24 bytes               | ✓       | ✓       | ✓       | ✓       | header length 24               |
+| Input                | Check 1 | Check 2 | Check 3 | Check 4 | Result                        |
+|----------------------|---------|---------|---------|---------|-------------------------------|
+| 19 bytes             | ✗       |         |         |         | `Truncated` needed 20, got 19 |
+| `0x65…`, 20 bytes    | ✓       | ✗       |         |         | `Malformed` version 6         |
+| `0x44…`, 20 bytes    | ✓       | ✓       | ✗       |         | `Malformed` header length 16  |
+| `0x46…`, 20 bytes    | ✓       | ✓       | ✓       | ✗       | `Truncated` needed 24, got 20 |
+| `0x46…`, 24 bytes    | ✓       | ✓       | ✓       | ✓       | header length 24              |
 
 ### Trace
 
-Input: an IGMP packet, 32 bytes, starting with `0x46`.
+Input: an IGMP (Internet Group Management Protocol) packet, 32 bytes,
+starting with `0x46`.
 
 ```text
 line                              values               result
@@ -717,6 +735,46 @@ The protocol byte says UDP (17), and the 8 data bytes are long enough to be
 read as a UDP header. Only the offset (185 units, 1480 bytes) says they're
 fragment data. The test checks that yeyo believes the offset: the IP header
 is kept, and no transport header is invented from the data.
+
+## Try it
+
+Work these out on paper, then check against the answers.
+
+1. Byte 0 is `0x4f`. What is the header length in bytes?
+2. Byte 0 is `0x60`, and the slice is 40 bytes long. Which check fails, and
+   what's the error?
+3. Byte 0 is `0x47`, and the slice is 24 bytes long. Which check fails?
+4. Someone drops the parentheses and writes `bytes[0] & 0x0f * 4`. It
+   compiles. What does it give for byte `0x45`?
+5. A 60-byte Ethernet frame carries an IPv4 packet with total length 42 and
+   a 20-byte header. How long is `ip_payload`, and what happened to the rest?
+6. Bytes 6–7 are `0x40 0x00`. What are `dont_fragment`, `more_fragments` and
+   `fragment_offset`? And for `0x00 0x01`?
+7. Why does `layers` skip the transport parser when `fragment_offset > 0`,
+   even if the protocol byte says TCP?
+
+<details>
+<summary>Answers</summary>
+
+1. `0x4f & 0x0f` = 15; 15 × 4 = **60 bytes**, the maximum.
+2. Check 2: `Malformed`, `version 6, expected 4`. The length is never looked at.
+3. Check 4: the IHL is 7, so the header claims 28 bytes and only 24 arrived.
+   `Truncated`, needed 28, got 24.
+4. `*` binds tighter than `&`, so it's `0x45 & (0x0f * 4)` = `0x45 & 0x3c`:
+   `0b0100_0101 & 0b0011_1100` = `0b0000_0100` = **4**, where the right answer
+   is 20. Both sides are `u8`, so the compiler has nothing to object to.
+   Precedence bugs don't always announce themselves.
+5. 22 bytes. After the link layer there are 46 bytes, but the declared
+   length is 42, so `datagram_len` returns `min(42, 46)` = 42 and the payload
+   is 42 − 20 = 22. The last 4 bytes are Ethernet padding, dropped.
+6. `0x4000`: don't fragment `true`, more fragments `false`, offset 0. The
+   usual value on modern traffic. `0x0001`: both flags `false`, offset
+   1 × 8 = 8 bytes: the last fragment of a split packet.
+7. Only the first fragment holds the transport header. A later fragment's
+   payload is data from the middle of the original packet, and reading
+   "ports" from it would give garbage.
+
+</details>
 
 <div class="next">
 

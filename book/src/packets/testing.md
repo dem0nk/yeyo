@@ -6,6 +6,11 @@ the network, and every check in it exists because some byte sequence would
 otherwise produce a wrong answer or a crash. Each of those byte sequences
 should be a test.
 
+Testing can feel like a chore you do after the real work. For a parser, the
+tests *are* a large part of the real work: they're the list of every hostile
+input the parser was designed against, written down so it stays defended.
+Most of them follow two short recipes, which this chapter names.
+
 This chapter covers how yeyo's parser tests are built: the helpers that
 construct packets byte by byte, the patterns the tests follow, the tests in
 the documentation, and **property-based testing**, which feeds the parser
@@ -214,7 +219,20 @@ called **fuzzing**.
 
 The property here is rule 5 of the parser contract (chapter 8): **no input
 makes the parser panic.** yeyo uses the `proptest` crate, a dev-dependency
-(chapter 3):
+(chapter 3).
+
+One idea carries the code. A **strategy** describes how to generate values
+of some type.
+`impl Strategy<Value = LinkType>` means "some strategy that produces
+`LinkType`s". The building blocks used here:
+
+| Expression                                      | Generates                                                  |
+|-------------------------------------------------|------------------------------------------------------------|
+| `Just(x)`                                       | always `x`                                                  |
+| `prop_oneof![a, b, c]`                          | a value from one of the strategies, chosen at random        |
+| `any::<u8>()`                                   | any `u8`                                                    |
+| `prop::collection::vec(s, 0..1500)`             | a `Vec` of 0 to 1499 values from strategy `s`               |
+| `any::<prop::sample::Index>()`                  | a position, turned into a valid index by `.index(len)`      |
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/fuzz.rs"><code>tests/packet/fuzz.rs</code></a></p>
 
@@ -268,19 +286,7 @@ proptest! {
 }
 ```
 
-### Strategies
-
-A **strategy** describes how to generate values of some type.
-`impl Strategy<Value = LinkType>` means "some strategy that produces
-`LinkType`s". The building blocks used here:
-
-| Expression                                      | Generates                                                  |
-|-------------------------------------------------|------------------------------------------------------------|
-| `Just(x)`                                       | always `x`                                                  |
-| `prop_oneof![a, b, c]`                          | a value from one of the strategies, chosen at random        |
-| `any::<u8>()`                                   | any `u8`                                                    |
-| `prop::collection::vec(s, 0..1500)`             | a `Vec` of 0 to 1499 values from strategy `s`               |
-| `any::<prop::sample::Index>()`                  | a position, turned into a valid index by `.index(len)`      |
+### Reading the tests
 
 The **`proptest!`** macro turns each function inside it into a test. The
 parameters, written `name in strategy`, are generated fresh for each
@@ -342,6 +348,34 @@ variable, but only when a test uses the default configuration; an explicit
 `with_cases` takes precedence. To fuzz harder for a while, raise the number in
 `with_cases` and run with `cargo test --release`, which makes each case much
 faster.
+
+## Try it
+
+1. Write the "build valid, break one thing" lines for a test that sets a TCP
+   header's data offset to 4.
+2. A UDP length check is written `if (length as usize) <= HEADER_LEN`. Which
+   row of the boundary table catches it?
+3. In the doc test, what do the bytes `0, 10` at offset 24–25 of `bytes`
+   mean?
+4. Why would random bytes alone almost never test the TCP parser?
+5. Why is the cut written `cut.index(bytes.len() + 1)` and not
+   `cut.index(bytes.len())`?
+
+<details>
+<summary>Answers</summary>
+
+1. `let mut bytes = common::tcp(1, 2, 0x10, &[]);` then `bytes[12] = 0x40;`.
+   (Expect `Malformed`: "header length 16, minimum 20".)
+2. UDP, "just inside": a length of exactly 8 (empty payload) would wrongly
+   be rejected.
+3. The UDP length: 10 bytes, 8 of header plus `hi`.
+4. Each layer only hands on to the next if several fields happen to be
+   valid: EtherType `08 00` alone is a 1-in-65,536 chance, before the IPv4
+   version, IHL, lengths and protocol.
+5. `index(n)` gives 0 to `n − 1`. The cut is a length, and every length from
+   0 to the full frame (inclusive) should be possible.
+
+</details>
 
 <div class="next">
 

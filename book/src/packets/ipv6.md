@@ -6,6 +6,12 @@ each naming the one after it. The fixed part is easier to parse than IPv4's.
 The chain is harder: its length isn't known until it has been walked, one
 header at a time.
 
+The chain sounds like a linked list you have to chase through untrusted
+memory. It's simpler than that: every extension header starts with the same
+two bytes, "what comes next" and "how long am I". The parser reads those two
+bytes, skips ahead, and repeats. The care goes into making sure a hostile
+packet can't make it read too far or loop forever.
+
 This chapter covers both, in the order
 [`Ipv6Header::parse`](https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/ipv6.rs)
 reads them, and the IPv6 cases in `datagram_len`.
@@ -515,6 +521,36 @@ fragment header.
 The AH test's 12-byte header also exercises the bound on the walk: with the
 other formula, `(1 + 1) × 8 = 16`, the parser would want 4 bytes that aren't
 there and fail with `Truncated`.
+
+## Try it
+
+1. A routing header's length byte is 2. How many bytes is it? An
+   authentication header's length byte is 4. How many bytes is that?
+2. A fragment header's bytes 2–3 are `0x0b 0x51`. What are the offset in
+   bytes and the more-fragments flag?
+3. The fixed header's next header is 60 (destination options), and that
+   header names 0 (hop-by-hop). What does `parse` return?
+4. A packet has payload length 0 and 1,000 bytes after the link layer. What
+   does `datagram_len` return, and why?
+5. A 104-byte packet is 40 bytes of fixed header followed by 8-byte
+   destination-options headers, each naming 60 again. How many passes run,
+   and how does it end?
+
+<details>
+<summary>Answers</summary>
+
+1. Routing: `(2 + 1) × 8` = 24 bytes. AH: `(4 + 2) × 4` = 24 bytes.
+2. `0x0b51 & 0xfff8` = `0x0b50` = 2896 bytes (362 units). `0x0b51 & 1` = 1:
+   more fragments follow.
+3. `Malformed` on `Ipv6Extension`: "hop-by-hop header at offset 48, must
+   directly follow the IPv6 header".
+4. 1,000. A payload length of 0 means a jumbogram or an offloaded capture,
+   so the captured length is the best information there is.
+5. Eight passes read headers at offsets 40, 48, …, 96, each ending at most at
+   byte 104. The ninth, at offset 104, needs 112 bytes:
+   `Truncated { layer: Ipv6Extension, needed: 112, got: 104 }`.
+
+</details>
 
 <div class="next">
 

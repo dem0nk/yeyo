@@ -2,8 +2,16 @@
 
 Part II ended with a `Frame`: a `Vec<u8>` of captured bytes, the frame's
 length on the wire, and a timestamp. Part III turns those bytes into typed
-headers. This chapter lays the groundwork every parser in the `packet` module
-relies on:
+headers.
+
+This is the chapter where lifetimes appear, and lifetimes are the part of
+Rust people most often give up on. Here they come up for one concrete reason:
+a parsed packet points into the frame's bytes instead of copying them, and
+the compiler has to know the bytes outlive the packet. That's the whole idea.
+Everything else in the syntax is how you write it down.
+
+This chapter lays the groundwork every parser in the `packet` module relies
+on:
 
 - how Rust represents "some bytes I'm looking at" (slices),
 - how a parsed packet can point into the frame's bytes without copying them
@@ -689,6 +697,43 @@ minimum: `Malformed`, which partial mode passes on. Offsets like
 of TCP. The last test checks that on a complete frame the two modes agree
 exactly, so `render::parse` choosing between them can never change how a
 complete packet is shown.
+
+## Try it
+
+1. `bytes` is 10 bytes long. Which of these panic: `bytes[9]`, `bytes[10]`,
+   `bytes[..10]`, `bytes[10..]`, `bytes.get(10)`?
+2. After `if bytes.len() < 20 { return Err(...) }`, is `&bytes[12..20]` safe?
+   Is `bytes[20]`?
+3. Why does `Packet` have a lifetime parameter, but `Ipv4Header` doesn't?
+4. In stage 1, why is `eth.header_len` read into `len` *before*
+   `Link::Ethernet(eth)` is built?
+5. A frame cut by `-s` has a TCP header whose data offset says 4 (16 bytes).
+   What do `parse` and `parse_partial` return?
+6. Rewrite this with let-else:
+
+   ```rust
+   let tcp = match &pkt.transport {
+       Some(Transport::Tcp(tcp)) => tcp,
+       _ => return Err("expected TCP".into()),
+   };
+   ```
+
+<details>
+<summary>Answers</summary>
+
+1. Only `bytes[10]` panics. `bytes[..10]` is the whole slice, `bytes[10..]`
+   is an empty slice at the end (allowed), and `get(10)` returns `None`.
+2. `&bytes[12..20]` is safe: it ends before index 20. `bytes[20]` isn't
+   covered by the check.
+3. `Packet` holds a reference, `payload: &'a [u8]`, into the frame.
+   `Ipv4Header` holds only copied values: numbers, `bool`s and `Ipv4Addr`.
+4. Building `Link::Ethernet(eth)` moves `eth` into the enum, and `eth` can't
+   be used after a move.
+5. Both return `Err(Malformed …)` for TCP. A header shorter than its minimum
+   isn't explained by the cut, so `tolerate` passes it on in both modes.
+6. `let Some(Transport::Tcp(tcp)) = &pkt.transport else { return Err("expected TCP".into()); };`
+
+</details>
 
 <div class="next">
 
