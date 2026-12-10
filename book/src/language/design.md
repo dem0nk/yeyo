@@ -12,9 +12,14 @@ yeyo -r capture.pcap -Y 'http.request.method == POST'
 ```
 
 This is a small programming language, and yeyo has to implement it: read the
-text, check it, and run it against every packet. This part of the book does
-that in three chapters, one per stage. This chapter defines the language and
-the types that represent a filter in memory.
+text, check it, and run it against every packet.
+
+"Implement a language" sounds like a semester of compiler theory. It isn't,
+for a language this size. The whole of `filter/` is about 600 lines, built
+from three ideas you already have: enums, `match`, and functions that call
+themselves. This part of the book does it in three chapters, one per stage.
+This chapter defines the language and the types that represent a filter in
+memory.
 
 ## What the language looks like
 
@@ -488,6 +493,36 @@ the boundary in between: `10.0.0.0/32` must miss `10.0.0.1`, while
 `10.0.0.0/31`, which covers `.0` and `.1`, must hit it. The second test pins
 down the family rule: even the networks that contain *every* address of one
 family contain none of the other.
+
+## Try it
+
+1. For an ARP packet, what do `ip.src == 10.0.0.1` and
+   `ip.src != 10.0.0.1` evaluate to?
+2. A packet goes from `10.0.0.1` to `10.0.0.2`. What do `ip.addr == 10.0.0.1`
+   and `ip.addr != 10.0.0.1` evaluate to?
+3. Does `192.168.1.0/24` contain `192.168.2.5`? Write out the mask.
+4. Why can't `Expr::Not` hold an `Expr` directly instead of a `Box<Expr>`?
+5. Why does `contains` use `checked_shl` instead of `<<`?
+6. What is `uses_http` for `tcp && !(http.host == "a.com")`? And for
+   `tcp.port == 80`?
+
+<details>
+<summary>Answers</summary>
+
+1. Both `false`. A field the packet doesn't have never matches, for `!=` too.
+2. `==`: `true`, one side is `10.0.0.1`. `!=`: `false`; it means *neither*
+   side equals it.
+3. No. The mask is the top 24 bits:
+   `11111111 11111111 11111111 00000000`. The third bytes, 1 and 2, differ.
+4. An `Expr` containing an `Expr` would have infinite size. A `Box` is a
+   fixed-size pointer to a node on the heap.
+5. A `/0` prefix needs a shift by 32 (or 128), the full width, which is an
+   overflow: a panic in debug builds. `checked_shl` returns `None` and the
+   mask becomes 0.
+6. `true`: the `Not` arm recurses and finds `HttpHost`. `false` for
+   `tcp.port == 80`.
+
+</details>
 
 <div class="next">
 

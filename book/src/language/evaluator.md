@@ -6,6 +6,10 @@ takes the tree the parser built and one `Packet`, and answers `true` or
 the evaluator has nothing left that can fail: it only looks things up and
 compares them.
 
+This is the payoff for the work in the last two chapters. Every hard
+decision was made at parse time, so what's left is a recursive function of
+five lines, a lookup per field, and two rules about lists of values.
+
 This chapter covers `Filter::matches`, how each field is read from a packet,
 the comparison rules from chapter 17 in code, and where the renderers call
 it.
@@ -466,6 +470,33 @@ ordering operators at their boundaries (`< 80` false and `<= 80` true for
 port 80), HTTP inside a UDP payload, a later IPv4 fragment (no ports, but
 `ip.proto == tcp` still true), and the combined filter
 `ip.src == 10.0.0.0/8 && (tcp.port == 443 || http.request.method == POST)`.
+
+## Try it
+
+1. A TCP packet goes from port 51000 to port 80. Evaluate `tcp.port != 80`,
+   `tcp.port > 1024` and `tcp.dstport > 1024`.
+2. Evaluate `tcp.port != 80` on a UDP packet.
+3. A request has `Host: example.com` and method `POST`. Evaluate
+   `http.host == "EXAMPLE.com"` and `http.request.method == "post"`.
+4. With the filter `udp && http.host == "a"`, a TCP packet arrives. Does
+   `dissect` run? Does the HTTP comparison run?
+5. With `-Y tcp`, the renderer gets a frame that fails to parse. What does
+   `print_lines` do? And without `-Y`?
+
+<details>
+<summary>Answers</summary>
+
+1. `!=`: `false`, because one port equals 80, and `!=` means neither does.
+   `tcp.port > 1024`: `true` (51000). `tcp.dstport > 1024`: `false` (80).
+2. `false`. A field the packet doesn't have never matches.
+3. `true`: host names ignore case. `false`: methods are case-sensitive.
+4. `dissect` runs: `uses_http` is true, and `matches` dissects before
+   evaluating. The comparison doesn't run: `udp` is false, and `&&`
+   short-circuits.
+5. With `-Y`: it skips the frame, since an unparsed frame has no fields to
+   match. Without `-Y`: it prints the error line for that frame.
+
+</details>
 
 <div class="next">
 

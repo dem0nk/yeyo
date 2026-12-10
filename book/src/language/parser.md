@@ -7,9 +7,15 @@ field, and that each operator makes sense for it. When `parse` returns `Ok`,
 the filter can be evaluated on any packet without another error being
 possible.
 
-This chapter covers the technique yeyo uses, **recursive descent**, how it
-encodes operator precedence, how it stays safe against deeply nested input,
-and how comparisons are checked.
+Parsers have a reputation as the dark heart of compiler courses, full of
+tables and automata. The technique here needs none of that: write the grammar
+as a few lines of rules, then write one ordinary function per rule. Operator
+precedence, the part that seems to need cleverness, falls out of which
+function calls which.
+
+This chapter covers that technique, **recursive descent**, how it encodes
+operator precedence, how it stays safe against deeply nested input, and how
+comparisons are checked.
 
 ## Grammar and precedence
 
@@ -657,6 +663,31 @@ fn test_parse_many_nots_err() {
   limit. A sibling test, `test_parse_nesting_at_limit_ok`, shows 32 levels
   parse. 1000 `!`s, well within the length limit, are stopped by the depth
   limit after 33 calls, not 1000.
+
+## Try it
+
+1. Draw the tree for `!tcp || udp && arp`.
+2. Draw the tree for `tcp.port == 1 && tcp.port == 2 && tcp.port == 3`.
+3. Is `ip.proto > TCP` valid? If so, what's its tree?
+4. What error, at what column, for `ip.dst >= 10.0.0.1`?
+5. What error, at what column, for `icmp.type == 256`?
+6. Without `MAX_DEPTH`, what would `"(".repeat(1000)` + `tcp` do? Why doesn't
+   the 1024-character limit alone prevent it?
+
+<details>
+<summary>Answers</summary>
+
+1. `Or(Not(Has(Tcp)), And(Has(Udp), Has(Arp)))`.
+2. `And(And(Cmp 1, Cmp 2), Cmp 3)`: chains are left-grouped.
+3. Yes. Protocols are ordered, and names are compared ignoring case:
+   `Cmp(IpProto, Gt, Num(6))`.
+4. `'ip.dst' only supports '==' and '!='`, at column 8, the operator.
+5. `'256' is not a number (0-255)`, at column 14, the value.
+6. Recurse 1,000 calls deep. That's within the length limit (1,003
+   characters), and a deeper limit on stack size isn't something the
+   program controls, so the depth needs its own cap.
+
+</details>
 
 <div class="next">
 
