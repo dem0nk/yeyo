@@ -133,6 +133,12 @@ type.
 Each key and value goes through `urldecode`. It's public: `form` uses it, and
 so does the live view's highlighter (below).
 
+Before reading it, do one by hand. Take `x%40y+z`. Walk left to right: `x`
+stays `x`; `%40` is three characters naming one byte, `0x40`, which is `@`;
+`y` stays; `+` is a space; `z` stays. Result: `x@y z`. The function does
+exactly that walk, plus one decision: what to do when a `%` *isn't*
+followed by two hex digits.
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/form.rs#L35-L67"><code>src/dissect/form.rs</code></a></p>
 
 ```rust
@@ -397,6 +403,20 @@ escape. The keys are still marked as written (`pa%73s`), because the marks
 are positions in the original text. The second checks the opposite: keys
 that decode to ordinary words (`name`, `city`) and a broken escape stay
 plain, and the pieces still join back into exactly the input.
+
+## What to take away
+
+- A urlencoded body is `key=value` pairs joined by `&`, with `+` for a
+  space and `%XX` for any byte.
+- `form` only decodes bodies that declare that content type, reads at most
+  64 pairs, and returns owned `String`s, because decoded text doesn't exist
+  in the payload to borrow.
+- `urldecode` decodes bytes first and turns them into text last, so
+  multi-byte characters survive. It never fails.
+- Broken input is shown as it was sent. A sniffer that "fixes" text hides
+  what the user is looking for.
+- The highlighter checks keys both as written and decoded, so `pa%73s`
+  can't hide a password.
 
 ## Try it
 
