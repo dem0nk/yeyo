@@ -7,10 +7,13 @@ first packet sniffer. You can read the whole program at
 [tcpdump.org/other/sniffex.c](https://www.tcpdump.org/other/sniffex.c).
 
 It's about 600 lines, half of them comments, and it does a lot in that space.
-It also trusts every byte it receives, in ways that are easy to miss when
-reading C. This chapter walks through it, finds each place where a bad or
-unusual packet makes it misbehave, and shows which part of yeyo exists
-because of it. Later chapters refer back here.
+You don't need to write C to follow this chapter; you only need to read a few
+lines of it, and each new piece of C is explained before it appears.
+
+The program works. It also trusts every byte it receives, in ways that are
+easy to miss when reading C. This chapter walks through it, finds each place
+where a bad or unusual packet makes it misbehave, and shows which part of
+yeyo exists because of it. Later chapters refer back here.
 
 ## What it does
 
@@ -103,7 +106,12 @@ The fields are listed in the same order, with the same sizes, as the bytes of
 an IPv4 header: `u_char` is 1 byte, `u_short` 2, `struct in_addr` 4. The idea
 is that if a `struct sniff_ip` were placed at the first byte of the IP header,
 each field would line up with the bytes it describes. `got_packet` does
-exactly that:
+exactly that, with one piece of C syntax:
+
+- `(struct sniff_ip*)(packet + 14)` is a **pointer cast**. It takes the
+  address 14 bytes into the packet and tells the compiler to treat it as the
+  address of a `struct sniff_ip`.
+- `ip->ip_len` then reads the `ip_len` field through that pointer.
 
 <p class="source">From <a href="https://www.tcpdump.org/other/sniffex.c"><code>sniffex.c</code></a>, <code>got_packet</code></p>
 
@@ -118,10 +126,7 @@ if (size_ip < 20) {
 }
 ```
 
-`(struct sniff_ip*)(packet + SIZE_ETHERNET)` is a **pointer cast**. It takes
-the address 14 bytes into the packet (`SIZE_ETHERNET` is 14) and tells the
-compiler to treat it as the address of a `struct sniff_ip`. No bytes are
-copied or checked. From then on, `ip->ip_len` reads bytes 16–17 of the packet,
+`SIZE_ETHERNET` is 14. The cast copies nothing and checks nothing. From then on, `ip->ip_len` reads bytes 16–17 of the packet,
 `ip->ip_p` byte 23, and so on.
 
 ```text
@@ -281,6 +286,34 @@ Every piece of `sniffex.c` has a counterpart in yeyo:
 The C program was a good map. It shows every step a sniffer has to take, in
 order. What yeyo adds is mostly *checks*: places where the C program trusts
 the packet, and yeyo doesn't.
+
+## Try it
+
+1. `got_packet` receives `caplen` but never reads it. Name one packet that
+   makes it read past the end of the captured bytes.
+2. Change the filter from `ip` to `ip6`. What does `got_packet` print for an
+   IPv6 packet, and why doesn't it notice?
+3. On a little-endian machine, the two bytes of `ip_len` are `0x05 0xdc`.
+   What does `ip->ip_len` read without `ntohs`, and what is the real length?
+4. Why is reading `ip->ip_src` at byte 26 a problem, even when all the bytes
+   were captured?
+
+<details>
+<summary>Answers</summary>
+
+1. Any packet whose IP total length is larger than what was captured, such as
+   a 64,000-byte TCP segmentation offload packet with a snaplen of 1518. Or an
+   IP header length of 60 in a 40-byte capture.
+2. It parses the IPv6 header as IPv4: the version nibble is 6, but nothing
+   checks it, so the "addresses" and "ports" are whatever bytes sit at the
+   IPv4 offsets. It trusts the filter to have chosen the protocol.
+3. Little-endian reads the low byte first: `0xdc05` = 56,325. The real,
+   big-endian length is `0x05dc` = 1500.
+4. Alignment. The compiler assumes a `struct in_addr` sits at a multiple of 4;
+   26 isn't. That's undefined behaviour in C. x86 tolerates it; some ARM and
+   SPARC processors stop with a bus error.
+
+</details>
 
 <div class="next">
 

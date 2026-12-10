@@ -6,9 +6,17 @@ A packet is cut short, or its bytes make no sense. None of these are bugs in
 yeyo; they're situations it has to report clearly and then either carry on or
 stop cleanly.
 
-This chapter covers how Rust represents failure, yeyo's one error type
-`YeyoError`, how errors travel up to `main`, and why exactly one place in the
-program decides what to print and which exit code to use.
+If you come from languages with exceptions, Rust's error handling looks like
+a lot of ceremony: `Result` everywhere, `?` at the end of lines, `map_err`.
+It's one idea applied consistently: **an error is an ordinary value**,
+returned like any other, that the caller can't ignore.
+
+This chapter follows one error from where it's created to where it's printed:
+
+1. how Rust represents failure,
+2. yeyo's one error type, `YeyoError`,
+3. how errors travel up to `main`,
+4. why exactly one place decides what to print and which exit code to use.
 
 ## Two kinds of failure
 
@@ -214,6 +222,25 @@ library's **`Display`** trait, which defines how a value is written as text
 for users. Anything that implements `Display` can be used with `{}` in
 `format!` and `println!`, and gets a `.to_string()` method.
 
+The trait requires one function. Its signature has three parts worth reading
+before the body:
+
+```rust
+fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result
+```
+
+- **`&self`** is a **reference** to the error being formatted: access to the
+  value without taking ownership of it. The caller still has its error
+  afterwards. Chapter 8 covers references and borrowing properly.
+- **`f: &mut fmt::Formatter<'_>`** is where the text goes. `&mut` is a
+  **mutable reference**: `fmt` may change the formatter, here by writing text
+  into it. The `'_` is a lifetime, covered in chapter 15; it can be ignored
+  for now.
+- **`fmt::Result`** is `Result<(), fmt::Error>`. Writing can fail, because
+  the formatter may be writing somewhere that reports errors, so `fmt` passes
+  any failure on. `()`, the **unit type**, is the type with exactly one value,
+  also written `()`: "nothing to return".
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/error.rs#L119-L176"><code>src/error.rs</code></a> (some arms left out)</p>
 
 ```rust
@@ -249,23 +276,6 @@ impl fmt::Display for YeyoError {
 }
 ```
 
-### Reading the signature
-
-`fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result` is the function
-the `Display` trait requires.
-
-- **`&self`** is a **reference** to the error being formatted: access to the
-  value without taking ownership of it. The caller still has its error
-  afterwards. Chapter 8 covers references and borrowing properly.
-- **`f: &mut fmt::Formatter<'_>`** is where the text goes. `&mut` is a
-  **mutable reference**: `fmt` may change the formatter, here by writing text
-  into it. The `'_` is a lifetime, covered in chapter 15; it can be ignored
-  for now.
-- **`fmt::Result`** is `Result<(), fmt::Error>`. Writing can fail, because
-  the formatter may be writing somewhere that reports errors, so `fmt` passes
-  any failure on. `()`, the **unit type**, is the type with exactly one value,
-  also written `()`: "nothing to return".
-
 ### Patterns that take values out
 
 `match self` checks which variant the error is. In a struct-like pattern,
@@ -291,7 +301,18 @@ indentation at the start of the next line, so the string reads as written.
 
 ### Keeping the terminal safe
 
-One arm does more than fill in values:
+One arm does more than fill in values. It uses three pieces of Rust that work
+together, so here they are first:
+
+- **`expr.chars()`** gives an **iterator** over the string's characters: a
+  value that produces items one at a time.
+- **`.map(|c| ...)`** applies a function to each item. `|c| ...` is a
+  **closure**, a function written inline, with its parameters between the
+  `|` bars. In Rust, `if … else` is an expression that produces a value, so
+  `|c| if c.is_control() { '.' } else { c }` returns either `'.'` or the
+  character itself.
+- **`.collect()`** runs the iterator and gathers the results into a
+  collection. A type annotation, `let expr: String`, tells it which one.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/error.rs#L159-L173"><code>src/error.rs</code></a></p>
 
@@ -320,17 +341,8 @@ screen or change colours. A filter containing `\x1b[2J` would clear the user's
 screen when the error is printed. The filter may also come from a script or a
 file, not from someone typing it.
 
-The code replaces every control character with `.`:
-
-- **`expr.chars()`** gives an **iterator** over the string's characters: a
-  value that produces items one at a time.
-- **`.map(|c| ...)`** applies a function to each item. `|c| if c.is_control()
-  { '.' } else { c }` is a **closure**, a function written inline, with its
-  parameters between the `|` bars. In Rust, `if … else` is an expression that
-  produces a value, so the closure returns either `'.'` or the character
-  itself.
-- **`.collect()`** runs the iterator and gathers the results into a
-  collection. The annotation `let expr: String` tells it which collection.
+The code replaces every control character with `.`, using the three steps
+above.
 
 The new `expr` **shadows** the old one: it's a new variable with the same
 name, and the original is no longer reachable in this arm. That makes it
@@ -671,6 +683,37 @@ file. Getting the filter error proves the order in `run`.
 The last argument to `assert_eq!` and `assert!` is a message printed when the
 assertion fails. Including stderr means a failing test shows what yeyo
 actually said.
+
+## Try it
+
+1. A function needs to report "no TCP header in this packet". Should it
+   return `Result` or `Option`? Why?
+2. A UDP header needs 8 bytes and the capture has 5 left. Which variant, and
+   what does the user see?
+3. Remove `impl From<pcap::Error> for YeyoError`. Which line in
+   `Capture::file` stops compiling, and why?
+4. In `run`, why is it `let stats = feed.finish()?; shown?;` and not
+   `shown?; let stats = feed.finish()?;`?
+5. Write out the types for `.as_deref().map(Filter::parse).transpose()?` when
+   the user passed `-Y 'tcp'`, and when they passed nothing.
+
+<details>
+<summary>Answers</summary>
+
+1. `Option`. A packet without TCP isn't an error; it's a normal absence.
+   `Result` is for failure the caller must deal with.
+2. `Truncated { layer: Layer::Udp, needed: 8, got: 5 }`, shown as
+   `truncated UDP header: needed 8 bytes, got 5`.
+3. `pcap::Capture::from_file(...)?`. The `?` calls `From::from` to turn the
+   `pcap::Error` into a `YeyoError`, and there's no conversion any more.
+   (`utf8(path)?` still compiles; it already returns `YeyoError`.)
+4. If the renderer failed, `shown?` would return at once and the capture would
+   never be stopped, so packets buffered for `-w` would be lost. Finishing
+   first flushes the savefile, then reports the renderer's error.
+5. With `'tcp'`: `Some("tcp")` → `Some(Ok(filter))` → `Ok(Some(filter))` →
+   `Some(filter)`. With nothing: `None` → `None` → `Ok(None)` → `None`.
+
+</details>
 
 <div class="next">
 

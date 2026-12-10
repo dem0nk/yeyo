@@ -1,9 +1,15 @@
 # A Rust project
 
-This chapter covers how yeyo's code is organised on disk and how the pieces
-find each other: Cargo, the package manifest, the split into a library and a
-binary, modules and visibility, and where the tests live. Every later chapter
-relies on this layout, and most of it applies to any Rust project you build.
+A new Rust project throws a lot of vocabulary at you at once: crates,
+packages, modules, `mod.rs`, `pub(super)`, `use crate::`. It's less than it
+looks. There are two questions underneath all of it:
+
+1. **Which files make up the program?** Cargo and the module tree answer it.
+2. **Which code may use which?** Visibility answers it.
+
+This chapter answers both for yeyo, then shows where the tests live. Every
+later chapter relies on this layout, and most of it applies to any Rust
+project you build.
 
 ## Cargo, packages and crates
 
@@ -24,6 +30,9 @@ Libraries published for others to use are also called crates, and they live
 on [crates.io](https://crates.io), Rust's package registry.
 
 ## `Cargo.toml`
+
+`Cargo.toml` is written in **TOML (Tom's Obvious, Minimal Language)**, a
+format for configuration files: `[sections]` containing `key = value` lines.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/Cargo.toml"><code>Cargo.toml</code></a></p>
 
@@ -51,9 +60,6 @@ unicode-width = "0.2.3"
 [dev-dependencies]
 proptest = "1.12.0"
 ```
-
-The file is written in **TOML (Tom's Obvious, Minimal Language)**, a format
-for configuration files: `[sections]` containing `key = value` lines.
 
 ### `[package]`
 
@@ -431,6 +437,35 @@ A **debug build** compiles quickly and includes extra checks, such as
 stopping the program when an integer overflows. A **release build** takes
 longer to compile and runs much faster. Chapter 25 covers `fmt`, Clippy and
 how yeyo's CI runs them.
+
+## Try it
+
+1. Your package has `src/lib.rs` and `src/main.rs`. How many crates is that,
+   and what kind is each?
+2. `Cargo.toml` says `pcap = "2.5.0"`. Can a build pick 2.9.1? 3.0.0? Which
+   file records the version it actually picked?
+3. Where does the compiler look for `pub mod filter;` declared in
+   `src/lib.rs`?
+4. Could `src/render/tui.rs` call `Options::snaplen_bytes`? Could
+   `src/capture/mod.rs`?
+5. Write the `use` line `main.rs` needs for `Ipv4Header`. Why can't the same
+   trick work for `yeyo::render::keywords::Keywords`?
+
+<details>
+<summary>Answers</summary>
+
+1. Two: a library crate (root `lib.rs`) and a binary crate (root `main.rs`),
+   both named `yeyo`.
+2. 2.9.1 yes, it's SemVer-compatible. 3.0.0 never. `Cargo.lock` records the
+   exact choice.
+3. `src/filter/mod.rs`, or `src/filter.rs`. yeyo uses the first.
+4. `tui.rs`: no. `pub(super)` on a function in `capture/options.rs` widens it
+   to `capture` only. `capture/mod.rs`: yes, it *is* the parent.
+5. `use yeyo::packet::ipv4::Ipv4Header;` works because `packet` and `ipv4` are
+   both `pub mod`. `render`'s `keywords` module is private, so that path is
+   closed; the only public path is the re-export, `yeyo::render::Keywords`.
+
+</details>
 
 <div class="next">
 

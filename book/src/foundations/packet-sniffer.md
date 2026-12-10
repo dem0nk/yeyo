@@ -4,10 +4,19 @@ A **packet sniffer** is a program that records the network traffic passing
 through a computer's network interface and shows it to you, one packet at a
 time. tcpdump and Wireshark are the best-known examples, and yeyo is one too.
 
-This chapter covers what a packet is, how one reaches your machine, how the
-operating system lets a program copy it, and what yeyo receives when it does.
-At the end you'll see the first pieces of yeyo's code: the struct that holds
-one captured packet, and the enum that says how to read it.
+Sniffers have a reputation for being deep magic: kernel drivers, raw sockets,
+hex dumps. Most of that is handled for us by one C library. What's left is
+reading bytes in a known order, which is ordinary programming.
+
+This chapter answers four questions, in order:
+
+1. What is a packet?
+2. How does one reach your machine?
+3. How does a program get a copy?
+4. What exactly does that program receive?
+
+The answers turn into yeyo's first two types: the struct that holds one
+captured packet, and the enum that says how to read it.
 
 ## Packets and layers
 
@@ -180,6 +189,19 @@ saying how to read the first header.
 
 ### `Frame`: one captured packet
 
+yeyo needs one value per captured packet that holds the three things libpcap
+delivered: the bytes, the length on the wire and the time. Three pieces of
+Rust are enough to read it:
+
+- A **struct** groups named values, called **fields**, into one type. Each
+  field has a **type**, written after a colon: `len: u32`.
+- **`Vec<u8>`** is a list of bytes. `u8` is an unsigned 8-bit integer, a value
+  from 0 to 255: exactly one byte. A `Vec` (**vector**) is a list that lives on
+  the heap and can be any length.
+- **`Option<T>`** holds either `Some(value)` or `None`. It is how Rust says
+  "this value might be missing", without a null that every piece of code must
+  remember to check.
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/frame.rs#L5-L14"><code>src/capture/frame.rs</code></a></p>
 
 ```rust
@@ -195,24 +217,17 @@ pub struct Frame {
 }
 ```
 
-A **struct** groups named values, called **fields**, into one type. `Frame`
-has three fields, and each has a **type**, written after the colon:
+Field by field:
 
-- **`data: Vec<u8>`** holds the captured bytes. `u8` is an unsigned 8-bit
-  integer, a value from 0 to 255: exactly one byte. `Vec<u8>` is a
-  **vector** of them: a list that lives on the heap and can be any length.
-  `Vec<u8>` is Rust's usual type for "some bytes this value owns". Its
-  length, `data.len()`, is libpcap's `caplen`, so the struct doesn't store
-  `caplen` separately.
+- **`data: Vec<u8>`** holds the captured bytes. `Vec<u8>` is Rust's usual type
+  for "some bytes this value owns". Its length, `data.len()`, is libpcap's
+  `caplen`, so the struct doesn't store `caplen` separately.
 - **`len: u32`** is the length on the wire, an unsigned 32-bit integer
   (0 to about 4.29 billion), the same type libpcap uses for it.
 - **`time: Option<SystemTime>`** is the capture time. `SystemTime` is the
-  standard library's type for a point in time. **`Option<T>`** is a type that
-  holds either `Some(value)` or `None`. It is how Rust represents "this value
-  might be missing", without a special null value that every piece of code
-  must remember to check. A capture file can contain a corrupt timestamp;
-  yeyo stores that as `None` and shows the time as unknown, instead of
-  showing a wrong time.
+  standard library's type for a point in time. A capture file can contain a
+  corrupt timestamp; yeyo stores that as `None` and shows the time as
+  unknown, instead of showing a wrong time.
 
 **`pub`** makes the struct and each field visible outside the module that
 defines it. Without `pub`, other parts of yeyo couldn't read `frame.data`.
@@ -287,6 +302,16 @@ packet itself, so it reads all of them the same way.
 
 ### Turning a DLT number into a `LinkType`
 
+libpcap hands over an `i32`; the packet parser wants a `LinkType`. The
+conversion can fail, because most numbers aren't a link type yeyo reads. Two
+ideas carry the code:
+
+- A **trait** describes an ability a type can have, as a set of functions the
+  type must provide. **`TryFrom<i32>`** is the standard library's trait for
+  "can be built from an `i32`, but building it can fail".
+- A **`Result`** is either `Ok(value)` on success or `Err(error)` on failure.
+  It is how a fallible function returns. Chapter 4 is all about it.
+
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/link.rs#L24-L35"><code>src/packet/link.rs</code></a></p>
 
 ```rust
@@ -304,16 +329,10 @@ impl TryFrom<i32> for LinkType {
 }
 ```
 
-A **trait** describes an ability a type can have, as a set of functions the
-type must provide. **`TryFrom<i32>`** is the standard library's trait for "can
-be built from an `i32`, but building it can fail". `impl TryFrom<i32> for
-LinkType` **implements** that trait for `LinkType`: it provides the
-`try_from` function the trait requires.
-
-`try_from` returns a **`Result`**, which is either `Ok(value)` on success or
-`Err(error)` on failure. The trait lets each implementation choose its error
-type, with the line `type Error = YeyoError;`. `Self` means "the type being
-implemented", here `LinkType`. Chapter 4 is about `Result` and `YeyoError`.
+`impl TryFrom<i32> for LinkType` **implements** the trait for `LinkType`: it
+provides the `try_from` function the trait requires. The trait lets each
+implementation choose its error type, with the line `type Error = YeyoError;`.
+`Self` means "the type being implemented", here `LinkType`.
 
 **`match`** compares a value against a list of **patterns**, top to bottom,
 and runs the code after `=>` for the first pattern that fits:
@@ -409,6 +428,35 @@ This keeps the two stages independent. The capture stage only knows libpcap's
 numbers, and exposes the link type as a plain `i32`. The packet stage only
 knows `LinkType`, and never sees libpcap at all. The conversion between them
 happens in exactly one place, at the boundary between the two stages.
+
+## Try it
+
+1. A 1514-byte frame is captured with a snaplen of 128. What are `caplen`,
+   `len` and `frame.data.len()`?
+2. You run yeyo on a laptop on office Wi-Fi with promiscuous mode on. Will
+   you see a colleague's web traffic? Why or why not?
+3. What does `LinkType::try_from(101)` return? And `LinkType::try_from(14)`?
+4. Why can `LinkType` derive `Copy` but `Frame` can't?
+5. Delete the `other =>` arm from the `match`. What happens, and when?
+
+<details>
+<summary>Answers</summary>
+
+1. `caplen` 128, `len` 1514, `frame.data.len()` 128. `data` holds only what
+   was captured.
+2. No. The Wi-Fi driver hands the operating system only this machine's frames,
+   and seeing others needs monitor mode and the network's keys. Promiscuous
+   mode can't show frames that never arrive.
+3. `Ok(LinkType::Raw)`: 101 is the portable `LINKTYPE_RAW`. 14 is
+   `Err(UnsupportedLinkType(14))`: it's raw IP only on OpenBSD, and yeyo
+   doesn't list it. OpenBSD capture files store 101 instead.
+4. `LinkType` is a small value with no heap data, so copying it is free.
+   `Frame` owns a `Vec<u8>`; copying it means copying every byte, and Rust
+   makes that visible by requiring `.clone()`.
+5. A compile error, before the program ever runs: the `match` is no longer
+   exhaustive, because most `i32` values match no pattern.
+
+</details>
 
 <div class="next">
 
