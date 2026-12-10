@@ -6,10 +6,11 @@ frames of a live capture for later. Files make captures repeatable: a
 problem seen once can be examined again and again, shared with someone else,
 or turned into a test.
 
-After chapter 5 this one is a rest: libpcap does nearly all the work, and a
-`.pcap` file is a 24-byte header followed by the same three numbers per frame
-you met in chapter 1. The one part to read carefully is about **not**
-destroying a file, because that's a mistake that can't be undone.
+After chapter 5 this one is a rest. libpcap does nearly all the work, and a
+`.pcap` file turns out to be something you already know: a 24-byte header,
+then the same three numbers per frame you met in chapter 1. The one part to
+read carefully is about **not** destroying a file, because that's a mistake
+that can't be undone.
 
 In order: the `.pcap` format, reading with `-r`, writing with `-w` without
 overwriting the input, and what a file tells the next stage about frames cut
@@ -248,7 +249,8 @@ Truncation is the danger. `yeyo -r capture.pcap -w capture.pcap` would empty
 `capture.pcap` before reading its first frame, and the capture would be gone.
 So `save_to` refuses when the output is the file being read.
 
-Comparing the two paths as text isn't enough. All of these name the same
+The obvious check is to compare the two paths as text. Try it on a few
+examples, though, and it falls apart quickly. All of these name the same
 file:
 
 ```text
@@ -398,6 +400,20 @@ always fits in `u64`. A frame shorter than it was on the wire goes to
 it goes. Every other frame goes to the strict `parse`.
 
 That's the hand-off to Part III, where those bytes become typed headers.
+
+## What to take away
+
+- A `.pcap` file is a file header (with the link type) followed by one
+  record per frame: timestamp, `caplen`, `len`, bytes.
+- `-r` needs no options and no privileges, which is why every capture test
+  uses files.
+- `-w` saves raw frames before parsing, and refuses to overwrite the file
+  being read. "Same file" is asked of the operating system, not decided by
+  comparing paths as text.
+- The savefile is flushed on every way out: Ctrl+C, `q`, end of file or an
+  error.
+- A frame shorter than its wire length goes to `parse_partial`, so a cut
+  header is shown as far as it goes.
 
 ## Try it
 

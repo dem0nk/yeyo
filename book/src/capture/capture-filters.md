@@ -45,8 +45,25 @@ The machine has two registers, places that hold one number each: the
 | `jset #v jt a jf b`  | if `A & v` is non-zero, go to `a`, else to `b`                          |
 | `ret #n`             | stop; keep `n` bytes of the frame (0 = drop it)                         |
 
-Here is the program libpcap produces for `tcp port 80` on Ethernet, as
-`tcpdump -d` prints it (libpcap 1.10, snaplen 262,144):
+Start with the smallest useful filter, `ip`: keep IPv4 frames, drop the
+rest. On Ethernet it compiles to four instructions:
+
+```text
+(000) ldh      [12]
+(001) jeq      #0x800           jt 2	jf 3
+(002) ret      #262144
+(003) ret      #0
+```
+
+Read it as a sentence. Load the two bytes at offset 12, the EtherType from
+chapter 1. If they equal `0x800`, IPv4, go to 2 and keep the frame;
+otherwise go to 3 and drop it. That's the whole program.
+
+Every capture filter is this same pattern, just longer: load a field,
+compare it, jump. Here is the program libpcap produces for `tcp port 80` on
+Ethernet, as `tcpdump -d` prints it (libpcap 1.10, snaplen 262,144). Don't
+try to read it all at once; the table and the trace after it walk through
+it:
 
 ```text
 (000) ldh      [12]
@@ -299,6 +316,18 @@ kept in `result`. The file is removed, and only then is `result?` returned.
 - **`test_filter_wrong_link_type_err`** opens a file with link type 0
   (loopback) and asks for Ethernet addresses, which libpcap refuses to
   compile.
+
+## What to take away
+
+- A capture filter is compiled once into a tiny BPF program: load a field,
+  compare, jump, and finally keep or drop.
+- It runs before yeyo sees the frame, so dropped frames cost almost nothing,
+  and `-w` saves only what it keeps.
+- BPF can't loop, so it can't walk IPv6 extension headers or look inside
+  HTTP. That's what the display filter, `-Y`, is for.
+- yeyo installs the filter after the capture opens, because the offsets
+  depend on the link type, and turns every failure into a `CaptureFilter`
+  error that quotes your expression.
 
 ## Try it
 
