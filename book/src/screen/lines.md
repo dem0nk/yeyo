@@ -592,7 +592,9 @@ BEL (0x07)   is_hidden (control)     .]0;pwned.
 h i          other                   .]0;pwned.hi
 ```
 
-The output contains no ESC byte, so the terminal sees ordinary text. The
+If you take one thing from this chapter, take this: never print bytes you
+didn't write without passing them through something like `printable`. The
+output contains no ESC byte, so the terminal sees ordinary text. The
 user still sees roughly what was sent, with dots where the controls were,
 which is more useful than dropping them: an unexpected run of dots is itself
 a sign of something unusual.
@@ -655,8 +657,11 @@ that conversion loses precision, but only in digits that `.1` doesn't show.
 ## Wrapping text to a width
 
 The live view draws text into boxes a fixed number of columns wide. Text
-longer than the box has to continue on the next row. That's what `wrap` and
-`wrap_tagged` do:
+longer than the box has to continue on the next row. Wrapping `hello world`
+into a box 4 columns wide gives `hell`, `o wo`, `rld`: fill a row until the
+next character won't fit, then start a new one. That's all `wrap` and
+`wrap_tagged` do; the code is longer only because it keeps colours attached
+and measures width the way a terminal does:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/text.rs#L43-L83"><code>src/render/text.rs</code></a></p>
 
@@ -1028,6 +1033,21 @@ needs `::<u8>`, which names the type parameter explicitly (the `::<>`
 syntax is nicknamed the "turbofish"), because an empty slice gives
 the compiler no way to infer `T`. `1024 * 1024 - 1` is the rounding case
 the 1023.95 threshold exists for.
+
+## What to take away
+
+- yeyo picks the renderer by asking whether stdout is a terminal. No flag,
+  no trait: one `if`.
+- `Lines<W: Write>` writes anywhere, so tests render into a `Vec<u8>` and
+  check the exact text.
+- Edges make it a tool: an untimed packet prints `?`, time going backwards
+  prints a minus sign, and a closed pipe ends quietly.
+- One `summary` line per packet, shared by both renderers, built by walking
+  the layers outside in.
+- Every payload goes through `printable`, which hides control characters,
+  lone CRs and bidirectional overrides, and keeps every real letter.
+- `wrap_tagged` wraps by terminal columns and keeps each piece's tag, so
+  colours survive line breaks.
 
 ## Try it
 

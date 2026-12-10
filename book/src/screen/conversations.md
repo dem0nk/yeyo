@@ -47,7 +47,9 @@ reply     10.0.0.2:80    ─▶ 10.0.0.1:51000   src = server, dst = client
 ```
 
 Both belong to one conversation, so the key that identifies a conversation
-must be the same for both directions.
+must be the same for both directions. How do you make two different pairs
+give the same key? Put them in a fixed order: smaller endpoint first. That's
+the whole trick behind `Key`.
 
 ### `Key`: both directions, one key
 
@@ -531,7 +533,9 @@ wrap and highlight in well under a tick.
 
 ### `trim`: dropping the oldest text
 
-While the stream is over the limit, `trim` removes text from the front:
+The idea is the obvious one, keep the newest 64 KiB, and only one detail
+needs care. While the stream is over the limit, `trim` removes text from the
+front:
 
 - If the whole first chunk is no bigger than the excess, the chunk is
   dropped.
@@ -1390,6 +1394,24 @@ order and counters, preselection, moving and its limits, `Esc` and `f`
 closing it, `q` and Ctrl+C still quitting, the snapshot staying put while
 packets arrive, a `(gone)` row that can't be followed, and drawing it on a
 tiny terminal.
+
+## What to take away
+
+- A conversation's `Key` sorts its two endpoints, so both directions give
+  the same key.
+- Roles come from the first packet seen: SYN means the sender is the
+  client, SYN+ACK means the receiver is. Anything else is a documented
+  guess.
+- Every structure has a hard cap: 128 conversations (evict the quietest, not
+  the oldest) and 64 KiB per stream (drop the oldest text, on a character
+  boundary). That's what keeps memory flat through a port scan.
+- A packet counter, not a clock, orders activity.
+- Following copies the history into the follow itself, so eviction can't
+  delete what the user is reading. A server follow includes connections
+  opened later.
+
+That completes the pipeline: capture, parse, dissect, filter, render. Part
+VII is about everything around the code that makes it a tool.
 
 ## Try it
 

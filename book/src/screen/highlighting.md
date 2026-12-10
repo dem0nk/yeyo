@@ -512,8 +512,12 @@ marked: the keyword inside the key is highlighted too.
 
 ## Laying keywords over the marks
 
-The keywords are found in the whole text, independently of the structure,
-and then laid over the pieces:
+So far each byte has one mark from the structure. Keywords are a second,
+independent layer: think of the pieces as a row of coloured segments, and
+each keyword hit as a range to repaint yellow. Where a hit falls inside a
+segment, that segment is cut into up to three parts. The keywords are found
+in the whole text, independently of the structure, and then laid over the
+pieces:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/highlight.rs#L105-L136"><code>src/render/highlight.rs</code></a></p>
 
@@ -638,8 +642,10 @@ Aho-Corasick algorithm (named after Alfred Aho and Margaret Corasick, who
 published it in 1975), which finds every occurrence of **many** words in a
 text in **one** pass over the text.
 
-The simple way to find 1000 keywords in a payload is to search for each one
-in turn: 1000 passes over the text. The matcher instead builds, once, an
+You don't need to know how it works inside to use it; yeyo only calls two
+of its methods. But the idea is short enough to sketch. The simple way to
+find 1000 keywords in a payload is to search for each one in turn: 1000
+passes over the text. The matcher instead builds, once, an
 automaton (a state machine) from all the words together. Its states are the
 prefixes of the words, so words that start the same way share states:
 
@@ -1553,6 +1559,21 @@ fn test_keywords_file_size_boundary_ok() -> Result<(), Box<dyn Error>> {
 
 The test helper `file_err` (not shown) also asserts, for every failing file,
 that the keywords are unchanged afterwards.
+
+## What to take away
+
+- `marks` says *what* each piece of text is; the view alone decides colours.
+- One promise above all: the pieces join back into exactly the input. The
+  highlighter can colour text, never change or hide it.
+- Pieces are byte ranges until the end. `push` drops empty ones and merges
+  neighbours, which is what makes the promise easy to keep.
+- A small state machine follows HTTP's shape line by line: start line,
+  headers, blank line, body. Secret headers and form values whose key holds a
+  keyword (raw or percent-decoded) are marked `Secret`.
+- Keyword hits are laid over the structural marks in one merge-like pass.
+  Aho-Corasick finds any number of keywords in one scan.
+- Keyword lists are checked word by word, bounded at every edge, and added
+  all or nothing.
 
 ## Try it
 
