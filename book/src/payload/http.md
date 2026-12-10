@@ -5,6 +5,12 @@ TCP packet to port 80, those bytes are often an HTTP request or response, in
 plain text. The `dissect` module recognises them and picks out the parts a
 user wants to see or filter on: the method, the path, the `Host` header.
 
+After Part III, this is a change of pace: the input is text, not bit fields.
+The hard part moves too. Packet parsers had to avoid reading too far; this
+one has to avoid *believing* too much, because most payloads aren't HTTP, and
+a loose parser would find requests in random bytes. Every check below exists
+to say "no" correctly.
+
 This chapter covers what HTTP/1.x looks like on the wire, the types that
 represent a parsed message, the parser and its helpers, and who uses the
 result.
@@ -702,6 +708,38 @@ in one test crate can share helpers like any modules.
 - **The header cap** sends 1000 headers. Exactly 64 are kept, the 64th is
   `X-63` (counting from 0), and the body is still found after all 1000: the
   loop keeps reading lines after the cap, it just stops storing them.
+
+## Try it
+
+1. Which of these does `dissect` recognise, and why not the others?
+   `GET /a HTTP/1.1\r\n\r\n`, `get /a HTTP/1.1\r\n\r\n`,
+   `GET /a HTTP/1.1\n\n`, `HTTP/1.1 200\r\n\r\n`, `HTTP/1.1 2000 OK\r\n\r\n`.
+2. A payload ends `…\r\nHost: a.com` with no line ending. What does
+   `host()` return?
+3. What value does `header("Host: example.com:8080")` produce?
+4. Why does `parse` return `Option` and not `Result`?
+5. `body()` returns `&'a [u8]` but `headers()` returns `&[Header<'a>]`. Which
+   can a caller keep after dropping the `Http`?
+6. Why is the `headers.len() < MAX_HEADERS` check first in the let chain, and
+   why does the loop keep reading lines after the cap?
+
+<details>
+<summary>Answers</summary>
+
+1. Recognised: the first (normal), the third (bare LF is accepted) and the
+   fourth (a response without a reason phrase). Not: `get` (methods are
+   case-sensitive) and `2000` (status must be exactly three digits).
+2. `None`. The last line has no `\n`, so `next_line` never returns it.
+3. `Header { name: "Host", value: "example.com:8080" }`: the split is at the
+   first colon, and the value is trimmed.
+4. "Not HTTP" is a normal answer for most payloads, not a failure anyone
+   needs to fix.
+5. The body. It borrows the payload (`'a`). The headers slice borrows the
+   `Http`'s own `Vec`, although each `Header` inside points into the payload.
+6. First, so once 64 are stored, `header(line)` isn't even called. The loop
+   continues because the body starts after the empty line, wherever that is.
+
+</details>
 
 <div class="next">
 
