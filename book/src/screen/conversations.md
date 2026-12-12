@@ -24,7 +24,7 @@ A TCP connection, or an exchange of UDP datagrams, is identified by four
 values plus the protocol: the two IP addresses and the two ports. Chapter 12
 introduced `Endpoints`, which a TCP or UDP packet provides:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L92-L101"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L92-L101"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 /// Protocol and socket addresses of a TCP or UDP packet.
@@ -53,7 +53,7 @@ the whole trick behind `Key`.
 
 ### `Key`: both directions, one key
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/conversations.rs#L7-L44"><code>src/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/conversations.rs#L7-L44"><code>src/render/conversations.rs</code></a></p>
 
 ```rust
 // Bounds memory when scanning traffic opens many short-lived connections.
@@ -121,7 +121,7 @@ around constantly. Its fields are private, so a `Key` can only be made with
 
 ## `Conversation` and roles
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/conversations.rs#L122-L167"><code>src/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/conversations.rs#L122-L167"><code>src/render/conversations.rs</code></a></p>
 
 ```rust
 /// One conversation: its roles, counters and recent text.
@@ -181,7 +181,7 @@ can't change a conversation's counters or roles. `first_seen` and
 The roles are decided once, from the first packet yeyo sees of the
 conversation:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/conversations.rs#L255-L266"><code>src/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/conversations.rs#L255-L266"><code>src/render/conversations.rs</code></a></p>
 
 ```rust
 fn roles(packet: &Packet<'_>, endpoints: Endpoints) -> (SocketAddr, SocketAddr) {
@@ -232,7 +232,7 @@ as ECE may be set too, which is still a SYN+ACK.
 
 ## `Conversations`: a bounded table
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/conversations.rs#L169-L253"><code>src/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/conversations.rs#L169-L253"><code>src/render/conversations.rs</code></a></p>
 
 ```rust
 /// The most recent TCP/UDP conversations, at most 128; the quietest is dropped first.
@@ -414,7 +414,7 @@ sort, the picker's order would change from run to run.
 Each conversation keeps its recent payload text, and the view keeps one more
 for the live stream box:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/stream.rs#L1-L91"><code>src/render/stream.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/stream.rs#L1-L91"><code>src/render/stream.rs</code></a></p>
 
 ```rust
 use std::collections::VecDeque;
@@ -564,7 +564,7 @@ above the limit with no chunks) without an `unwrap`.
 
 The view can follow two kinds of thing:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/conversations.rs#L46-L120"><code>src/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/conversations.rs#L46-L120"><code>src/render/conversations.rs</code></a></p>
 
 ```rust
 /// What the stream box is following.
@@ -707,7 +707,7 @@ The pop-up is 80% of the screen wide and as tall as its rows plus the
 border, centred; `Clear` blanks the area under it first. The cursor is on
 the first client's conversation, which the latest packet belongs to.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/picker.rs#L9-L83"><code>src/render/picker.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/picker.rs#L9-L83"><code>src/render/picker.rs</code></a></p>
 
 ```rust
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -824,7 +824,7 @@ row, so rows don't shift sideways when the selection moves.
 
 The parts of `tui.rs` that start, stop and feed a follow:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L450-L486"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L454-L490"><code>src/render/tui.rs</code></a></p>
 
 ```rust
     fn clear_stream(&mut self) {
@@ -873,7 +873,7 @@ The parts of `tui.rs` that start, stop and feed a follow:
 `&Conversation` and returns a `Target`. The key handler passes one of the two
 constructors:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L214-L215"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L218-L219"><code>src/render/tui.rs</code></a></p>
 
 ```rust
                 KeyCode::Enter => self.follow_selected(Target::connection),
@@ -926,7 +926,7 @@ new stream starts at its newest text.
 
 ### The filter bar
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L364-L395"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L368-L399"><code>src/render/tui.rs</code></a></p>
 
 ```rust
     fn follow_spans(&self) -> Vec<Span<'static>> {
@@ -1000,7 +1000,7 @@ packet and payload boxes.
 
 ## Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/conversations.rs#L11-L65"><code>tests/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/conversations.rs#L11-L65"><code>tests/render/conversations.rs</code></a></p>
 
 ```rust
 fn tcp(src: ([u8; 4], u16), dst: ([u8; 4], u16), flags: u8, payload: &[u8]) -> Vec<u8> {
@@ -1067,7 +1067,7 @@ and a port: the standard library implements `From<([u8; 4], u16)>` for
 message, so a missing entry fails the test with a readable reason, without
 `unwrap`.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/conversations.rs#L78-L122"><code>tests/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/conversations.rs#L78-L122"><code>tests/render/conversations.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1122,7 +1122,7 @@ One test per row of the roles table. The UDP test documents the guess: the
 second SYN from the other side, and checks the roles don't change after the
 first packet: `or_insert_with` doesn't run the closure again.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/conversations.rs#L139-L182"><code>tests/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/conversations.rs#L139-L182"><code>tests/render/conversations.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1184,7 +1184,7 @@ The huge-payload test passes the text separately from the packet bytes
 (`record` takes both), so it can test a 200,000-byte text without building a
 200,000-byte packet, which IPv4 couldn't hold anyway.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/conversations.rs#L270-L312"><code>tests/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/conversations.rs#L270-L312"><code>tests/render/conversations.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1239,7 +1239,7 @@ first: `matching` sorts by `first_seen`, not `last_active`.
 
 The stream's cap is tested at its edges:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/stream.rs#L55-L95"><code>tests/render/stream.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/stream.rs#L55-L95"><code>tests/render/stream.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1297,7 +1297,7 @@ fn test_stream_trim_respects_char_boundaries_ok() {
 
 The view-level tests drive following through keys:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/tui.rs#L676-L691"><code>tests/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/tui.rs#L677-L692"><code>tests/render/tui.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1324,7 +1324,7 @@ newer conversations arrived). The followed stream still holds `x`, and when
 the server replies, the conversation is recorded again as a new entry; the
 target matches its key, and `y` is appended.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/tui.rs#L645-L674"><code>tests/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/tui.rs#L646-L675"><code>tests/render/tui.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1364,7 +1364,7 @@ copy, and the live stream still has all three texts after `f` returns to
 live; clearing the live stream leaves each conversation's own history, which
 a later follow copies.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/tui.rs#L998-L1012"><code>tests/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/tui.rs#L999-L1013"><code>tests/render/tui.rs</code></a></p>
 
 ```rust
 #[test]

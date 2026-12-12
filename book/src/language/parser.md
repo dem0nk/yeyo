@@ -69,7 +69,7 @@ function `or` that calls `and` in a loop, a function `and` that calls `not`
 in a loop, and a function `not` that handles `!`, `(` or a comparison. The
 code below is exactly that, plus three tiny helpers for looking at tokens.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/parser.rs#L1-L57"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/parser.rs#L1-L57"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
 use super::lexer::{Error, Kind, Token};
@@ -164,7 +164,7 @@ unused token: "expected '&&', '||' or end of filter".
 
 ### One function per level
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/parser.rs#L59-L104"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/parser.rs#L59-L104"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
     // Precedence, loosest first: '||', then '&&', then '!' and parentheses.
@@ -279,7 +279,7 @@ parse: no tokens left                              Ok
 
 ## Comparisons
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/parser.rs#L106-L154"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/parser.rs#L106-L154"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
     fn comparison(&mut self) -> Result<Expr, Error> {
@@ -367,10 +367,10 @@ converts it to the field's type, and `invalid` explains a failure.
 
 ### Fields and their types
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/parser.rs#L156-L214"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/parser.rs#L156-L225"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
-const FIELDS: [(&str, Field); 21] = [
+const FIELDS: [(&str, Field); 29] = [
     ("ip", Field::Ip),
     ("ip.src", Field::IpSrc),
     ("ip.dst", Field::IpDst),
@@ -392,6 +392,15 @@ const FIELDS: [(&str, Field); 21] = [
     ("http", Field::Http),
     ("http.request.method", Field::HttpMethod),
     ("http.host", Field::HttpHost),
+    ("dns", Field::Dns),
+    ("dns.qry.name", Field::DnsQryName),
+    ("dns.flags.response", Field::DnsResponse),
+    ("dns.a", Field::DnsA),
+    ("dns.aaaa", Field::DnsAaaa),
+    ("tls", Field::Tls),
+    ("tls.sni", Field::TlsSni),
+    // Wireshark's name for the same field, so its filters work unchanged.
+    ("tls.handshake.extensions_server_name", Field::TlsSni),
 ];
 
 fn field(name: &str) -> Option<Field> {
@@ -416,9 +425,11 @@ fn kind(field: Field) -> Type {
         | Field::Arp
         | Field::Icmp
         | Field::Icmpv6
-        | Field::Http => Type::Presence,
-        Field::IcmpType | Field::Icmpv6Type => Type::Byte,
-        Field::IpSrc | Field::IpDst | Field::IpAddr => Type::Address,
+        | Field::Http
+        | Field::Dns
+        | Field::Tls => Type::Presence,
+        Field::IcmpType | Field::Icmpv6Type | Field::DnsResponse => Type::Byte,
+        Field::IpSrc | Field::IpDst | Field::IpAddr | Field::DnsA | Field::DnsAaaa => Type::Address,
         Field::IpProto => Type::Protocol,
         Field::TcpPort
         | Field::TcpSrcPort
@@ -426,7 +437,7 @@ fn kind(field: Field) -> Type {
         | Field::UdpPort
         | Field::UdpSrcPort
         | Field::UdpDstPort => Type::Port,
-        Field::HttpMethod | Field::HttpHost => Type::Text,
+        Field::HttpMethod | Field::HttpHost | Field::DnsQryName | Field::TlsSni => Type::Text,
     }
 }
 ```
@@ -437,6 +448,12 @@ however the field was found. `map_or("?", …)` supplies a fallback that can't
 happen in practice, since every `Field` is in the table, without an `expect`
 in non-test code.
 
+Two names lead to one field. `tls.handshake.extensions_server_name` is
+Wireshark's name for what yeyo calls `tls.sni`, listed so that a filter
+copied from Wireshark works unchanged. That's why the table has 29 names for
+28 fields. `name_of` returns the first match, so an error message always
+says `tls.sni`.
+
 Field names are **case-sensitive**: `TCP` is an unknown field.
 
 `kind` lists every variant explicitly, without a `_` arm. Adding a new
@@ -445,7 +462,7 @@ the same reasoning as `endpoints()` in chapter 12.
 
 ### Values
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/parser.rs#L216-L266"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/parser.rs#L227-L277"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
 fn value(kind: &Type, text: &str) -> Option<Value> {
@@ -528,7 +545,7 @@ type, and the annotation selects the `IpAddr` parser.
 The parser tests compare whole trees, built with small helpers, so a test
 reads like the tree it expects:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/filter/parser.rs#L1-L127"><code>tests/filter/parser.rs</code></a> (some tests left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/parser.rs#L1-L127"><code>tests/filter/parser.rs</code></a> (some tests left out)</p>
 
 ```rust
 fn tree(expr: &str) -> Result<Expr, YeyoError> {
@@ -600,7 +617,7 @@ second assertion.
 The error tests use `rejected` from chapter 19 and cover each error in this
 chapter at its column:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/filter/parser.rs#L225-L345"><code>tests/filter/parser.rs</code></a> (some tests left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/parser.rs#L225-L345"><code>tests/filter/parser.rs</code></a> (some tests left out)</p>
 
 ```rust
 #[test]

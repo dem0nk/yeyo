@@ -41,7 +41,7 @@ files use a different one, `multipart/form-data`; APIs usually send JSON
 
 ## The code
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/form.rs"><code>src/dissect/form.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/form.rs"><code>src/dissect/form.rs</code></a></p>
 
 ```rust
 use super::Http;
@@ -139,7 +139,7 @@ stays `x`; `%40` is three characters naming one byte, `0x40`, which is `@`;
 exactly that walk, plus one decision: what to do when a `%` *isn't*
 followed by two hex digits.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/form.rs#L35-L67"><code>src/dissect/form.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/form.rs#L35-L67"><code>src/dissect/form.rs</code></a></p>
 
 ```rust
 /// Decodes one urlencoded key or value: `+` becomes a space and `%XX` the byte
@@ -253,7 +253,7 @@ request lines and bodies whose `Content-Type` is missing. It has to mark
 **positions in the text on screen**, so it can't use `form`, which returns
 decoded copies. It uses `urldecode` instead, for one check:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/highlight.rs#L220-L223"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L220-L223"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 // A key such as `pa%73s` only shows its keyword once decoded.
@@ -278,7 +278,7 @@ urlencoded and returning the decoded pairs.
 
 ## Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/dissect/form.rs"><code>tests/dissect/form.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/dissect/form.rs"><code>tests/dissect/form.rs</code></a></p>
 
 ```rust
 use crate::http::parsed;
@@ -378,7 +378,7 @@ fn test_urldecode_broken_escapes_kept_ok() {
 ```
 
 And the highlighter's use of it is tested where the highlighter is, in
-[`tests/render/highlight.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/highlight.rs):
+[`tests/render/highlight.rs`](https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/highlight.rs):
 
 ```rust
 #[test]

@@ -70,7 +70,7 @@ it, nothing reaches the program until you press Enter, and Ctrl+C (the
 Control key with C) stops the program. A full-screen program needs the
 opposite. `show_tui` sets that up, runs the view, and puts everything back:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L597-L627"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L601-L631"><code>src/render/tui.rs</code></a></p>
 
 ```rust
 /// Runs the live view until the user quits.
@@ -152,7 +152,7 @@ raw mode may already be on even though the function failed.
 
 `output` turns any `io::Error` into yeyo's error:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L666-L668"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L686-L688"><code>src/render/tui.rs</code></a></p>
 
 ```rust
 fn output(e: io::Error) -> YeyoError {
@@ -162,7 +162,7 @@ fn output(e: io::Error) -> YeyoError {
 
 ## The loop
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L26-L28"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L27-L29"><code>src/render/tui.rs</code></a></p>
 
 ```rust
 const TICK: Duration = Duration::from_millis(100);
@@ -170,7 +170,7 @@ const TICK: Duration = Duration::from_millis(100);
 const MAX_FRAMES_PER_TICK: usize = 10_000;
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L629-L664"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L633-L684"><code>src/render/tui.rs</code></a></p>
 
 ```rust
 fn run(
@@ -180,8 +180,9 @@ fn run(
     filter: Option<&Filter>,
     mut view: View,
 ) -> Result<(), YeyoError> {
+    let mut dissector = Dissector::new();
     loop {
-        drain(feed, link_type, filter, &mut view);
+        drain(feed, link_type, filter, &mut dissector, &mut view);
         terminal.draw(|frame| view.draw(frame)).map_err(output)?;
         if event::poll(TICK).map_err(output)?
             && let Event::Key(key) = event::read().map_err(output)?
@@ -192,15 +193,30 @@ fn run(
     }
 }
 
-fn drain(feed: &Feed, link_type: LinkType, filter: Option<&Filter>, view: &mut View) {
+fn drain(
+    feed: &Feed,
+    link_type: LinkType,
+    filter: Option<&Filter>,
+    dissector: &mut Dissector,
+    view: &mut View,
+) {
     for _ in 0..MAX_FRAMES_PER_TICK {
         match feed.try_recv() {
-            Ok(frame) => match (super::parse(link_type, &frame), filter) {
-                (Ok(packet), Some(filter)) if !filter.matches(&packet) => {}
-                (Ok(packet), _) => view.packet(frame.len, &packet),
-                (Err(_), Some(_)) => {}
-                (Err(e), None) => view.bad(frame.len, &e),
-            },
+            Ok(frame) => {
+                let parsed = super::parse(link_type, &frame);
+                // Every packet goes through the dissector, shown or not, so hellos
+                // split across segments are joined.
+                let app = parsed
+                    .as_ref()
+                    .ok()
+                    .and_then(|packet| dissector.dissect(packet));
+                match (parsed, filter) {
+                    (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => {}
+                    (Ok(packet), _) => view.packet(frame.len, &packet, app.as_ref()),
+                    (Err(_), Some(_)) => {}
+                    (Err(e), None) => view.bad(frame.len, &e),
+                }
+            }
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
                 view.end();
@@ -243,6 +259,13 @@ shows `ended`. The loop keeps running so the user can still scroll and read
 before pressing `q`; `try_recv` keeps returning `Disconnected`, which costs
 nothing.
 
+Before the `match`, every packet that parsed goes through `dissector`, the
+one `Dissector` (chapter 17) that `run` creates and keeps for the whole
+capture. It must see every packet, shown or not, because a ClientHello split
+across segments is only recognised on the packet that completes it. What it
+finds, `app`, goes to the filter through `matches_app` and to `view.packet`,
+which adds a DNS or TLS name to the packet line.
+
 **Why at most 10,000 frames.** The channel holds at most 4096 frames, but
 the capture thread refills it while `drain` empties it. On a busy network,
 an uncapped `drain` could keep finding frames and never return, and the
@@ -284,7 +307,7 @@ restores what it can and returns it.
 
 The view keeps everything it shows in one struct:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L58-L101"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L59-L102"><code>src/render/tui.rs</code></a></p>
 
 ```rust
 /// What the key handler wants the loop to do next.
@@ -382,7 +405,7 @@ or "keep going".
 
 ### Building a view
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L103-L122"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L104-L123"><code>src/render/tui.rs</code></a></p>
 
 ```rust
 impl View {
@@ -419,9 +442,10 @@ options it doesn't care about.
 
 Both filter texts go through `one_line`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L593-L595"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L596-L599"><code>src/render/tui.rs</code></a></p>
 
 ```rust
+// Filter text is user input; sanitize it like payloads and keep it to one row.
 fn one_line(expr: &str) -> String {
     printable(expr.as_bytes()).replace('\n', " ")
 }
@@ -432,19 +456,16 @@ anything there, including escape sequences or line breaks. `printable`
 (chapter 22) hides the control characters; `replace` turns line breaks into
 spaces so a filter can't push the filter bar's second row off the box.
 
-The comment that explains this, "Filter text is user input; sanitize it like
-payloads and keep it to one row", is at line 537 in v0.2.1, above
-`list_width`, where it doesn't belong. It describes `one_line`. It has since
-been moved above `one_line` on the main branch (#11); the code itself was
-always right.
-
 ### Packets into state
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L124-L183"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L125-L187"><code>src/render/tui.rs</code></a></p>
 
 ```rust
     /// Shows a packet and records it into its conversation; ignored while paused.
-    pub fn packet(&mut self, len: u32, packet: &Packet<'_>) {
+    ///
+    /// `app` is what was dissected from the packet; a DNS or TLS name is added to
+    /// its summary line.
+    pub fn packet(&mut self, len: u32, packet: &Packet<'_>, app: Option<&App<'_>>) {
         self.packets += 1;
         if self.paused {
             return;
@@ -473,7 +494,7 @@ always right.
             _ => theme::OTHER,
         };
         self.latest = Some(Line::from(vec![
-            Span::styled(summary(packet), style),
+            Span::styled(summary(packet, app), style),
             Span::styled(format!(" len {len}"), theme::MUTED),
         ]));
         self.latest_key = key;
@@ -537,6 +558,8 @@ latest, latest_key, payload ◀── this packet
   UDP and ARP, and a fourth for the rest. The guard
   `_ if packet.arp().is_some()` is needed because ARP isn't a `Transport`:
   it's stored as the network layer, `Network::Arp` (chapter 13).
+- **The packet line's text** is `summary(packet, app)` (chapter 22), the same
+  summary the plain lines print, so a DNS or TLS name appears in both.
 
 `Line` and `Span` are ratatui's styled text: a `Span` is a piece of text with
 one `Style`, and a `Line` is a row made of spans. `Line<'static>` owns its
@@ -549,7 +572,7 @@ followed conversation.
 
 ## Keys
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L185-L236"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L189-L240"><code>src/render/tui.rs</code></a></p>
 
 ```rust
     /// Handles a key press.
@@ -635,7 +658,7 @@ to the end of the block.
 
 ## Drawing
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L238-L282"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L242-L286"><code>src/render/tui.rs</code></a></p>
 
 ```rust
     /// Draws the whole view into `frame`.
@@ -740,7 +763,7 @@ The pop-ups are drawn last, so they appear on top.
 
 Every colour is a named constant in `theme.rs`. Some of them:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/theme.rs#L17-L30"><code>src/render/theme.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/theme.rs#L17-L30"><code>src/render/theme.rs</code></a></p>
 
 ```rust
 pub(super) const TCP: Style = Style::new().fg(Color::LightCyan);
@@ -759,7 +782,7 @@ pub(super) const CLIENT: Style = Style::new().fg(Color::Indexed(180));
 pub(super) const SERVER: Style = Style::new().fg(Color::Indexed(110));
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/theme.rs#L45-L51"><code>src/render/theme.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/theme.rs#L45-L51"><code>src/render/theme.rs</code></a></p>
 
 ```rust
 pub(super) fn panel(title: &str) -> Block<'static> {
@@ -789,7 +812,7 @@ Changing it changes every box.
 
 ### The filter bar and the keywords box
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L284-L314"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L288-L318"><code>src/render/tui.rs</code></a></p>
 
 ```rust
     fn draw_filter(&self, frame: &mut Frame, area: Rect) {
@@ -825,7 +848,7 @@ Changing it changes every box.
     }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L43-L50"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L44-L51"><code>src/render/tui.rs</code></a></p>
 
 ```rust
 // Below this width the filter bar keeps the whole row.
@@ -847,10 +870,9 @@ the full list.
 
 The helpers that measure and fit the words:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L537-L591"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L541-L594"><code>src/render/tui.rs</code></a></p>
 
 ```rust
-// Filter text is user input; sanitize it like payloads and keep it to one row.
 fn list_width(words: &[&str]) -> usize {
     words
         .iter()
@@ -907,9 +929,6 @@ fn more_label(count: usize) -> String {
 }
 ```
 
-(The first comment is the misplaced one mentioned under `one_line`, as it
-stands in v0.2.1.)
-
 `word.len()` counts bytes, and here that equals columns: chapter 24 shows
 that keywords may only contain printable ASCII (American Standard Code for
 Information Interchange) characters, each one byte and one column wide. The
@@ -945,7 +964,7 @@ after them too. With 1000 keywords and 36 columns, the row might end up
 
 ### The footer
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L316-L347"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L320-L351"><code>src/render/tui.rs</code></a></p>
 
 ```rust
     fn keys_line(&self) -> Line<'static> {
@@ -999,7 +1018,7 @@ arrow keys scroll back through older text; End returns to the newest. The
 whole design rests on one small idea, which is worth spotting before the
 code: "live" isn't a row number, it's the *absence* of one.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L397-L448"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L401-L452"><code>src/render/tui.rs</code></a></p>
 
 ```rust
     fn draw_stream(&self, frame: &mut Frame, area: Rect) {
@@ -1136,7 +1155,7 @@ visible.
 `tests/render/tui.rs` is the largest test file in yeyo, about 1800 lines.
 It drives a `View` the way the loop does, without a terminal:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/tui.rs#L14-L39"><code>tests/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/tui.rs#L15-L40"><code>tests/render/tui.rs</code></a></p>
 
 ```rust
 fn screen(view: &View, width: u16, height: u16) -> Result<String, Box<dyn Error>> {
@@ -1150,7 +1169,7 @@ fn udp_packet(view: &mut View, src_port: u16) -> Result<(), Box<dyn Error>> {
     let udp = common::udp(src_port, 53, b"q");
     let ip = common::ipv4(17, [10, 0, 0, 1], [8, 8, 8, 8], &udp);
     let packet = Packet::parse(LinkType::Raw, &ip)?;
-    view.packet(64, &packet);
+    view.packet(64, &packet, None);
     Ok(())
 }
 
@@ -1158,7 +1177,7 @@ fn tcp_payload(view: &mut View, payload: &[u8]) -> Result<(), Box<dyn Error>> {
     let tcp = common::tcp(51000, 80, 0x18, payload);
     let ip = common::ipv4(6, [10, 0, 0, 1], [10, 0, 0, 2], &tcp);
     let packet = Packet::parse(LinkType::Raw, &ip)?;
-    view.packet(64, &packet);
+    view.packet(64, &packet, None);
     Ok(())
 }
 
@@ -1172,7 +1191,7 @@ every cell's symbol into one `String`. Rows aren't separated, so `contains`
 finds text within a row. Other helpers read a cell's colours from the
 buffer, for the tests that check styling.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/tui.rs#L159-L237"><code>tests/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/tui.rs#L160-L238"><code>tests/render/tui.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1267,7 +1286,7 @@ fn test_view_payload_escape_never_reaches_screen_ok() -> Result<(), Box<dyn Erro
   it checks the bytes are made safe on the path into the view, not only
   inside the helper.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/tui.rs#L296-L311"><code>tests/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/tui.rs#L297-L312"><code>tests/render/tui.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1294,7 +1313,7 @@ the stream doesn't take the paused text, and the count includes all three.
 The scrolling tests write 30 numbered lines as one payload and draw into an
 80 × 21 terminal, which leaves the stream box 6 rows inside its border:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/tui.rs#L1105-L1147"><code>tests/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/tui.rs#L1107-L1149"><code>tests/render/tui.rs</code></a></p>
 
 ```rust
 fn numbered(view: &mut View, from: usize, to: usize) -> Result<(), Box<dyn Error>> {

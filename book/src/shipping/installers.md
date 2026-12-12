@@ -70,7 +70,7 @@ which only changes through reviewed pull requests (chapter 31).
 
 ### Plain `sh`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/install.sh#L1-L15"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L1-L15"><code>install.sh</code></a></p>
 
 ```sh
 #!/bin/sh
@@ -115,7 +115,7 @@ options through `curl … | sh`: there's no command line to put flags on.
 
 ### Helpers
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/install.sh#L17-L44"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L17-L44"><code>install.sh</code></a></p>
 
 ```sh
 say() {
@@ -184,7 +184,7 @@ capture.
 
 ### Downloading
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/install.sh#L46-L73"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L46-L73"><code>install.sh</code></a></p>
 
 ```sh
 download() {
@@ -249,7 +249,7 @@ instead of installing without a check.
 
 ### Running as the folder's owner
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/install.sh#L75-L98"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L75-L98"><code>install.sh</code></a></p>
 
 ```sh
 # Runs a command directly, or with sudo when the folder isn't writable.
@@ -308,7 +308,7 @@ suspicious, and should.
 `install_yeyo` does the main work. Its first part decides where to download
 from:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/install.sh#L100-L132"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L100-L132"><code>install.sh</code></a></p>
 
 ```sh
 install_yeyo() {
@@ -388,7 +388,7 @@ and the `EXIT` trap removes the download.
 
 ### Updating, or installing for the first time
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/install.sh#L134-L168"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L134-L168"><code>install.sh</code></a></p>
 
 ```sh
     tar -xzf "$tmp/$archive" -C "$tmp"
@@ -479,7 +479,7 @@ and the first and last entries would have no colon on one side.
 
 ### `main`, on the last line
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/install.sh#L170-L180"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L170-L180"><code>install.sh</code></a></p>
 
 ```sh
 main() {
@@ -546,7 +546,7 @@ go, and Npcap.
 
 ### Throw, never exit
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/install.ps1#L12-L29"><code>install.ps1</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.ps1#L12-L29"><code>install.ps1</code></a></p>
 
 ```powershell
 # Errors are thrown rather than exiting, so a failure never closes the
@@ -601,7 +601,7 @@ Start menu gets 5.1.
 
 ### Which CPU, and is Npcap there?
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/install.ps1#L31-L56"><code>install.ps1</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.ps1#L31-L56"><code>install.ps1</code></a></p>
 
 ```powershell
     # OSArchitecture reports the real CPU even when PowerShell runs under x64 emulation on ARM.
@@ -672,7 +672,7 @@ the `Path` again.
 
 ### Download, verify, install
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/install.ps1#L97-L160"><code>install.ps1</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.ps1#L97-L160"><code>install.ps1</code></a></p>
 
 ```powershell
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("yeyo-install-" + [Guid]::NewGuid())
@@ -795,7 +795,7 @@ installers are in the machines: which `sh`, which `wget`, which PowerShell,
 whether `/usr/local/bin` exists. So the `installer` workflow runs both
 scripts on real machines of each kind:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/installer.yml#L1-L27"><code>.github/workflows/installer.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/installer.yml#L1-L33"><code>.github/workflows/installer.yml</code></a></p>
 
 ```yaml
 name: installer
@@ -806,6 +806,11 @@ on:
   push:
     branches: [master]
     paths: ["install.sh", "install.ps1", ".github/workflows/installer.yml"]
+  # Also test each published release. A release made with GITHUB_TOKEN can't
+  # start other workflows, so follow the release workflow's runs instead.
+  workflow_run:
+    workflows: [release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -813,9 +818,10 @@ permissions:
 
 jobs:
   lint:
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: shellcheck install.sh
         run: shellcheck -s sh install.sh
       - name: PSScriptAnalyzer install.ps1
@@ -831,6 +837,33 @@ jobs:
 workflow itself. A change to `src/` can't affect the installers, which
 download published releases, not the code being changed.
 
+A new release is the other thing that can break an install: an archive
+packed wrongly, a missing `SHA256SUMS` line. So the workflow also runs after
+each release. The obvious trigger, "a release was published", doesn't work
+here. The release is created by the `release` workflow using its
+`GITHUB_TOKEN`, and GitHub doesn't let events caused by that token start
+other workflows, so that one run can't set off an endless chain of others.
+**`workflow_run`** is the way around it: it starts this workflow whenever a
+run of the named workflow, `release`, finishes, whatever the outcome.
+
+That's more often than wanted, since `release` also runs on every pull
+request. Each job's `if:` sorts it out:
+
+```text
+started by                          lint     unix, alpine, windows
+pull request or push to master      runs     run
+release run for a tag, succeeded    skipped  run: the new release is now "latest"
+release run for a pull request      skipped  skipped
+release run that failed             skipped  skipped
+```
+
+`github.event_name` is what started this run. When it's `workflow_run`,
+`github.event.workflow_run` describes the `release` run that finished: its
+`event` is `push` for a tag (a pull request's run says `pull_request`), and
+its `conclusion` is `success` only if every job passed, publishing included.
+`lint` never runs after a release, because a release doesn't change the
+scripts.
+
 The `lint` job is the scripts' Clippy:
 
 - **shellcheck** finds shell mistakes: unquoted variables that split on
@@ -844,18 +877,19 @@ The `lint` job is the scripts' Clippy:
 
 ### Real installs
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/installer.yml#L29-L69"><code>.github/workflows/installer.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/installer.yml#L35-L76"><code>.github/workflows/installer.yml</code></a></p>
 
 ```yaml
   unix:
     name: unix (${{ matrix.os }})
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Use a folder of our own
         run: echo "YEYO_INSTALL_DIR=$RUNNER_TEMP/bin" >> "$GITHUB_ENV"
       - name: Install an old version
@@ -930,15 +964,16 @@ would be the bug.
 
 Two more jobs cover what the matrix can't:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/installer.yml#L71-L96"><code>.github/workflows/installer.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/installer.yml#L78-L105"><code>.github/workflows/installer.yml</code></a></p>
 
 ```yaml
   alpine:
     # BusyBox sh and wget, no curl or bash.
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
-    container: alpine:3
+    container: alpine:3@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install with BusyBox only
         run: |
           sh install.sh
@@ -946,6 +981,7 @@ Two more jobs cover what the matrix can't:
 
   windows:
     name: windows (${{ matrix.os }}, ${{ matrix.shell }})
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     strategy:
       fail-fast: false
       matrix:
@@ -956,13 +992,14 @@ Two more jobs cover what the matrix can't:
       run:
         shell: ${{ matrix.shell }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Npcap can't be installed in CI, so yeyo.exe can't start here; check the
       # files, the messages and the Path instead. Write-Host output is stream 6.
 ```
 
-**Alpine** runs the whole job inside an `alpine:3` container (`container:`
-does what the build job's `docker run` did by hand). A plain Alpine image
+**Alpine** runs the whole job inside an `alpine:3` container, pinned by
+digest like the build image (chapter 27). `container:` does what the build
+job's `docker run` did by hand. A plain Alpine image
 has BusyBox's `sh` and `wget` and nothing else: no `curl`, no `bash`, no GNU
 tools. If the script used anything else, this job would fail. It's also a
 musl system, so `yeyo -V` there proves the static Linux binary runs on a
@@ -983,9 +1020,9 @@ the `OSArchitecture` detection.
 The Windows steps follow the same scenario as `unix`, with checks adapted to
 a machine without Npcap: whether `yeyo.exe` exists, whether the user `Path`
 has the folder exactly once after an update, and whether it's gone after
-uninstalling. Lines 105 to 113 of the workflow are the "exactly once" check:
+uninstalling. Lines 114 to 122 of the workflow are the "exactly once" check:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/installer.yml#L105-L113"><code>.github/workflows/installer.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/installer.yml#L114-L122"><code>.github/workflows/installer.yml</code></a></p>
 
 ```yaml
       - name: Update it, keeping one Path entry
@@ -1021,7 +1058,8 @@ collect the messages into `$out` for `-notmatch` to check.
   again.
 - `install.ps1` throws instead of exiting, so a failure never closes the
   window it was piped into.
-- CI runs both scripts for real on every platform they support.
+- CI runs both scripts for real on every platform they support, whenever
+  they change and after every release.
 
 ## Try it
 

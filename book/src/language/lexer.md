@@ -26,7 +26,7 @@ which is in characters, not bytes.
 
 ## Tokens
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/lexer.rs#L1-L24"><code>src/filter/lexer.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/lexer.rs#L1-L24"><code>src/filter/lexer.rs</code></a></p>
 
 ```rust
 use super::Op;
@@ -92,7 +92,7 @@ character (and maybe the next), decide which token starts here and how many
 characters it takes, record it, and move past it. Each arm of the `match`
 below is one line of that decision.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/lexer.rs#L26-L84"><code>src/filter/lexer.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/lexer.rs#L26-L84"><code>src/filter/lexer.rs</code></a></p>
 
 ```rust
 pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, Error> {
@@ -219,7 +219,7 @@ to BPF's `and`/`or` and single `=`), so they get specific messages.
                 let word: String = chars[i..i + len].iter().collect();
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/lexer.rs#L107-L109"><code>src/filter/lexer.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/lexer.rs#L107-L109"><code>src/filter/lexer.rs</code></a></p>
 
 ```rust
 fn is_word(c: char) -> bool {
@@ -269,7 +269,7 @@ instead of being sent to the terminal.
 
 ## Quoted strings
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/lexer.rs#L85-L105"><code>src/filter/lexer.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/lexer.rs#L85-L105"><code>src/filter/lexer.rs</code></a></p>
 
 ```rust
 fn quoted(chars: &[char], start: usize) -> Result<(Kind, usize), Error> {
@@ -342,7 +342,7 @@ The lexer is private, so it's tested through `Filter::parse`: its errors come
 back as `YeyoError::DisplayFilter` with the column, and the `rejected` helper
 checks both the column and the message.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/filter/parser.rs#L31-L43"><code>tests/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/parser.rs#L31-L43"><code>tests/filter/parser.rs</code></a></p>
 
 ```rust
 fn rejected(expr: &str, column: usize, mentions: &str) {
@@ -360,7 +360,7 @@ fn rejected(expr: &str, column: usize, mentions: &str) {
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/filter/parser.rs#L307-L359"><code>tests/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/parser.rs#L307-L359"><code>tests/filter/parser.rs</code></a></p>
 
 ```rust
 #[test]

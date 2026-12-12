@@ -153,7 +153,7 @@ all of that, at the cost of running in yeyo for every captured frame.
 
 ## Installing the filter
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L90-L107"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/capture/mod.rs#L90-L107"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
     /// Applies a BPF capture filter, e.g. `tcp port 80`.
@@ -201,7 +201,7 @@ at all, and the crate returns an error instead.
 
 ### When it runs
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L239-L252"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L246-L259"><code>src/main.rs</code></a></p>
 
 ```rust
     let link_type = LinkType::try_from(cap.link_type())?;
@@ -250,7 +250,7 @@ Every other filter is unaffected.
 The tests run filters against a small capture file with one UDP frame and one
 TCP frame, built with the byte helpers from `tests/common`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/capture/capture.rs#L303-L378"><code>tests/capture/capture.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/capture/capture.rs#L303-L378"><code>tests/capture/capture.rs</code></a></p>
 
 ```rust
 fn filtered(name: &str, expr: &str) -> Result<Vec<Frame>, Box<dyn Error>> {

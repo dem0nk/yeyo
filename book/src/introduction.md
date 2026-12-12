@@ -82,23 +82,11 @@ them are listed on the [Abbreviations](abbreviations.md) page at the end.
 
 ## The code in this book
 
-All code is taken from **yeyo v0.2.1**. Every excerpt links to its lines in
+All code is taken from **yeyo v0.3.0**. Every excerpt links to its lines in
 that release, for example
-[`src/main.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L196-L205).
+[`src/main.rs`](https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L203-L212).
 A release's code never changes, so the links keep pointing at exactly what the
 book describes, even after the code moves on.
-
-One addition came after v0.2.1: the `lint` workflow (chapter 27), which
-changed how yeyo is checked but not the program, so it has no release of its
-own. Its excerpts, and those from the `CONTRIBUTING.md` it updated, link to
-commit `3be6e4d` on `master` instead. A second came later: pinning the
-actions, images and downloads the workflows use (end of chapter 27, and
-chapter 30), whose excerpts link to commit `b85cc35`.
-
-Chapter 17, *Names in encrypted traffic*, was added with yeyo v0.3.0 and
-quotes that release instead, since the code it explains didn't exist in
-v0.2.1. Where v0.3.0 changed code an earlier chapter shows, chapter 17 shows
-the new version.
 
 Excerpts sometimes leave out lines that don't matter to the point being made.
 The link always leads to the complete code.
@@ -113,12 +101,12 @@ describes:
 ```bash
 git clone https://github.com/dem0nk/yeyo.git
 cd yeyo
-git switch --detach v0.2.1
+git switch --detach v0.3.0
 cargo test
 ```
 
-`git switch --detach v0.2.1` checks out the code exactly as it was released as
-v0.2.1. `cargo test` builds yeyo and runs its tests. If they pass, everything
+`git switch --detach v0.3.0` checks out the code exactly as it was released as
+v0.3.0. `cargo test` builds yeyo and runs its tests. If they pass, everything
 is in place.
 
 To see yeyo run, capture on the loopback interface, the virtual interface

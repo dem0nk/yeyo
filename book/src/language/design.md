@@ -15,7 +15,7 @@ This is a small programming language, and yeyo has to implement it: read the
 text, check it, and run it against every packet.
 
 "Implement a language" sounds like a semester of compiler theory. It isn't,
-for a language this size. The whole of `filter/` is about 600 lines, built
+for a language this size. The whole of `filter/` is about 800 lines, built
 from three ideas you already have: enums, `match`, and functions that call
 themselves. This part of the book does it in three chapters, one per stage.
 This chapter defines the language and the types that represent a filter in
@@ -51,12 +51,12 @@ decided by the field:
 
 | Type     | Fields                                                     | Values                              | Operators           |
 |----------|------------------------------------------------------------|-------------------------------------|---------------------|
-| address  | `ip.src`, `ip.dst`, `ip.addr`                              | an IPv4 or IPv6 address, or a network such as `10.0.0.0/8` | `==` `!=` |
+| address  | `ip.src`, `ip.dst`, `ip.addr`, `dns.a`, `dns.aaaa`         | an IPv4 or IPv6 address, or a network such as `10.0.0.0/8` | `==` `!=` |
 | port     | `tcp.port`, `tcp.srcport`, `tcp.dstport`, and the same for `udp` | 0 to 65535                     | all six             |
 | protocol | `ip.proto`                                                 | 0 to 255, or `tcp`, `udp`, `icmp`, `icmpv6` | all six   |
-| byte     | `icmp.type`, `icmpv6.type`                                 | 0 to 255                            | all six             |
-| text     | `http.request.method`, `http.host`                         | a word, or a `"quoted string"`      | `==` `!=`           |
-| presence | `ip`, `tcp`, `udp`, `arp`, `icmp`, `icmpv6`, `http`        | none: used alone                    | none                |
+| byte     | `icmp.type`, `icmpv6.type`, `dns.flags.response`           | 0 to 255                            | all six             |
+| text     | `http.request.method`, `http.host`, `dns.qry.name`, `tls.sni` | a word, or a `"quoted string"`   | `==` `!=`           |
+| presence | `ip`, `tcp`, `udp`, `arp`, `icmp`, `icmpv6`, `http`, `dns`, `tls` | none: used alone             | none                |
 
 The network notation `10.0.0.0/8` is **CIDR (Classless Inter-Domain
 Routing)** notation: an address, a slash, and a **prefix length**, the number
@@ -127,7 +127,7 @@ before any capture is opened.
 The tree the parser builds is defined in `filter/mod.rs`. It's public, so the
 tests can compare a parsed filter with an expected tree.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/mod.rs#L1-L35"><code>src/filter/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/mod.rs#L1-L35"><code>src/filter/mod.rs</code></a></p>
 
 ```rust
 //! The `-Y` display-filter language: lexing, parsing and matching.
@@ -148,7 +148,7 @@ use std::net::IpAddr;
 pub struct Filter {
     text: String,
     expr: Expr,
-    uses_http: bool,
+    uses_app: bool,
 }
 
 /// A display-filter expression tree.
@@ -210,20 +210,20 @@ and once built, the tree says unambiguously which operation applies to what.
 
 - **`text`**, the filter exactly as typed. The live view shows it in its
   filter bar, and error messages repeat it.
-- **`uses_http`**, computed once at parse time: whether any node mentions an
-  HTTP field. Dissecting HTTP is the most expensive part of evaluating a
-  filter, and chapter 21 shows how this flag skips it for filters that don't
-  need it.
+- **`uses_app`**, computed once at parse time: whether any node mentions an
+  application field, one of `http`, `dns` or `tls`. Dissecting the payload
+  is the most expensive part of evaluating a filter, and chapter 21 shows how
+  this flag skips it for filters that don't need it.
 
 The fields are private, so a `Filter` can only be made by parsing. Every
-`Filter` that exists has passed the parser's checks, and its `uses_http`
+`Filter` that exists has passed the parser's checks, and its `uses_app`
 always agrees with its tree. This is often summarised as "parse, don't
 validate": turn unchecked input into a type that can only hold checked
 values, once, at the edge of the program.
 
 ### `Field`, `Op`, `Value` and `Net`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/mod.rs#L37-L119"><code>src/filter/mod.rs</code></a> (the remaining <code>Field</code> variants left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/mod.rs#L37-L133"><code>src/filter/mod.rs</code></a> (the remaining <code>Field</code> variants left out)</p>
 
 ```rust
 /// A field a filter can test, named as in the filter text.
@@ -270,7 +270,7 @@ pub enum Value {
     Net(Net),
     /// A port, protocol number or ICMP type.
     Num(u16),
-    /// An HTTP method or host name.
+    /// An HTTP method, host name, DNS name or server name.
     Text(String),
 }
 
@@ -284,7 +284,7 @@ pub struct Net {
 }
 ```
 
-**`Field`** has one variant for each of the 21 field names. The text
+**`Field`** has one variant for each field, 28 in all. The text
 `"tcp.port"` exists only in the filter string and in the parser's lookup
 table; everywhere after the parser, it's `Field::TcpPort`, and the evaluator
 `match`es on it. A misspelt field is a compile error, not a filter that
@@ -302,7 +302,7 @@ or 0–255).
 
 **`Net`** has private fields and a checked constructor:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/mod.rs#L192-L221"><code>src/filter/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/mod.rs#L223-L252"><code>src/filter/mod.rs</code></a></p>
 
 ```rust
 impl Net {
@@ -382,7 +382,7 @@ network never contains an IPv6 address, even `0.0.0.0/0`.
 The public entry point runs the lexer and the parser, and turns their errors
 into a `YeyoError`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/mod.rs#L121-L190"><code>src/filter/mod.rs</code></a> (example left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/mod.rs#L135-L221"><code>src/filter/mod.rs</code></a> (example left out)</p>
 
 ```rust
 impl Filter {
@@ -398,7 +398,7 @@ impl Filter {
         match parsed {
             Ok(tree) => Ok(Filter {
                 text: expr.to_string(),
-                uses_http: tree.uses_http(),
+                uses_app: tree.uses_app(),
                 expr: tree,
             }),
             Err((column, reason)) => Err(YeyoError::DisplayFilter {
@@ -421,18 +421,35 @@ impl Filter {
 }
 
 impl Expr {
-    fn uses_http(&self) -> bool {
+    fn uses_app(&self) -> bool {
         match self {
-            Expr::Has(field) | Expr::Cmp(field, ..) => field.is_http(),
-            Expr::Not(inner) => inner.uses_http(),
-            Expr::And(left, right) | Expr::Or(left, right) => left.uses_http() || right.uses_http(),
+            Expr::Has(field) | Expr::Cmp(field, ..) => field.is_app(),
+            Expr::Not(inner) => inner.uses_app(),
+            Expr::And(left, right) | Expr::Or(left, right) => left.uses_app() || right.uses_app(),
         }
     }
 }
 
 impl Field {
-    fn is_http(self) -> bool {
-        matches!(self, Field::Http | Field::HttpMethod | Field::HttpHost)
+    fn is_app(self) -> bool {
+        matches!(
+            self,
+            Field::Http
+                | Field::HttpMethod
+                | Field::HttpHost
+                | Field::Dns
+                | Field::DnsQryName
+                | Field::DnsResponse
+                | Field::DnsA
+                | Field::DnsAaaa
+                | Field::Tls
+                | Field::TlsSni
+        )
+    }
+
+    /// Names compare without regard to case; everything else exactly.
+    fn is_name(self) -> bool {
+        matches!(self, Field::HttpHost | Field::DnsQryName | Field::TlsSni)
     }
 }
 ```
@@ -447,15 +464,20 @@ the expression too, so the message can show it (chapter 4):
 yeyo: invalid display filter 'tcp.port == 99999': column 13: '99999' is not a port (0-65535)
 ```
 
-The `Ok` arm uses `tree` twice: `tree.uses_http()` first, then `expr: tree`,
+The `Ok` arm uses `tree` twice: `tree.uses_app()` first, then `expr: tree`,
 which moves it into the struct. Fields are evaluated in the order they're
 written, so the method call borrows `tree` before it's moved.
 
-**`uses_http`** is a **recursive function**: it calls itself on each child
+**`uses_app`** is a **recursive function**: it calls itself on each child
 node, and so visits the whole tree. Its shape mirrors the type's: one arm per
 kind of node. `Expr::Cmp(field, ..)` uses `..` to ignore the remaining fields
 of a tuple variant. `||` stops as soon as one side is true, so it stops at the
-first HTTP field it finds.
+first application field it finds.
+
+`is_app` names those fields: the ones that need the payload dissected.
+`is_name` names the ones that hold a host name, which the evaluator compares
+without regard to case (chapter 21), since `Example.COM` and `example.com`
+are the same host.
 
 `text()` and `expr()` are read-only accessors for the private fields:
 `&self.text` lends out the `String` as a `&str`.
@@ -465,7 +487,7 @@ first HTTP field it finds.
 The tests for this chapter's types are spread over the next three chapters'
 test files, but two show the design decisions directly:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/filter/eval.rs#L86-L119"><code>tests/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/eval.rs#L86-L119"><code>tests/filter/eval.rs</code></a></p>
 
 ```rust
 #[test]
@@ -520,7 +542,7 @@ family contain none of the other.
 3. Does `192.168.1.0/24` contain `192.168.2.5`? Write out the mask.
 4. Why can't `Expr::Not` hold an `Expr` directly instead of a `Box<Expr>`?
 5. Why does `contains` use `checked_shl` instead of `<<`?
-6. What is `uses_http` for `tcp && !(http.host == "a.com")`? And for
+6. What is `uses_app` for `tcp && !(http.host == "a.com")`? And for
    `tcp.port == 80`?
 
 <details>

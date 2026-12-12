@@ -20,10 +20,10 @@ thousands of random inputs looking for a panic.
 
 The tests never use captured traffic. Every packet is built from bytes, by
 small functions in
-[`tests/common/mod.rs`](https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/common/mod.rs),
+[`tests/common/mod.rs`](https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/common/mod.rs),
 one per header:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/common/mod.rs#L36-L87"><code>tests/common/mod.rs</code></a> (some helpers left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/common/mod.rs#L36-L87"><code>tests/common/mod.rs</code></a> (some helpers left out)</p>
 
 ```rust
 pub fn ethernet(ethertype: u16, payload: &[u8]) -> Vec<u8> {
@@ -171,7 +171,7 @@ the hand-off between Part II and Part III.
 Five public entry points have an example in their documentation, among them
 `Packet::parse`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/packet/mod.rs#L134-L150"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L134-L150"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
     /// # Examples
@@ -238,7 +238,7 @@ type.
 | `prop::collection::vec(s, 0..1500)`             | a `Vec` of 0 to 1499 values from strategy `s`               |
 | `any::<prop::sample::Index>()`                  | a position, turned into a valid index by `.index(len)`      |
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/packet/fuzz.rs"><code>tests/packet/fuzz.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/packet/fuzz.rs"><code>tests/packet/fuzz.rs</code></a></p>
 
 ```rust
 use crate::common;

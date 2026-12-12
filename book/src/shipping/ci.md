@@ -54,19 +54,15 @@ yeyo has four workflows:
 |-----------------|-----------------------------------------------|----------------------------------------------|---------|
 | `lint.yml`      | every pull request, every push to `master`    | formatting, Clippy, docs                     | 26      |
 | `release.yml`   | every pull request, every `v*` tag            | test and build five platforms; publish on a tag | 26, 27 |
-| `installer.yml` | pull requests that change an install script   | lint and run the install scripts             | 28      |
-| `docs.yml`      | pushes to `master` that change the docs       | build and publish the documentation site     | 29      |
+| `installer.yml` | changes to an install script; each release    | lint and run the install scripts             | 28      |
+| `docs.yml`      | pushes to `master` that change the docs or book | build and publish the documentation site   | 29      |
 
 A **pull request** (PR) is a request to merge one branch into another, here
 into `master`, opened on GitHub. Chapter 31 describes how yeyo uses them.
 
 ## The `lint` workflow
 
-The lint job was added after v0.2.1, in the pull request that became commit
-`3be6e4d` on `master`. It changes no code, so it didn't need a release, and
-the excerpts below link to that commit instead of to the v0.2.1 tag.
-
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/3be6e4d/.github/workflows/lint.yml#L1-L37"><code>.github/workflows/lint.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/lint.yml#L1-L37"><code>.github/workflows/lint.yml</code></a></p>
 
 ```yaml
 name: lint
@@ -85,7 +81,7 @@ jobs:
     name: lint
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Always the newest stable, so new lints show up here before they
       # surprise a contributor locally.
@@ -134,11 +130,12 @@ what one job needs, as the `release` job will in the next chapter.
 
 ### The steps
 
-`uses: actions/checkout@v4` runs a published action, a reusable step
+`uses: actions/checkout@11d5960…` runs a published action, a reusable step
 someone else wrote. `actions/checkout` copies the repository's code, at the
-commit being tested, onto the runner. `@v4` picks its major version.
-(Since v0.2.1, yeyo names a commit instead; see "Pinning what CI runs" at
-the end of this chapter.)
+commit being tested, onto the runner. What follows the `@` says which
+version of the action to run. Usually that's a name such as `@v4`; here it's
+the action's exact commit, with the version it had, `v4.4.0`, as a comment.
+"Pinning what CI runs", at the end of this chapter, explains why.
 
 `run: |` runs a shell script. The `|` is YAML for "the following indented
 lines are one block of text, line breaks kept", so the five lines under it
@@ -178,7 +175,7 @@ packs yeyo for every platform; it runs on every pull request, as a check.
 The `release` job publishes those builds as a GitHub Release; it runs only
 for a version tag (chapter 28). This section covers `build`.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/release.yml#L1-L37"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L1-L37"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
 name: release
@@ -217,7 +214,7 @@ jobs:
             npcap_lib: ARM64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 ```
 
 ### Target triples
@@ -324,7 +321,7 @@ written to be linked statically, does it well. So yeyo's Linux builds target
 `…-linux-musl`, and they're built on Alpine Linux, a distribution built on
 musl, whose packages include static versions of their libraries.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/release.yml#L39-L52"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L39-L52"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       # Alpine uses musl and ships a static libpcap, so the binary needs no
@@ -334,7 +331,7 @@ musl, whose packages include static versions of their libraries.
         run: |
           docker run --rm -v "$PWD":/src -w /src \
             -e PKG_CONFIG_ALL_STATIC=1 \
-            rust:1-alpine sh -c '
+            rust:1-alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 sh -c '
               apk add -q libpcap-dev pkgconf musl-dev file &&
               cargo test --release --locked --target ${{ matrix.target }} &&
               cargo build --release --locked --target ${{ matrix.target }} &&
@@ -353,13 +350,14 @@ docker run
   -v "$PWD":/src               make the checked-out code visible inside as /src
   -w /src                      start in /src
   -e PKG_CONFIG_ALL_STATIC=1   set this environment variable inside
-  rust:1-alpine                the image: Alpine with the newest Rust 1.x
+  rust:1-alpine@sha256:…       the image: Alpine with Rust 1.x, one exact build
   sh -c '…'                    the command to run inside
 ```
 
-"The newest Rust 1.x" means the image changes under the same name with
-every Rust release. After v0.2.1, yeyo pinned it to one exact image; see
-"Pinning what CI runs" at the end of this chapter.
+The name `rust:1-alpine` on its own means the newest Rust 1.x, so the image
+behind it changes with every Rust release. The `@sha256:…` after the name
+fixes one exact image; "Pinning what CI runs" at the end of this chapter
+explains how.
 
 Because the code is shared through `-v`, the built binary appears in the
 runner's own `target/` folder when the container exits, where the later
@@ -438,7 +436,7 @@ macOS runners than Linux ones, and every pull request asked for two. Jobs
 sometimes waited 15 minutes for a free machine and were then cancelled. Pull
 request #6 merged them into one job:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/release.yml#L54-L72"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L54-L72"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       # GitHub's macOS runners are scarce, so one job builds both archives:
@@ -523,7 +521,7 @@ To link against `wpcap.dll`, the compiler needs its **import library**,
 the Npcap SDK (Software Development Kit), a zip of headers and import
 libraries for developers:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/release.yml#L74-L93"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L74-L93"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       # Npcap's free installer has no silent mode, so CI can't install the
@@ -594,7 +592,7 @@ start: the only `VCRUNTIME140.dll` there was the x64 one, which an ARM64
 program can't load, and Windows reported the error as `0xc000007b`. v0.1.1 fixed it with
 this file:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.cargo/config.toml#L1-L7"><code>.cargo/config.toml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.cargo/config.toml#L1-L7"><code>.cargo/config.toml</code></a></p>
 
 ```toml
 # Link the C runtime into yeyo.exe, so it doesn't need VCRUNTIME140.dll: that
@@ -620,7 +618,7 @@ Like the Linux static check, a setting like that can stop working without
 any build failing, and a user would find out first. So the next step checks
 the built file:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/release.yml#L95-L106"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L95-L106"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       # yeyo.exe must load only Windows' own DLLs and Npcap's wpcap.dll; a C
@@ -656,7 +654,7 @@ Requiring one name that must be there makes the absent results believable.
 Each job ends by packing its binary with the README and both licence files,
 and handing the archives to GitHub:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/release.yml#L108-L132"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L108-L132"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       - name: Pack (Linux)
@@ -677,7 +675,7 @@ and handing the archives to GitHub:
           Copy-Item "target/${{ matrix.target }}/release/yeyo.exe", README.md, LICENSE-MIT, LICENSE-APACHE $dir
           Compress-Archive -Path $dir -DestinationPath "$dir.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.name }}
           path: |
@@ -713,9 +711,10 @@ step pass.
 
 ## Pinning what CI runs
 
-Everything above was written against v0.2.1. One change came after it,
-with no release of its own: commit `b85cc35` (pull request #11) pinned
-every outside piece the workflows run.
+Every excerpt in this chapter names its actions by a 40-character commit
+and its images by a `sha256:` digest, instead of by a version name. Pull
+request #11 made that change, for every outside piece the workflows run.
+This section explains why.
 
 ### The problem
 
@@ -733,7 +732,7 @@ A commit hash can't be moved: it's computed from the content. So each
 `uses:` names the full 40-character commit, with the version it had when
 pinned as a comment for the reader:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/b85cc35/.github/workflows/release.yml#L134-L151"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L134-L151"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
   release:
@@ -754,7 +753,7 @@ A container image's **digest** is the SHA-256 of its manifest, the file
 that lists its layers. Docker accepts it after the name; the tag in front
 is then ignored and kept only for the reader:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/b85cc35/.github/workflows/release.yml#L44-L46"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L44-L46"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
           docker run --rm -v "$PWD":/src -w /src \

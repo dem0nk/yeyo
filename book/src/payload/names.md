@@ -29,14 +29,10 @@ rewarding: it is where yeyo stops looking at one packet at a time. Each
 section builds on the one before, and every hard step comes with a worked
 example by hand before the code.
 
-> **Version note.** This chapter was written for yeyo v0.3.0 and quotes that
-> release. The rest of the book quotes v0.2.1. Where v0.3.0 changed code that
-> an earlier chapter showed, this chapter shows the new version.
-
 ## From a payload to a packet
 
-In v0.2.1, `dissect` took a payload, a `&[u8]`, and looked at its first bytes.
-That worked for HTTP, because an HTTP message announces itself: it starts with
+Chapter 15 recognised HTTP from a payload alone, a `&[u8]`, by its first
+bytes. That works for HTTP, because an HTTP message announces itself: it starts with
 `GET `, `POST ` or `HTTP/1.`. A TLS record announces itself too, as we'll see.
 
 DNS doesn't. A DNS message starts with a 2-byte random ID and then some flags.
@@ -45,8 +41,8 @@ identifies DNS is where it travels: port 53 for ordinary DNS, 5353 for mDNS
 (multicast DNS, which devices use to find each other on a local network), and
 5355 for LLMNR (Link-Local Multicast Name Resolution, the Windows equivalent).
 
-Ports live in the TCP or UDP header, not the payload. So `dissect` now takes
-the whole packet:
+Ports live in the TCP or UDP header, not the payload. So `dissect`, the
+module's entry point, takes the whole packet:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/mod.rs#L22-L43"><code>src/dissect/mod.rs</code></a></p>
 
@@ -75,7 +71,7 @@ pub fn dissect<'a>(packet: &Packet<'a>) -> Option<App<'a>> {
 }
 ```
 
-`App` gains two variants. Unlike `Http<'a>`, which borrows its strings from
+`App` has one variant per protocol. Unlike `Http<'a>`, which borrows its strings from
 the payload, `Dns` and `ClientHello` own theirs. We'll see why when we decode
 a DNS name: the text we produce doesn't exist anywhere in the payload, so
 there's nothing to borrow, the same reason Chapter 16's `form` returns
@@ -1380,9 +1376,9 @@ the difference is state:
 self` can change what it remembers, so calling it twice with the same packet
 can give different answers.
 
-"Needs every packet" changes the render loops. In v0.2.1 they parsed a frame,
-checked the filter, and only then looked at the payload, if at all. Now the
-dissector must see every packet, including ones the filter will hide,
+"Needs every packet" shapes the render loops. Without a dissector, a loop
+could parse a frame, check the filter, and only then look at the payload, if
+at all. With one, the dissector must see every packet, including ones the filter will hide,
 because the first half of a ClientHello may not match `tls.sni`, while the
 second half does:
 
