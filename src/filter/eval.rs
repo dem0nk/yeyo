@@ -1,5 +1,5 @@
 use super::{Expr, Field, Filter, Op, Value};
-use crate::dissect::{App, Http, dissect};
+use crate::dissect::{App, Data, dissect};
 use crate::packet::{Packet, Transport};
 use std::net::IpAddr;
 
@@ -9,24 +9,29 @@ enum Got<'a> {
     Text(&'a str),
 }
 
-struct Context<'p, 'a> {
-    packet: &'p Packet<'a>,
-    http: Option<Http<'a>>,
+struct Context<'c> {
+    packet: &'c Packet<'c>,
+    app: Option<&'c App<'c>>,
 }
 
 impl Filter {
     /// Whether `packet` passes this filter.
     ///
-    /// HTTP fields are only dissected when the filter uses them. A field the packet
-    /// doesn't have makes its comparison false.
+    /// The payload is only dissected, one packet at a time, when the filter uses
+    /// an application field (`http`, `dns`, `tls`). A field the packet doesn't
+    /// have makes its comparison false.
     pub fn matches(&self, packet: &Packet<'_>) -> bool {
-        // Dissecting is the costly part, so it only runs when the filter asks for HTTP.
-        let http = if self.uses_http {
-            dissect(packet.payload).map(|App::Http(http)| http)
-        } else {
-            None
-        };
-        eval(&self.expr, &Context { packet, http })
+        // Dissecting is the costly part, so it only runs when the filter needs it.
+        let app = if self.uses_app { dissect(packet) } else { None };
+        self.matches_app(packet, app.as_ref())
+    }
+
+    /// Whether `packet` passes, given what was already dissected from it.
+    ///
+    /// For callers that run a [`Dissector`](crate::dissect::Dissector), so that a
+    /// ClientHello joined from several segments is seen.
+    pub fn matches_app(&self, packet: &Packet<'_>, app: Option<&App<'_>>) -> bool {
+        eval(&self.expr, &Context { packet, app })
     }
 }
 
@@ -49,12 +54,14 @@ fn has(field: Field, context: &Context) -> bool {
         Field::Arp => packet.arp().is_some(),
         Field::Icmp => matches!(packet.transport, Some(Transport::Icmp(_))),
         Field::Icmpv6 => matches!(packet.transport, Some(Transport::Icmpv6(_))),
-        Field::Http => context.http.is_some(),
+        Field::Http => matches!(context.app, Some(App::Http(_))),
+        Field::Dns => matches!(context.app, Some(App::Dns(_))),
+        Field::Tls => matches!(context.app, Some(App::Tls(_))),
         _ => !values(field, context).is_empty(),
     }
 }
 
-fn values<'a>(field: Field, context: &Context<'_, 'a>) -> Vec<Got<'a>> {
+fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>> {
     let packet = context.packet;
     let ip = packet.ip();
     let ports = |want_tcp: bool| match (&packet.transport, want_tcp) {
@@ -62,7 +69,15 @@ fn values<'a>(field: Field, context: &Context<'_, 'a>) -> Vec<Got<'a>> {
         (Some(Transport::Udp(udp)), false) => Some((udp.src_port, udp.dst_port)),
         _ => None,
     };
-    let http = context.http.as_ref();
+    let app = context.app;
+    let http = match app {
+        Some(App::Http(http)) => Some(http),
+        _ => None,
+    };
+    let dns = match app {
+        Some(App::Dns(dns)) => Some(dns),
+        _ => None,
+    };
     match field {
         Field::IpSrc => ip.map(|ip| Got::Ip(ip.src())).into_iter().collect(),
         Field::IpDst => ip.map(|ip| Got::Ip(ip.dst())).into_iter().collect(),
@@ -102,13 +117,43 @@ fn values<'a>(field: Field, context: &Context<'_, 'a>) -> Vec<Got<'a>> {
             .map(Got::Text)
             .into_iter()
             .collect(),
+        Field::DnsQryName => dns
+            .map(|dns| {
+                dns.questions
+                    .iter()
+                    .map(|question| Got::Text(&question.name))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        Field::DnsResponse => dns
+            .map(|dns| Got::Num(u16::from(dns.response)))
+            .into_iter()
+            .collect(),
+        Field::DnsA | Field::DnsAaaa => dns
+            .map(|dns| {
+                dns.answers
+                    .iter()
+                    .filter_map(|answer| match (field, &answer.data) {
+                        (Field::DnsA, Data::A(ip)) => Some(Got::Ip(IpAddr::V4(*ip))),
+                        (Field::DnsAaaa, Data::Aaaa(ip)) => Some(Got::Ip(IpAddr::V6(*ip))),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        Field::TlsSni => match app {
+            Some(App::Tls(hello)) => hello.sni.as_deref().map(Got::Text).into_iter().collect(),
+            _ => Vec::new(),
+        },
         Field::Ip
         | Field::Tcp
         | Field::Udp
         | Field::Arp
         | Field::Icmp
         | Field::Icmpv6
-        | Field::Http => Vec::new(),
+        | Field::Http
+        | Field::Dns
+        | Field::Tls => Vec::new(),
     }
 }
 
@@ -135,9 +180,7 @@ fn test(field: Field, op: Op, want: &Value, got: &Got) -> bool {
             Op::Le => got <= want,
         },
         // Host names are case-insensitive; methods are not.
-        (Value::Text(want), Got::Text(got)) if field == Field::HttpHost => {
-            got.eq_ignore_ascii_case(want)
-        }
+        (Value::Text(want), Got::Text(got)) if field.is_name() => got.eq_ignore_ascii_case(want),
         (Value::Text(want), Got::Text(got)) => got == want,
         _ => false,
     }

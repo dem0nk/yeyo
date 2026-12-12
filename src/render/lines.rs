@@ -1,5 +1,6 @@
 use super::summary::summary;
 use crate::capture::Feed;
+use crate::dissect::{App, Dissector};
 use crate::error::YeyoError;
 use crate::filter::Filter;
 use crate::packet::Packet;
@@ -21,6 +22,9 @@ impl<W: Write> Lines<W> {
 
     /// Writes one packet's line: time, summary and wire length.
     ///
+    /// `app` is what was dissected from the packet; a DNS or TLS name is added to
+    /// the summary.
+    ///
     /// # Errors
     ///
     /// Any write error from `out`.
@@ -29,9 +33,10 @@ impl<W: Write> Lines<W> {
         time: Option<SystemTime>,
         len: u32,
         packet: &Packet<'_>,
+        app: Option<&App<'_>>,
     ) -> io::Result<()> {
         let time = self.elapsed(time);
-        writeln!(self.out, "{time} {} len {len}", summary(packet))
+        writeln!(self.out, "{time} {} len {len}", summary(packet, app))
     }
 
     /// Writes a line for a frame that couldn't be parsed.
@@ -72,10 +77,18 @@ pub fn print_lines(
     filter: Option<&Filter>,
 ) -> Result<(), YeyoError> {
     let mut lines = Lines::new(io::stdout().lock());
+    let mut dissector = Dissector::new();
     while let Some(frame) = feed.recv() {
-        let written = match (super::parse(link_type, &frame), filter) {
-            (Ok(packet), Some(filter)) if !filter.matches(&packet) => continue,
-            (Ok(packet), _) => lines.packet(frame.time, frame.len, &packet),
+        let parsed = super::parse(link_type, &frame);
+        // Every packet goes through the dissector, shown or not, so hellos split
+        // across segments are joined.
+        let app = parsed
+            .as_ref()
+            .ok()
+            .and_then(|packet| dissector.dissect(packet));
+        let written = match (parsed, filter) {
+            (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => continue,
+            (Ok(packet), _) => lines.packet(frame.time, frame.len, &packet, app.as_ref()),
             // A packet that couldn't be parsed can't match a filter.
             (Err(_), Some(_)) => continue,
             (Err(e), None) => lines.bad(frame.time, frame.len, &e),

@@ -18,7 +18,7 @@ capture  →  packet  →  dissect  →  filter  →  render
 |---------|----------------|--------------------------------------------------------------------|
 | capture | `src/capture`  | Open an interface or file with libpcap, apply the BPF filter, save with `-w`, run on its own thread |
 | packet  | `src/packet`   | Parse raw bytes: Ethernet/VLAN, loopback, raw IP, IPv4, IPv6, TCP, UDP, ICMP, ICMPv6, ARP |
-| dissect | `src/dissect`  | Parse payloads: HTTP/1.x requests and responses, urlencoded forms  |
+| dissect | `src/dissect`  | Parse payloads: HTTP/1.x requests and responses, urlencoded forms, DNS, the TLS ClientHello's server name |
 | filter  | `src/filter`   | Lex, parse and evaluate `-Y` display-filter expressions            |
 | render  | `src/render`   | The live TUI (ratatui) with keyword highlighting, or one line per packet when piped |
 
@@ -34,8 +34,10 @@ stage live in one `YeyoError` type in `src/error.rs`.
                   ▼
    packet  ───────┤  [link][IP / ARP][TCP/UDP/ICMP ..][payload]  → Packet
                   ▼
+   dissect ───────┤  HTTP, DNS or a TLS ClientHello → App; joins hellos
+                  │  split across TCP segments, so it sees every packet
+                  ▼
    filter  ───────┤  does it match the -Y expression?  yes / no
-                  │     └─ dissect runs here only if the filter uses http.*
                   ▼
    render  ───────┤  TUI: latest packet, payload, conversation stream
                   │  or:  one summary line per packet
@@ -89,7 +91,7 @@ yeyo/
 │   ├── error.rs         # YeyoError and Layer
 │   ├── capture/         # device.rs, feed.rs (thread), frame.rs, options.rs, stats.rs
 │   ├── packet/          # ethernet, ipv4, ipv6, tcp, udp, icmp, arp, link
-│   ├── dissect/         # http.rs, form.rs
+│   ├── dissect/         # http.rs, form.rs, dns.rs, tls.rs, hellos.rs
 │   ├── filter/          # lexer.rs, parser.rs, eval.rs
 │   └── render/          # tui.rs, lines.rs, summary.rs, stream.rs,
 │                        # conversations.rs, picker.rs, highlight.rs,

@@ -16,7 +16,7 @@ use std::net::IpAddr;
 pub struct Filter {
     text: String,
     expr: Expr,
-    uses_http: bool,
+    uses_app: bool,
 }
 
 /// A display-filter expression tree.
@@ -79,6 +79,20 @@ pub enum Field {
     HttpMethod,
     /// `http.host`: `Host` header, case-insensitive.
     HttpHost,
+    /// `dns`: a DNS, mDNS or LLMNR message.
+    Dns,
+    /// `dns.qry.name`: a name asked about, case-insensitive.
+    DnsQryName,
+    /// `dns.flags.response`: 1 for a response, 0 for a query.
+    DnsResponse,
+    /// `dns.a`: an IPv4 address in an answer.
+    DnsA,
+    /// `dns.aaaa`: an IPv6 address in an answer.
+    DnsAaaa,
+    /// `tls`: a TLS ClientHello.
+    Tls,
+    /// `tls.sni`: the server name in a ClientHello, case-insensitive.
+    TlsSni,
 }
 
 /// A comparison operator.
@@ -105,7 +119,7 @@ pub enum Value {
     Net(Net),
     /// A port, protocol number or ICMP type.
     Num(u16),
-    /// An HTTP method or host name.
+    /// An HTTP method, host name, DNS name or server name.
     Text(String),
 }
 
@@ -151,7 +165,7 @@ impl Filter {
         match parsed {
             Ok(tree) => Ok(Filter {
                 text: expr.to_string(),
-                uses_http: tree.uses_http(),
+                uses_app: tree.uses_app(),
                 expr: tree,
             }),
             Err((column, reason)) => Err(YeyoError::DisplayFilter {
@@ -174,18 +188,35 @@ impl Filter {
 }
 
 impl Expr {
-    fn uses_http(&self) -> bool {
+    fn uses_app(&self) -> bool {
         match self {
-            Expr::Has(field) | Expr::Cmp(field, ..) => field.is_http(),
-            Expr::Not(inner) => inner.uses_http(),
-            Expr::And(left, right) | Expr::Or(left, right) => left.uses_http() || right.uses_http(),
+            Expr::Has(field) | Expr::Cmp(field, ..) => field.is_app(),
+            Expr::Not(inner) => inner.uses_app(),
+            Expr::And(left, right) | Expr::Or(left, right) => left.uses_app() || right.uses_app(),
         }
     }
 }
 
 impl Field {
-    fn is_http(self) -> bool {
-        matches!(self, Field::Http | Field::HttpMethod | Field::HttpHost)
+    fn is_app(self) -> bool {
+        matches!(
+            self,
+            Field::Http
+                | Field::HttpMethod
+                | Field::HttpHost
+                | Field::Dns
+                | Field::DnsQryName
+                | Field::DnsResponse
+                | Field::DnsA
+                | Field::DnsAaaa
+                | Field::Tls
+                | Field::TlsSni
+        )
+    }
+
+    /// Names compare without regard to case; everything else exactly.
+    fn is_name(self) -> bool {
+        matches!(self, Field::HttpHost | Field::DnsQryName | Field::TlsSni)
     }
 }
 

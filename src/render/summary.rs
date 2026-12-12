@@ -1,3 +1,4 @@
+use crate::dissect::{App, Data, Dns};
 use crate::packet::arp::{Arp, Operation};
 use crate::packet::icmp::Icmp;
 use crate::packet::tcp::TcpFlags;
@@ -15,8 +16,22 @@ const FLAG_LETTERS: [(TcpFlags, char); 8] = [
     (TcpFlags::CWR, 'W'),
 ];
 
-pub(super) fn summary(packet: &Packet<'_>) -> String {
-    let text = layers(packet);
+pub(super) fn summary(packet: &Packet<'_>, app: Option<&App<'_>>) -> String {
+    let mut text = layers(packet);
+    match app {
+        Some(App::Dns(dns)) => {
+            text.push(' ');
+            text.push_str(&dns_text(dns));
+        }
+        Some(App::Tls(hello)) => {
+            text.push_str(" TLS ClientHello");
+            if let Some(sni) = &hello.sni {
+                text.push(' ');
+                text.push_str(sni);
+            }
+        }
+        Some(App::Http(_)) | None => {}
+    }
     if packet.cut {
         format!("{text} [cut]")
     } else {
@@ -58,6 +73,40 @@ fn layers(packet: &Packet<'_>) -> String {
         }
         None => format!("{src} > {dst} proto {}", ip.protocol()),
     }
+}
+
+// On a query line the name asked about comes right before `len N`, so
+// `awk '{print $(NF-2)}'` picks it out of piped output.
+fn dns_text(dns: &Dns) -> String {
+    let mut text = String::from(if dns.response {
+        "DNS response"
+    } else {
+        "DNS query"
+    });
+    for question in &dns.questions {
+        text.push_str(&format!(" {} {}", question.kind, question.name));
+    }
+    if !dns.response {
+        return text;
+    }
+    text.push(':');
+    if dns.rcode.0 != 0 {
+        text.push_str(&format!(" {}", dns.rcode));
+    }
+    for answer in &dns.answers {
+        // Without questions (mDNS announcements) the answer's own name says what it's for.
+        if dns.questions.is_empty() {
+            text.push_str(&format!(" {} {}", answer.kind, answer.name));
+        }
+        match &answer.data {
+            Data::Other if !dns.questions.is_empty() => {
+                text.push_str(&format!(" {}", answer.kind));
+            }
+            Data::Other => {}
+            data => text.push_str(&format!(" {data}")),
+        }
+    }
+    text
 }
 
 fn icmp_text(icmp: &Icmp) -> String {

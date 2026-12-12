@@ -1,10 +1,7 @@
-use yeyo::dissect::{App, Header, Http, dissect};
+use yeyo::dissect::{Header, Http};
 
 pub fn parsed(payload: &[u8]) -> Http<'_> {
-    match dissect(payload) {
-        Some(App::Http(http)) => http,
-        None => panic!("expected HTTP"),
-    }
+    Http::parse(payload).expect("expected HTTP")
 }
 
 #[test]
@@ -121,59 +118,59 @@ fn test_dissect_body_keeps_binary_ok() {
 
 #[test]
 fn test_dissect_empty_payload_none_err() {
-    assert_eq!(dissect(b""), None);
+    assert_eq!(Http::parse(b""), None);
 }
 
 #[test]
 fn test_dissect_tls_bytes_none_err() {
     assert_eq!(
-        dissect(b"\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03\n"),
+        Http::parse(b"\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03\n"),
         None
     );
 }
 
 #[test]
 fn test_dissect_unknown_method_none_err() {
-    assert_eq!(dissect(b"GETX / HTTP/1.1\r\n\r\n"), None);
-    assert_eq!(dissect(b"BREW / HTTP/1.1\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GETX / HTTP/1.1\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"BREW / HTTP/1.1\r\n\r\n"), None);
 }
 
 #[test]
 fn test_dissect_lowercase_method_none_err() {
-    assert_eq!(dissect(b"get / HTTP/1.1\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"get / HTTP/1.1\r\n\r\n"), None);
 }
 
 #[test]
 fn test_dissect_bad_request_line_none_err() {
-    assert_eq!(dissect(b"GET HTTP/1.1\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET  HTTP/1.1\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET / HTTP/1.1 extra\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET / HTTP/2\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET / HTTP/1.x\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET / HTTP/1.11\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET /\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET HTTP/1.1\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET  HTTP/1.1\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET / HTTP/1.1 extra\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET / HTTP/2\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET / HTTP/1.x\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET / HTTP/1.11\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET /\r\n\r\n"), None);
 }
 
 #[test]
 fn test_dissect_bad_status_none_err() {
-    assert_eq!(dissect(b"HTTP/1.1 9x OK\r\n\r\n"), None);
-    assert_eq!(dissect(b"HTTP/1.1 20 OK\r\n\r\n"), None);
-    assert_eq!(dissect(b"HTTP/1.1 2000 OK\r\n\r\n"), None);
-    assert_eq!(dissect(b"HTTP/1.1 +20 OK\r\n\r\n"), None);
-    assert_eq!(dissect(b"HTTP/1.1\r\n\r\n"), None);
-    assert_eq!(dissect(b"HTTP/1.x 200 OK\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"HTTP/1.1 9x OK\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"HTTP/1.1 20 OK\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"HTTP/1.1 2000 OK\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"HTTP/1.1 +20 OK\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"HTTP/1.1\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"HTTP/1.x 200 OK\r\n\r\n"), None);
 }
 
 #[test]
 fn test_dissect_invalid_utf8_header_none_err() {
-    assert_eq!(dissect(b"GET / HTTP/1.1\r\nHost: \xff\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET /\xff HTTP/1.1\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET / HTTP/1.1\r\nHost: \xff\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET /\xff HTTP/1.1\r\n\r\n"), None);
 }
 
 #[test]
 fn test_dissect_cut_request_line_none_err() {
-    assert_eq!(dissect(b"GET / HTTP/1.1"), None);
-    assert_eq!(dissect(b"GET / HT"), None);
+    assert_eq!(Http::parse(b"GET / HTTP/1.1"), None);
+    assert_eq!(Http::parse(b"GET / HT"), None);
 }
 
 #[test]

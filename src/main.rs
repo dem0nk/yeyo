@@ -21,24 +21,31 @@ Examples:
   sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
   sudo yeyo -w dns.pcap -Y 'udp.port == 53'
   yeyo -r dns.pcap -Y 'ip.addr == 10.0.0.0/8' | less
+  yeyo -r app.pcap -Y 'dns.flags.response == 0 || tls.sni'
+                                       every host looked up or connected to
 
 Output:
   A terminal gets the live view; a pipe or file gets one line per packet.
+  DNS queries and TLS ClientHellos end with the name, then the length.
   Capture statistics are printed to stderr on exit.
 
 Display filter (-Y):
-  presence  ip  tcp  udp  icmp  icmpv6  arp  http
-  address   ip.src  ip.dst  ip.addr                    == !=
+  presence  ip  tcp  udp  icmp  icmpv6  arp  http  dns  tls
+  address   ip.src  ip.dst  ip.addr  dns.a  dns.aaaa   == !=
             an IP or a network: 10.0.0.5, fd00::/8
   number    ip.proto  tcp.port  tcp.srcport  tcp.dstport
             udp.port  udp.srcport  udp.dstport
-            icmp.type  icmpv6.type                     == != > < >= <=
+            icmp.type  icmpv6.type  dns.flags.response
+                                                       == != > < >= <=
   text      http.request.method  http.host             == !=
+            dns.qry.name  tls.sni
             a word or a \"quoted string\"
   combine   &&  ||  !  ( )     or the words: and  or  not
 
   A field the packet doesn't have never matches. ip.addr, tcp.port and
   udp.port check both sides: == matches either, != requires neither.
+  Host names (http.host, dns.qry.name, tls.sni) ignore case. tls.sni is
+  found even when a ClientHello is split across TCP segments.
 
 Keys (live view):
   q  Esc  Ctrl+C   quit                space   pause
