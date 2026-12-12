@@ -38,6 +38,10 @@ one line per packet. The live view's packet box uses the same summary.
 | ARP request     | `ARP who-has 10.0.0.2 tell 10.0.0.1`                  |
 | ARP reply       | `ARP 10.0.0.2 is-at 52:54:00:12:34:56`                |
 | Other Ethernet  | `ethertype 0x88cc`                                    |
+| DNS query       | `10.0.0.1:40000 > 8.8.8.8:53 UDP DNS query A example.com` |
+| DNS response    | `8.8.8.8:53 > 10.0.0.1:40000 UDP DNS response A example.com: 93.184.215.14` |
+| DNS failure     | `8.8.8.8:53 > 10.0.0.1:40000 UDP DNS response A nope.example: NXDOMAIN` |
+| TLS ClientHello | `10.0.0.1:51000 > 93.184.215.14:443 TCP [PA] TLS ClientHello example.com` |
 
 IPv6 addresses with a port are written in brackets, `[2001:db8::1]:53`, so
 the port can't be mistaken for part of the address.
@@ -47,6 +51,13 @@ of message it is: 8 is an echo request (a ping), 0 its reply, 3 "destination
 unreachable", and so on. yeyo names the common types (see
 [ICMP fields](filter-fields.md#icmp)). Any other type is shown by its number,
 for example `type 13` for an ICMP timestamp request.
+
+DNS and TLS are added after the TCP or UDP part. A DNS line gives the record
+type asked for and the name; a response adds its answers after a colon:
+addresses, alias names, or the type of any other record, and the response
+code when it isn't `NOERROR`. A TLS line gives the server name from the
+ClientHello. A query or ClientHello line ends with the name, then `len N`, so
+`awk '{print $(NF-2)}'` picks the name out.
 
 A **fragment** is a later piece of an IP packet that was split in transit;
 only the first piece carries the TCP or UDP header, so later pieces show

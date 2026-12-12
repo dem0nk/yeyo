@@ -15,7 +15,7 @@ fn at(micros: u64) -> Option<SystemTime> {
 fn render(link_type: LinkType, bytes: &[u8]) -> Result<String, Box<dyn Error>> {
     let packet = Packet::parse(link_type, bytes)?;
     let mut out = Vec::new();
-    Lines::new(&mut out).packet(at(0), 99, &packet)?;
+    Lines::new(&mut out).packet(at(0), 99, &packet, None)?;
     Ok(String::from_utf8(out)?)
 }
 
@@ -188,10 +188,10 @@ fn test_line_time_relative_to_first_ok() -> Result<(), Box<dyn Error>> {
     let mut out = Vec::new();
     let mut lines = Lines::new(&mut out);
 
-    lines.packet(at(5_000_000), 1, &packet)?;
-    lines.packet(at(6_500_001), 1, &packet)?;
-    lines.packet(at(4_999_999), 1, &packet)?;
-    lines.packet(None, 1, &packet)?;
+    lines.packet(at(5_000_000), 1, &packet, None)?;
+    lines.packet(at(6_500_001), 1, &packet, None)?;
+    lines.packet(at(4_999_999), 1, &packet, None)?;
+    lines.packet(None, 1, &packet, None)?;
 
     let text = String::from_utf8(out)?;
     let times: Vec<&str> = text.lines().filter_map(|l| l.split(' ').next()).collect();
@@ -206,8 +206,8 @@ fn test_line_untimed_first_does_not_set_start_ok() -> Result<(), Box<dyn Error>>
     let mut out = Vec::new();
     let mut lines = Lines::new(&mut out);
 
-    lines.packet(None, 1, &packet)?;
-    lines.packet(at(7), 1, &packet)?;
+    lines.packet(None, 1, &packet, None)?;
+    lines.packet(at(7), 1, &packet, None)?;
 
     let text = String::from_utf8(out)?;
     let times: Vec<&str> = text.lines().filter_map(|l| l.split(' ').next()).collect();
@@ -239,7 +239,7 @@ fn test_line_write_failure_err() -> Result<(), Box<dyn Error>> {
     let packet = Packet::parse(LinkType::Raw, &ip)?;
     let mut full = [0u8; 4];
 
-    let result = Lines::new(&mut full[..]).packet(at(0), 1, &packet);
+    let result = Lines::new(&mut full[..]).packet(at(0), 1, &packet, None);
 
     assert_eq!(
         result.map_err(|e| e.kind()),
@@ -251,7 +251,7 @@ fn test_line_write_failure_err() -> Result<(), Box<dyn Error>> {
 fn render_partial(link_type: LinkType, bytes: &[u8]) -> Result<String, Box<dyn Error>> {
     let packet = Packet::parse_partial(link_type, bytes)?;
     let mut out = Vec::new();
-    Lines::new(&mut out).packet(at(0), 99, &packet)?;
+    Lines::new(&mut out).packet(at(0), 99, &packet, None)?;
     Ok(String::from_utf8(out)?)
 }
 
@@ -310,5 +310,109 @@ fn test_line_cut_ip_header_marked_ok() -> Result<(), Box<dyn Error>> {
     let line = render_partial(LinkType::Ethernet, &bytes[..20])?;
 
     assert_eq!(line, "0.000000 ethertype 0x0800 [cut] len 99\n");
+    Ok(())
+}
+
+fn app_line(bytes: &[u8]) -> Result<String, Box<dyn Error>> {
+    let packet = Packet::parse(LinkType::Raw, bytes)?;
+    let app = yeyo::dissect::dissect(&packet);
+    let mut out = Vec::new();
+    Lines::new(&mut out).packet(at(0), 99, &packet, app.as_ref())?;
+    Ok(String::from_utf8(out)?)
+}
+
+fn dns_line(message: &[u8]) -> Result<String, Box<dyn Error>> {
+    let udp = common::udp(40000, 53, message);
+    app_line(&common::ipv4(17, [10, 0, 0, 1], [10, 0, 0, 2], &udp))
+}
+
+fn hello_line(sni: Option<&str>) -> Result<String, Box<dyn Error>> {
+    let tcp = common::tcp(51000, 443, 0x18, &common::client_hello(sni, 0));
+    app_line(&common::ipv4(6, [10, 0, 0, 1], [10, 0, 0, 2], &tcp))
+}
+
+#[test]
+fn test_line_dns_query_name_last_ok() -> Result<(), Box<dyn Error>> {
+    let line = dns_line(&common::dns_query("drive.google.com", 1))?;
+
+    assert_eq!(
+        line,
+        "0.000000 10.0.0.1:40000 > 10.0.0.2:53 UDP DNS query A drive.google.com len 99\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_line_dns_response_answers_ok() -> Result<(), Box<dyn Error>> {
+    let mut cname = vec![3];
+    cname.extend_from_slice(b"cdn");
+    cname.extend_from_slice(&[0xc0, 12 + 6]);
+    let message = common::dns_response(
+        "drive.google.com",
+        1,
+        0,
+        &[
+            common::dns_answer(5, &cname),
+            common::dns_answer(1, &[142, 250, 1, 1]),
+            common::dns_answer(65, &[1]),
+        ],
+    );
+
+    let line = dns_line(&message)?;
+
+    assert!(
+        line.ends_with(
+            "UDP DNS response A drive.google.com: cdn.google.com 142.250.1.1 HTTPS len 99\n"
+        ),
+        "{line}"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_line_dns_nxdomain_ok() -> Result<(), Box<dyn Error>> {
+    let line = dns_line(&common::dns_response("nope.example", 28, 3, &[]))?;
+
+    assert!(
+        line.ends_with("DNS response AAAA nope.example: NXDOMAIN len 99\n"),
+        "{line}"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_line_dns_answers_without_question_ok() -> Result<(), Box<dyn Error>> {
+    let mut message = common::dns_header(0, 0x8400, [0, 1, 0, 0]);
+    message.extend(common::dns_name("printer.local"));
+    message.extend_from_slice(&[0, 1, 0x80, 1, 0, 0, 0, 120, 0, 4, 192, 168, 1, 50]);
+
+    let line = dns_line(&message)?;
+
+    assert!(
+        line.ends_with("DNS response: A printer.local 192.168.1.50 len 99\n"),
+        "{line}"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_line_tls_server_name_ok() -> Result<(), Box<dyn Error>> {
+    assert!(
+        hello_line(Some("login.example"))?
+            .ends_with("TCP [PA] TLS ClientHello login.example len 99\n")
+    );
+    assert!(hello_line(None)?.ends_with("TCP [PA] TLS ClientHello len 99\n"));
+    Ok(())
+}
+
+#[test]
+fn test_line_hostile_names_stay_one_word_ok() -> Result<(), Box<dyn Error>> {
+    let line = hello_line(Some("a b\x1b[2J\nc"))?;
+
+    assert!(
+        line.ends_with("TLS ClientHello a\\032b\\027[2J\\010c len 99\n"),
+        "{line:?}"
+    );
+    assert_eq!(line.matches('\n').count(), 1);
     Ok(())
 }

@@ -138,7 +138,13 @@ yeyo: invalid capture filter 'tcp.port == 80': syntax error
   `tcp && tcp.port != 80` if you mean "TCP except port 80". See
   [How matching works](guide/display-filters.md#how-matching-works).
 - **HTTP fields need plain HTTP.** On HTTPS they're encrypted, so
-  `http.host` never matches.
+  `http.host` never matches. Use `tls.sni` for the server name instead.
+- **`tls.sni` needs TCP.** HTTP/3 runs over QUIC (UDP port 443), which
+  encrypts even its first packet, so yeyo can't read its server name. The
+  DNS lookup before it usually shows the name: try `dns.qry.name`.
+- **The DNS fields need standard ports.** DNS has no signature in its bytes,
+  so yeyo only reads it on ports 53, 5353 (mDNS) and 5355 (LLMNR). DNS over
+  HTTPS or TLS is encrypted and can't match.
 - **The capture filter came first.** `-f 'tcp port 80'` with
   `-Y 'udp.port == 53'` can never show anything.
 

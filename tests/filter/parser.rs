@@ -400,3 +400,41 @@ fn test_parse_compare_arp_presence_err() {
     rejected("arp == 1", 5, "'arp' can't be compared");
     rejected("icmp != 8", 6, "'icmp' can't be compared");
 }
+
+#[test]
+fn test_parse_dns_and_tls_fields_ok() -> Result<(), Box<dyn Error>> {
+    let addr: IpAddr = "1.2.3.0".parse()?;
+
+    assert_eq!(tree("dns")?, Expr::Has(Field::Dns));
+    assert_eq!(tree("tls")?, Expr::Has(Field::Tls));
+    assert_eq!(
+        tree("dns.qry.name == a.b")?,
+        Expr::Cmp(Field::DnsQryName, Op::Eq, Value::Text("a.b".to_string()))
+    );
+    assert_eq!(
+        tree("dns.a == 1.2.3.0/24")?,
+        Expr::Cmp(
+            Field::DnsA,
+            Op::Eq,
+            Value::Net(Net::new(addr, 24).ok_or("bad net")?)
+        )
+    );
+    assert_eq!(
+        tree("dns.flags.response == 1")?,
+        port(Field::DnsResponse, 1)
+    );
+    assert_eq!(
+        tree("tls.handshake.extensions_server_name == x")?,
+        tree("tls.sni == x")?
+    );
+    Ok(())
+}
+
+#[test]
+fn test_parse_dns_and_tls_field_types_err() {
+    rejected("dns == 1", 5, "'dns' can't be compared");
+    rejected("tls.sni > a", 9, "only supports '==' and '!='");
+    rejected("dns.a == example.com", 10, "not an IP address");
+    rejected("dns.flags.response == 256", 23, "not a number (0-255)");
+    rejected("dns.qry", 1, "unknown field");
+}

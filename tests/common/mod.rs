@@ -162,3 +162,115 @@ pub fn arp(operation: u16, sender: [u8; 4], target: [u8; 4]) -> Vec<u8> {
     bytes.extend_from_slice(&target);
     bytes
 }
+
+pub fn tcp_seq(src_port: u16, dst_port: u16, flags: u8, seq: u32, payload: &[u8]) -> Vec<u8> {
+    let mut bytes = tcp(src_port, dst_port, flags, payload);
+    bytes[4..8].copy_from_slice(&seq.to_be_bytes());
+    bytes
+}
+
+/// A name in DNS wire format, without compression.
+pub fn dns_name(name: &str) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for label in name.split('.').filter(|label| !label.is_empty()) {
+        bytes.push(label.len() as u8);
+        bytes.extend_from_slice(label.as_bytes());
+    }
+    bytes.push(0);
+    bytes
+}
+
+/// A DNS header: id, flags and the four section counts.
+pub fn dns_header(id: u16, flags: u16, counts: [u16; 4]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&id.to_be_bytes());
+    bytes.extend_from_slice(&flags.to_be_bytes());
+    for count in counts {
+        bytes.extend_from_slice(&count.to_be_bytes());
+    }
+    bytes
+}
+
+/// A standard query for one name.
+pub fn dns_query(name: &str, kind: u16) -> Vec<u8> {
+    let mut bytes = dns_header(0x1234, 0x0100, [1, 0, 0, 0]);
+    bytes.extend(dns_name(name));
+    bytes.extend_from_slice(&kind.to_be_bytes());
+    bytes.extend_from_slice(&1u16.to_be_bytes());
+    bytes
+}
+
+/// An answer record whose name points back at the question's name (offset 12).
+pub fn dns_answer(kind: u16, data: &[u8]) -> Vec<u8> {
+    let mut bytes = vec![0xc0, 12];
+    bytes.extend_from_slice(&kind.to_be_bytes());
+    bytes.extend_from_slice(&1u16.to_be_bytes());
+    bytes.extend_from_slice(&300u32.to_be_bytes());
+    bytes.extend_from_slice(&(data.len() as u16).to_be_bytes());
+    bytes.extend_from_slice(data);
+    bytes
+}
+
+/// A response to `dns_query(name, kind)` carrying these answer records.
+pub fn dns_response(name: &str, kind: u16, rcode: u16, answers: &[Vec<u8>]) -> Vec<u8> {
+    let mut bytes = dns_query(name, kind);
+    bytes[2..4].copy_from_slice(&(0x8180 | rcode).to_be_bytes());
+    bytes[6..8].copy_from_slice(&(answers.len() as u16).to_be_bytes());
+    for answer in answers {
+        bytes.extend_from_slice(answer);
+    }
+    bytes
+}
+
+/// A TLS extension: type, length, data.
+pub fn tls_extension(kind: u16, data: &[u8]) -> Vec<u8> {
+    let mut bytes = kind.to_be_bytes().to_vec();
+    bytes.extend_from_slice(&(data.len() as u16).to_be_bytes());
+    bytes.extend_from_slice(data);
+    bytes
+}
+
+/// A `server_name` extension holding one host name.
+pub fn sni_extension(host: &[u8]) -> Vec<u8> {
+    let mut entry = vec![0];
+    entry.extend_from_slice(&(host.len() as u16).to_be_bytes());
+    entry.extend_from_slice(host);
+    let mut list = (entry.len() as u16).to_be_bytes().to_vec();
+    list.extend(entry);
+    tls_extension(0, &list)
+}
+
+/// A ClientHello handshake message (no record header) with these extensions.
+pub fn client_hello_message(extensions: &[Vec<u8>]) -> Vec<u8> {
+    let mut body = vec![3, 3];
+    body.extend_from_slice(&[0xab; 32]);
+    body.push(32);
+    body.extend_from_slice(&[0xcd; 32]);
+    body.extend_from_slice(&[0, 4, 0x13, 0x01, 0x13, 0x02]);
+    body.extend_from_slice(&[1, 0]);
+    let joined: Vec<u8> = extensions.concat();
+    body.extend_from_slice(&(joined.len() as u16).to_be_bytes());
+    body.extend(joined);
+    let mut message = vec![1];
+    message.extend_from_slice(&(body.len() as u32).to_be_bytes()[1..]);
+    message.extend(body);
+    message
+}
+
+/// Wraps handshake bytes in one TLS record.
+pub fn tls_record(fragment: &[u8]) -> Vec<u8> {
+    let mut bytes = vec![22, 3, 1];
+    bytes.extend_from_slice(&(fragment.len() as u16).to_be_bytes());
+    bytes.extend_from_slice(fragment);
+    bytes
+}
+
+/// A ClientHello in one record: padding first, then the server name if any, like
+/// a browser that sends a large key share before it.
+pub fn client_hello(sni: Option<&str>, padding: usize) -> Vec<u8> {
+    let mut extensions = vec![tls_extension(21, &vec![0; padding])];
+    if let Some(sni) = sni {
+        extensions.push(sni_extension(sni.as_bytes()));
+    }
+    tls_record(&client_hello_message(&extensions))
+}

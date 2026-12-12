@@ -18,8 +18,11 @@ sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
   stream of TCP and UDP payloads, with client and server in different colours.
 - **Follow a conversation.** Pick one connection, or every connection to a
   server, and see only its traffic.
-- **Display filters.** `ip.addr == 10.0.0.0/8 && tcp.port == 443`, with HTTP
-  fields such as `http.host` and `http.request.method`.
+- **Display filters.** `ip.addr == 10.0.0.0/8 && tcp.port == 443`, with HTTP,
+  DNS and TLS fields such as `http.host`, `dns.qry.name` and `tls.sni`.
+- **Names behind encrypted traffic.** DNS lookups and the server name of each
+  TLS connection are shown on the packet line, even when a ClientHello spans
+  several TCP segments.
 - **Capture filters.** Standard BPF (`tcp port 80`), applied in the kernel
   before yeyo sees a packet.
 - **Keywords.** Credential-like words are highlighted wherever they appear,

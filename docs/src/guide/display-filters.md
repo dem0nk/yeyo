@@ -124,6 +124,37 @@ compared case-insensitively.
 
 Only unencrypted HTTP can match. HTTPS hides these fields.
 
+## DNS and TLS fields
+
+Encrypted traffic still shows which hosts a device talks to, in two places:
+
+- **DNS lookups.** Before connecting, a device asks a DNS server for the
+  name's address. Queries and answers travel in the clear.
+- **The TLS ClientHello.** The first message of every TLS connection names
+  the server it wants, in a field called SNI (Server Name Indication), before
+  any encryption starts.
+
+```
+dns.qry.name == drive.google.com
+tls.sni == drive.google.com
+```
+
+`dns.qry.name` and `tls.sni` compare names case-insensitively. `dns.a` and
+`dns.aaaa` match the addresses in an answer, so you can find the name behind
+an IP address you saw elsewhere:
+
+```
+dns.a == 142.250.1.1
+```
+
+A ClientHello can be larger than one TCP segment; current browsers' usually
+are, because of the post-quantum keys they include. yeyo joins the segments, so `tls.sni` matches the
+packet that completes the server name. It keeps the start of at most 256
+connections at once, so very busy captures may still miss a few.
+
+HTTP/3 uses QUIC over UDP, which encrypts even its first packet, so its server
+name can't be read. The DNS lookup before it usually gives the name away.
+
 ## Errors
 
 yeyo checks the expression before capture starts, so a typo never costs you a
@@ -145,7 +176,10 @@ deep.
 | All traffic to or from one host              | `ip.addr == 192.168.1.50`                                    |
 | A whole IPv6 network                         | `ip.addr == fd00::/8`                                        |
 | HTTPS from one machine                       | `ip.src == 10.0.0.5 && tcp.port == 443`                      |
-| DNS                                          | `udp.port == 53`                                             |
+| DNS                                          | `dns`                                                        |
+| Every host looked up or connected to         | `dns.flags.response == 0 \|\| tls.sni`                     |
+| Connections to one site, encrypted or not    | `tls.sni == example.com \|\| http.host == example.com`      |
+| The name behind an address                   | `dns.a == 142.250.1.1`                                       |
 | Form submissions to one site                 | `http.request.method == POST && http.host == example.com`    |
 | Pings (echo request and reply)               | `icmp.type == 8 \|\| icmp.type == 0`                         |
 | IPv6 neighbour discovery                     | `icmpv6.type >= 133 && icmpv6.type <= 137`                   |

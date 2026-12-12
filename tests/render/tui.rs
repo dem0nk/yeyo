@@ -6,6 +6,7 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 use std::error::Error;
+use yeyo::dissect::dissect;
 use yeyo::error::{Layer, YeyoError};
 use yeyo::packet::Packet;
 use yeyo::packet::link::LinkType;
@@ -22,7 +23,7 @@ fn udp_packet(view: &mut View, src_port: u16) -> Result<(), Box<dyn Error>> {
     let udp = common::udp(src_port, 53, b"q");
     let ip = common::ipv4(17, [10, 0, 0, 1], [8, 8, 8, 8], &udp);
     let packet = Packet::parse(LinkType::Raw, &ip)?;
-    view.packet(64, &packet);
+    view.packet(64, &packet, None);
     Ok(())
 }
 
@@ -30,7 +31,7 @@ fn tcp_payload(view: &mut View, payload: &[u8]) -> Result<(), Box<dyn Error>> {
     let tcp = common::tcp(51000, 80, 0x18, payload);
     let ip = common::ipv4(6, [10, 0, 0, 1], [10, 0, 0, 2], &tcp);
     let packet = Packet::parse(LinkType::Raw, &ip)?;
-    view.packet(64, &packet);
+    view.packet(64, &packet, None);
     Ok(())
 }
 
@@ -47,7 +48,7 @@ fn send(
     let tcp = common::tcp(src.1, dst.1, 0x18, payload);
     let ip = common::ipv4(6, src.0, dst.0, &tcp);
     let packet = Packet::parse(LinkType::Raw, &ip)?;
-    view.packet(64, &packet);
+    view.packet(64, &packet, None);
     Ok(())
 }
 
@@ -408,7 +409,7 @@ fn test_lock_same_ports_other_protocol_ignored_ok() -> Result<(), Box<dyn Error>
 
     let udp = common::udp(CLIENT.1, SERVER.1, b"udp");
     let ip = common::ipv4(17, CLIENT.0, SERVER.0, &udp);
-    view.packet(64, &Packet::parse(LinkType::Raw, &ip)?);
+    view.packet(64, &Packet::parse(LinkType::Raw, &ip)?, None);
 
     assert_eq!(view.stream(), "tcp ");
     Ok(())
@@ -497,7 +498,7 @@ fn test_packet_row_other_protocol_coloured_ok() -> Result<(), Box<dyn Error>> {
         &common::icmp(8, 0, [0, 1, 0, 1]),
     );
 
-    view.packet(28, &Packet::parse(LinkType::Raw, &icmp)?);
+    view.packet(28, &Packet::parse(LinkType::Raw, &icmp)?, None);
     let buffer = drawn(&view)?;
 
     assert_eq!(
@@ -717,7 +718,7 @@ fn test_picker_empty_shows_message_and_stays_open_ok() -> Result<(), Box<dyn Err
         [10, 0, 0, 2],
         &common::icmp(8, 0, [0, 1, 0, 1]),
     );
-    view.packet(28, &Packet::parse(LinkType::Raw, &icmp)?);
+    view.packet(28, &Packet::parse(LinkType::Raw, &icmp)?, None);
 
     follow(&mut view);
     let text = text_of(&view)?;
@@ -772,7 +773,7 @@ fn test_picker_starts_at_top_without_ports_on_screen_ok() -> Result<(), Box<dyn 
         [10, 0, 0, 2],
         &common::icmp(8, 0, [0, 1, 0, 1]),
     );
-    view.packet(28, &Packet::parse(LinkType::Raw, &icmp)?);
+    view.packet(28, &Packet::parse(LinkType::Raw, &icmp)?, None);
 
     follow(&mut view);
 
@@ -1023,6 +1024,7 @@ fn test_server_follow_excludes_other_port_and_client_ok() -> Result<(), Box<dyn 
     view.packet(
         64,
         &Packet::parse(LinkType::Raw, &common::ipv4(17, LATER.0, SERVER.0, &udp))?,
+        None,
     );
 
     assert_eq!(view.stream(), "mine ");
@@ -1767,7 +1769,7 @@ fn test_stream_side_change_after_newline_adds_no_blank_row_ok() -> Result<(), Bo
 fn test_latest_line_colour_for_arp_and_icmp_ok() -> Result<(), Box<dyn Error>> {
     let mut view = View::default();
     let arp = common::ethernet(0x0806, &common::arp(1, [10, 0, 0, 1], [10, 0, 0, 2]));
-    view.packet(42, &Packet::parse(LinkType::Ethernet, &arp)?);
+    view.packet(42, &Packet::parse(LinkType::Ethernet, &arp)?, None);
     let arp_colour = last_color_of(&drawn(&view)?, "ARP who-has");
 
     let icmp = common::ipv4(
@@ -1776,7 +1778,7 @@ fn test_latest_line_colour_for_arp_and_icmp_ok() -> Result<(), Box<dyn Error>> {
         [10, 0, 0, 2],
         &common::icmp(8, 0, [0, 1, 0, 1]),
     );
-    view.packet(28, &Packet::parse(LinkType::Raw, &icmp)?);
+    view.packet(28, &Packet::parse(LinkType::Raw, &icmp)?, None);
     let icmp_colour = last_color_of(&drawn(&view)?, "ICMP echo request");
 
     assert_eq!(arp_colour, Some(Color::LightYellow));
@@ -1791,7 +1793,7 @@ fn test_icmp_payload_shown_but_not_streamed_ok() -> Result<(), Box<dyn Error>> {
     echo.extend_from_slice(b"PINGDATA");
     let icmp = common::ipv4(1, [10, 0, 0, 1], [10, 0, 0, 2], &echo);
 
-    view.packet(36, &Packet::parse(LinkType::Raw, &icmp)?);
+    view.packet(36, &Packet::parse(LinkType::Raw, &icmp)?, None);
     let text = screen(&view, 80, 20)?;
 
     assert!(text.contains("PINGDATA"));
@@ -1807,9 +1809,9 @@ fn test_arp_and_other_protocols_not_streamed_ok() -> Result<(), Box<dyn Error>> 
     let mut fragment = common::ipv4(17, [10, 0, 0, 1], [10, 0, 0, 2], b"FRAGDATA");
     fragment[6..8].copy_from_slice(&0x0010u16.to_be_bytes());
 
-    view.packet(42, &Packet::parse(LinkType::Ethernet, &arp)?);
-    view.packet(27, &Packet::parse(LinkType::Raw, &gre)?);
-    view.packet(28, &Packet::parse(LinkType::Raw, &fragment)?);
+    view.packet(42, &Packet::parse(LinkType::Ethernet, &arp)?, None);
+    view.packet(27, &Packet::parse(LinkType::Raw, &gre)?, None);
+    view.packet(28, &Packet::parse(LinkType::Raw, &fragment)?, None);
     send(&mut view, CLIENT, SERVER, b"tcp text")?;
 
     assert_eq!(view.stream(), "tcp text");
@@ -1824,5 +1826,25 @@ fn test_empty_picker_message_fits_80_columns_ok() -> Result<(), Box<dyn Error>> 
     let text = screen(&view, 80, 20)?;
 
     assert!(text.contains("no TCP/UDP conversations (ICMP/ARP can't be followed)"));
+    Ok(())
+}
+
+#[test]
+fn test_view_summary_shows_server_name_ok() -> Result<(), Box<dyn Error>> {
+    let mut view = View::default();
+    let hello = common::client_hello(Some("login.example"), 0);
+    let tcp = common::tcp(51000, 443, 0x18, &hello);
+    let ip = common::ipv4(6, [10, 0, 0, 1], [10, 0, 0, 2], &tcp);
+    let packet = Packet::parse(LinkType::Raw, &ip)?;
+
+    view.packet(64, &packet, dissect(&packet).as_ref());
+    let text = screen(&view, 100, 20)?;
+
+    assert!(
+        text.contains(
+            "10.0.0.1:51000 > 10.0.0.2:443 TCP [PA] TLS ClientHello login.example len 64"
+        ),
+        "{text}"
+    );
     Ok(())
 }

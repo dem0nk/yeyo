@@ -8,6 +8,7 @@ use super::text::{printable, wrap_tagged};
 use super::theme::{self, panel};
 use super::wordlist::WordList;
 use crate::capture::Feed;
+use crate::dissect::{App, Dissector};
 use crate::error::YeyoError;
 use crate::filter::Filter;
 use crate::packet::link::LinkType;
@@ -122,7 +123,10 @@ impl View {
     }
 
     /// Shows a packet and records it into its conversation; ignored while paused.
-    pub fn packet(&mut self, len: u32, packet: &Packet<'_>) {
+    ///
+    /// `app` is what was dissected from the packet; a DNS or TLS name is added to
+    /// its summary line.
+    pub fn packet(&mut self, len: u32, packet: &Packet<'_>, app: Option<&App<'_>>) {
         self.packets += 1;
         if self.paused {
             return;
@@ -151,7 +155,7 @@ impl View {
             _ => theme::OTHER,
         };
         self.latest = Some(Line::from(vec![
-            Span::styled(summary(packet), style),
+            Span::styled(summary(packet, app), style),
             Span::styled(format!(" len {len}"), theme::MUTED),
         ]));
         self.latest_key = key;
@@ -633,8 +637,9 @@ fn run(
     filter: Option<&Filter>,
     mut view: View,
 ) -> Result<(), YeyoError> {
+    let mut dissector = Dissector::new();
     loop {
-        drain(feed, link_type, filter, &mut view);
+        drain(feed, link_type, filter, &mut dissector, &mut view);
         terminal.draw(|frame| view.draw(frame)).map_err(output)?;
         if event::poll(TICK).map_err(output)?
             && let Event::Key(key) = event::read().map_err(output)?
@@ -645,15 +650,30 @@ fn run(
     }
 }
 
-fn drain(feed: &Feed, link_type: LinkType, filter: Option<&Filter>, view: &mut View) {
+fn drain(
+    feed: &Feed,
+    link_type: LinkType,
+    filter: Option<&Filter>,
+    dissector: &mut Dissector,
+    view: &mut View,
+) {
     for _ in 0..MAX_FRAMES_PER_TICK {
         match feed.try_recv() {
-            Ok(frame) => match (super::parse(link_type, &frame), filter) {
-                (Ok(packet), Some(filter)) if !filter.matches(&packet) => {}
-                (Ok(packet), _) => view.packet(frame.len, &packet),
-                (Err(_), Some(_)) => {}
-                (Err(e), None) => view.bad(frame.len, &e),
-            },
+            Ok(frame) => {
+                let parsed = super::parse(link_type, &frame);
+                // Every packet goes through the dissector, shown or not, so hellos
+                // split across segments are joined.
+                let app = parsed
+                    .as_ref()
+                    .ok()
+                    .and_then(|packet| dissector.dissect(packet));
+                match (parsed, filter) {
+                    (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => {}
+                    (Ok(packet), _) => view.packet(frame.len, &packet, app.as_ref()),
+                    (Err(_), Some(_)) => {}
+                    (Err(e), None) => view.bad(frame.len, &e),
+                }
+            }
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
                 view.end();

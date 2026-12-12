@@ -29,6 +29,8 @@ A protocol name on its own matches packets that contain that protocol.
 | `icmpv6`  | ICMPv6 messages                                                |
 | `arp`     | ARP requests and replies                                       |
 | `http`    | Packets whose payload starts with an HTTP/1.x request or status line |
+| `dns`     | DNS, mDNS and LLMNR messages, on UDP or TCP ports 53, 5353 and 5355 |
+| `tls`     | TLS ClientHellos: the first message of a TLS connection, sent by the client |
 
 ## IP
 
@@ -83,6 +85,29 @@ Common types:
 |------------------------|------|-----------|------------------------------------|-------------------------------|
 | `http.request.method`  | Text | `==` `!=` | Request method, case-sensitive     | `http.request.method == POST` |
 | `http.host`            | Text | `==` `!=` | `Host` header, case-insensitive    | `http.host == example.com`    |
+
+## DNS
+
+| Field                | Type    | Operators | Meaning                                  | Example                          |
+|----------------------|---------|-----------|------------------------------------------|----------------------------------|
+| `dns.qry.name`       | Text    | `==` `!=` | A name asked about, case-insensitive     | `dns.qry.name == example.com`    |
+| `dns.flags.response` | Number  | all       | 1 for a response, 0 for a query          | `dns.flags.response == 0`        |
+| `dns.a`              | Address | `==` `!=` | An IPv4 address in an answer             | `dns.a == 142.250.0.0/16`        |
+| `dns.aaaa`           | Address | `==` `!=` | An IPv6 address in an answer             | `dns.aaaa == 2001:db8::/32`      |
+
+A message with several questions or answers matches if any of them does.
+Unusual bytes in a name, such as a space or a dot inside a label, are written
+as escapes (`\032`, `\.`), the way DNS tools write them.
+
+## TLS
+
+| Field     | Type | Operators | Meaning                                         | Example                    |
+|-----------|------|-----------|-------------------------------------------------|----------------------------|
+| `tls.sni` | Text | `==` `!=` | The server name the client asked for (SNI), case-insensitive | `tls.sni == example.com` |
+
+`tls.handshake.extensions_server_name`, Wireshark's name for the field, works
+too. The rest of a TLS connection is encrypted, so these are the only TLS
+fields.
 
 Text is a bare word or a `"quoted string"` (`\"` and `\\` escape a quote and
 a backslash).

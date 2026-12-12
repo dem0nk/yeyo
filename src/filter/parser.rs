@@ -153,7 +153,7 @@ impl Parser<'_> {
     }
 }
 
-const FIELDS: [(&str, Field); 21] = [
+const FIELDS: [(&str, Field); 29] = [
     ("ip", Field::Ip),
     ("ip.src", Field::IpSrc),
     ("ip.dst", Field::IpDst),
@@ -175,6 +175,15 @@ const FIELDS: [(&str, Field); 21] = [
     ("http", Field::Http),
     ("http.request.method", Field::HttpMethod),
     ("http.host", Field::HttpHost),
+    ("dns", Field::Dns),
+    ("dns.qry.name", Field::DnsQryName),
+    ("dns.flags.response", Field::DnsResponse),
+    ("dns.a", Field::DnsA),
+    ("dns.aaaa", Field::DnsAaaa),
+    ("tls", Field::Tls),
+    ("tls.sni", Field::TlsSni),
+    // Wireshark's name for the same field, so its filters work unchanged.
+    ("tls.handshake.extensions_server_name", Field::TlsSni),
 ];
 
 fn field(name: &str) -> Option<Field> {
@@ -199,9 +208,11 @@ fn kind(field: Field) -> Type {
         | Field::Arp
         | Field::Icmp
         | Field::Icmpv6
-        | Field::Http => Type::Presence,
-        Field::IcmpType | Field::Icmpv6Type => Type::Byte,
-        Field::IpSrc | Field::IpDst | Field::IpAddr => Type::Address,
+        | Field::Http
+        | Field::Dns
+        | Field::Tls => Type::Presence,
+        Field::IcmpType | Field::Icmpv6Type | Field::DnsResponse => Type::Byte,
+        Field::IpSrc | Field::IpDst | Field::IpAddr | Field::DnsA | Field::DnsAaaa => Type::Address,
         Field::IpProto => Type::Protocol,
         Field::TcpPort
         | Field::TcpSrcPort
@@ -209,7 +220,7 @@ fn kind(field: Field) -> Type {
         | Field::UdpPort
         | Field::UdpSrcPort
         | Field::UdpDstPort => Type::Port,
-        Field::HttpMethod | Field::HttpHost => Type::Text,
+        Field::HttpMethod | Field::HttpHost | Field::DnsQryName | Field::TlsSni => Type::Text,
     }
 }
 

@@ -233,7 +233,7 @@ const FLAGS: [&str; 13] = [
     "--version",
 ];
 
-const FILTER_FIELDS: [&str; 21] = [
+const FILTER_FIELDS: [&str; 28] = [
     "ip",
     "ip.src",
     "ip.dst",
@@ -255,6 +255,13 @@ const FILTER_FIELDS: [&str; 21] = [
     "http",
     "http.request.method",
     "http.host",
+    "dns",
+    "dns.qry.name",
+    "dns.flags.response",
+    "dns.a",
+    "dns.aaaa",
+    "tls",
+    "tls.sni",
 ];
 
 fn help(flag: &str) -> Result<String, Box<dyn Error>> {
@@ -426,4 +433,60 @@ fn test_keywords_file_missing_exits_err() -> Result<(), Box<dyn Error>> {
 #[test]
 fn test_keywords_file_conflicts_with_list_err() -> Result<(), Box<dyn Error>> {
     rejected(&["-D", "-K", "words.txt"], "--keywords-file")
+}
+
+fn names_capture(name: &str) -> std::io::Result<std::path::PathBuf> {
+    let query = common::dns_query("drive.google.com", 1);
+    let dns = common::ipv4(
+        17,
+        [10, 0, 0, 1],
+        [8, 8, 8, 8],
+        &common::udp(40000, 53, &query),
+    );
+    let hello = common::client_hello(Some("late.example"), 1600);
+    let (first, second) = hello.split_at(1400);
+    let segment = |seq: u32, payload: &[u8]| {
+        common::ipv4(
+            6,
+            [10, 0, 0, 1],
+            [10, 0, 0, 2],
+            &common::tcp_seq(51000, 443, 0x18, seq, payload),
+        )
+    };
+    let mut bytes = common::pcap_header(101);
+    for packet in [dns, segment(7000, first), segment(7000 + 1400, second)] {
+        bytes.extend(common::pcap_record(&packet, packet.len() as u32));
+    }
+    common::temp_file(name, &bytes)
+}
+
+#[test]
+fn test_names_from_dns_and_split_hello_ok() -> Result<(), Box<dyn Error>> {
+    let path = names_capture("cli-names")?;
+    let path_text = path.to_str().ok_or("temp path not UTF-8")?;
+
+    let all = yeyo(&["-r", path_text])?;
+    let names = yeyo(&["-r", path_text, "-Y", "dns.qry.name || tls.sni"])?;
+    let one = yeyo(&["-r", path_text, "-Y", "tls.sni == LATE.example"])?;
+    std::fs::remove_file(&path)?;
+
+    let all = stdout_lines(&all);
+    assert_eq!(all.len(), 3, "lines: {all:?}");
+    assert!(
+        all[0].contains("UDP DNS query A drive.google.com len"),
+        "{all:?}"
+    );
+    assert!(!all[1].contains("TLS"), "{all:?}");
+    assert!(
+        all[2].contains("TLS ClientHello late.example len"),
+        "{all:?}"
+    );
+    let names = stdout_lines(&names);
+    let last_words: Vec<&str> = names
+        .iter()
+        .filter_map(|line| line.split(' ').rev().nth(2))
+        .collect();
+    assert_eq!(last_words, ["drive.google.com", "late.example"]);
+    assert_eq!(stdout_lines(&one).len(), 1);
+    Ok(())
 }

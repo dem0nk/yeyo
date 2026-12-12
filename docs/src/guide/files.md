@@ -79,6 +79,10 @@ yeyo -r capture.pcap | grep -c ' TCP '
 
 # stop after the first 20 lines
 sudo yeyo | head -20
+
+# every host looked up or connected to, once each, in order of first use
+yeyo -r capture.pcap -Y 'dns.flags.response == 0 || tls.sni' \
+  | awk '!seen[$(NF-2)]++ {print $1, $(NF-2)}'
 ```
 
 When the reading program stops early, as `head` does, yeyo exits quietly.

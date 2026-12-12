@@ -310,3 +310,89 @@ fn test_eval_other_protocol_ok() -> Result<(), Box<dyn Error>> {
     check("tcp || udp || icmp", &gre, false)?;
     check("ip && !tcp", &gre, true)
 }
+
+fn dns_udp(message: &[u8]) -> Vec<u8> {
+    common::ipv4(PROTO_UDP, CLIENT, SERVER, &common::udp(40000, 53, message))
+}
+
+fn drive_response() -> Vec<u8> {
+    dns_udp(&common::dns_response(
+        "Drive.Google.com",
+        1,
+        0,
+        &[
+            common::dns_answer(1, &[142, 250, 1, 1]),
+            common::dns_answer(28, &Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 7).octets()),
+        ],
+    ))
+}
+
+#[test]
+fn test_eval_dns_fields_ok() -> Result<(), Box<dyn Error>> {
+    let query = dns_udp(&common::dns_query("drive.google.com", 1));
+    let response = drive_response();
+
+    check("dns", &query, true)?;
+    check("dns.qry.name == DRIVE.google.com", &query, true)?;
+    check("dns.qry.name == google.com", &query, false)?;
+    check("dns.flags.response == 0", &query, true)?;
+    check("dns.flags.response == 1", &response, true)?;
+    check("dns.a == 142.250.0.0/16", &response, true)?;
+    check("dns.a == 10.0.0.0/8", &response, false)?;
+    check("dns.aaaa == 2001:db8::/32", &response, true)?;
+    check("dns.a", &query, false)?;
+    check(
+        "dns.qry.name == drive.google.com && !dns.flags.response == 1",
+        &query,
+        true,
+    )
+}
+
+#[test]
+fn test_eval_dns_fields_absent_ok() -> Result<(), Box<dyn Error>> {
+    let plain = udp(40000, 53);
+
+    check("dns", &plain, false)?;
+    check("dns.qry.name", &plain, false)?;
+    check("dns.qry.name != x", &plain, false)?;
+    check("dns.flags.response == 0", &tcp(51000, 80, LOGIN), false)
+}
+
+#[test]
+fn test_eval_tls_fields_ok() -> Result<(), Box<dyn Error>> {
+    let hello = tcp(
+        51000,
+        443,
+        &common::client_hello(Some("Login.Example.com"), 0),
+    );
+    let bare = tcp(51000, 443, &common::client_hello(None, 0));
+
+    check("tls", &hello, true)?;
+    check("tls.sni == login.example.com", &hello, true)?;
+    check(
+        "tls.handshake.extensions_server_name == login.example.com",
+        &hello,
+        true,
+    )?;
+    check("tls.sni != login.example.com", &hello, false)?;
+    check("tls", &bare, true)?;
+    check("tls.sni", &bare, false)?;
+    check("tls", &tcp(51000, 443, b"\x17\x03\x03\x00\x01x"), false)
+}
+
+#[test]
+fn test_eval_matches_app_uses_given_dissection_ok() -> Result<(), Box<dyn Error>> {
+    use yeyo::dissect::{App, ClientHello};
+
+    let filter = Filter::parse("tls.sni == late.example")?;
+    let bytes = tcp(51000, 443, b"second half of a hello");
+    let packet = Packet::parse(LinkType::Raw, &bytes)?;
+    let joined = App::Tls(ClientHello {
+        sni: Some("late.example".to_string()),
+    });
+
+    assert!(!filter.matches(&packet));
+    assert!(filter.matches_app(&packet, Some(&joined)));
+    assert!(!filter.matches_app(&packet, None));
+    Ok(())
+}
