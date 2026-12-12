@@ -22,7 +22,7 @@ each is the difference between a demo and a tool.
 
 Chapter 4 showed the end of `run` in `main.rs`. The choice is one `if`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L252-L263"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L259-L270"><code>src/main.rs</code></a></p>
 
 ```rust
     let feed = cap.spawn();
@@ -72,7 +72,7 @@ showed (`src/render/mod.rs`), the one-line `summary` of a packet, and
 
 ## `Lines`: one line per packet
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/lines.rs#L10-L59"><code>src/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/lines.rs#L11-L64"><code>src/render/lines.rs</code></a></p>
 
 ```rust
 /// Writes one summary line per packet, timed in seconds since the first timed packet.
@@ -89,6 +89,9 @@ impl<W: Write> Lines<W> {
 
     /// Writes one packet's line: time, summary and wire length.
     ///
+    /// `app` is what was dissected from the packet; a DNS or TLS name is added to
+    /// the summary.
+    ///
     /// # Errors
     ///
     /// Any write error from `out`.
@@ -97,9 +100,10 @@ impl<W: Write> Lines<W> {
         time: Option<SystemTime>,
         len: u32,
         packet: &Packet<'_>,
+        app: Option<&App<'_>>,
     ) -> io::Result<()> {
         let time = self.elapsed(time);
-        writeln!(self.out, "{time} {} len {len}", summary(packet))
+        writeln!(self.out, "{time} {} len {len}", summary(packet, app))
     }
 
     /// Writes a line for a frame that couldn't be parsed.
@@ -165,7 +169,7 @@ quietly when a pipe closes (below).
 `elapsed` prints how long after the first packet each packet arrived, in
 seconds with six decimal places:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/lines.rs#L93-L95"><code>src/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/lines.rs#L106-L108"><code>src/render/lines.rs</code></a></p>
 
 ```rust
 fn seconds(d: Duration) -> String {
@@ -233,7 +237,7 @@ choice here even when stdout is a pipe: `sudo yeyo | grep 443` shows each
 matching packet as soon as it's captured, rather than in blocks of several
 kilobytes.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/lines.rs#L83-L88"><code>src/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/lines.rs#L96-L101"><code>src/render/lines.rs</code></a></p>
 
 ```rust
         match written {
@@ -276,11 +280,25 @@ Both renderers describe a packet in one line. The plain-line renderer prints
 it with a time; the live view shows it in its "packet" box. The text comes
 from `summary`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/summary.rs#L18-L61"><code>src/render/summary.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/summary.rs#L19-L76"><code>src/render/summary.rs</code></a></p>
 
 ```rust
-pub(super) fn summary(packet: &Packet<'_>) -> String {
-    let text = layers(packet);
+pub(super) fn summary(packet: &Packet<'_>, app: Option<&App<'_>>) -> String {
+    let mut text = layers(packet);
+    match app {
+        Some(App::Dns(dns)) => {
+            text.push(' ');
+            text.push_str(&dns_text(dns));
+        }
+        Some(App::Tls(hello)) => {
+            text.push_str(" TLS ClientHello");
+            if let Some(sni) = &hello.sni {
+                text.push(' ');
+                text.push_str(sni);
+            }
+        }
+        Some(App::Http(_)) | None => {}
+    }
     if packet.cut {
         format!("{text} [cut]")
     } else {
@@ -329,6 +347,15 @@ fn layers(packet: &Packet<'_>) -> String {
 it. It isn't part of yeyo's library interface, so it can change without a
 new version.
 
+`summary` builds the line in two steps. `layers` describes the packet's
+headers. Then, if the dissector found a DNS message or a TLS ClientHello in
+it (`app`, chapter 17), a description is appended: the DNS questions, and
+for a response its answers, or `TLS ClientHello` and the server name. An
+HTTP message adds nothing, since the payload box already shows it.
+`Lines::packet` writes ` len N` after the summary, so on a DNS query or a
+ClientHello line the name is the third field from the end, where a script
+can find it.
+
 `layers` walks the packet from the outside in and stops at the first layer
 it can describe:
 
@@ -369,7 +396,7 @@ the whole packet.
 
 ### TCP flags as letters
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/summary.rs#L7-L16"><code>src/render/summary.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/summary.rs#L8-L17"><code>src/render/summary.rs</code></a></p>
 
 ```rust
 const FLAG_LETTERS: [(TcpFlags, char); 8] = [
@@ -384,7 +411,7 @@ const FLAG_LETTERS: [(TcpFlags, char); 8] = [
 ];
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/summary.rs#L92-L103"><code>src/render/summary.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/summary.rs#L141-L152"><code>src/render/summary.rs</code></a></p>
 
 ```rust
 fn flags(flags: TcpFlags) -> String {
@@ -424,7 +451,7 @@ scanners) prints `none`, so the brackets are never empty.
 
 ### ICMP, ARP and MAC addresses
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/summary.rs#L63-L90"><code>src/render/summary.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/summary.rs#L112-L139"><code>src/render/summary.rs</code></a></p>
 
 ```rust
 fn icmp_text(icmp: &Icmp) -> String {
@@ -483,7 +510,7 @@ that prints payloads would run them on your terminal.
 So every payload goes through `printable` before it's shown. The module's
 documentation says so at the top:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/mod.rs#L1-L5"><code>src/render/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/mod.rs#L1-L5"><code>src/render/mod.rs</code></a></p>
 
 ```rust
 //! Showing packets: a live full-screen view when stdout is a terminal
@@ -493,7 +520,7 @@ documentation says so at the top:
 //! the terminal.
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/text.rs#L3-L25"><code>src/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/text.rs#L3-L25"><code>src/render/text.rs</code></a></p>
 
 ```rust
 const TAB: &str = "    ";
@@ -521,7 +548,7 @@ pub fn printable(bytes: &[u8]) -> String {
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/text.rs#L85-L94"><code>src/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/text.rs#L85-L94"><code>src/render/text.rs</code></a></p>
 
 ```rust
 // Control and bidi-override characters let payloads rewrite the terminal or disguise
@@ -608,7 +635,7 @@ string growing and copying itself as characters are added.
 The conversation picker (chapter 25) shows how much each conversation
 carried:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/text.rs#L27-L41"><code>src/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/text.rs#L27-L41"><code>src/render/text.rs</code></a></p>
 
 ```rust
 /// Formats a byte count for people, e.g. `512 B` or `1.5 KiB`.
@@ -663,7 +690,7 @@ next character won't fit, then start a new one. That's all `wrap` and
 `wrap_tagged` do; the code is longer only because it keeps colours attached
 and measures width the way a terminal does:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/text.rs#L43-L83"><code>src/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/text.rs#L43-L83"><code>src/render/text.rs</code></a></p>
 
 ```rust
 /// Splits text into rows at most `width` columns wide, also breaking at newlines.
@@ -772,7 +799,7 @@ file. A width of 0 returns no rows at all: there's nowhere to draw.
 The plain-line tests build a packet with the helpers from chapter 14,
 render it into a `Vec<u8>`, and compare the exact text:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/lines.rs#L11-L58"><code>tests/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/lines.rs#L11-L58"><code>tests/render/lines.rs</code></a></p>
 
 ```rust
 fn at(micros: u64) -> Option<SystemTime> {
@@ -782,7 +809,7 @@ fn at(micros: u64) -> Option<SystemTime> {
 fn render(link_type: LinkType, bytes: &[u8]) -> Result<String, Box<dyn Error>> {
     let packet = Packet::parse(link_type, bytes)?;
     let mut out = Vec::new();
-    Lines::new(&mut out).packet(at(0), 99, &packet)?;
+    Lines::new(&mut out).packet(at(0), 99, &packet, None)?;
     Ok(String::from_utf8(out)?)
 }
 
@@ -831,7 +858,7 @@ eight flags and checks the whole table in one line, in order.
 
 The time trace above is a real test, and so is the write failure:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/lines.rs#L184-L249"><code>tests/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/lines.rs#L184-L249"><code>tests/render/lines.rs</code></a></p>
 
 ```rust
 #[test]
@@ -841,10 +868,10 @@ fn test_line_time_relative_to_first_ok() -> Result<(), Box<dyn Error>> {
     let mut out = Vec::new();
     let mut lines = Lines::new(&mut out);
 
-    lines.packet(at(5_000_000), 1, &packet)?;
-    lines.packet(at(6_500_001), 1, &packet)?;
-    lines.packet(at(4_999_999), 1, &packet)?;
-    lines.packet(None, 1, &packet)?;
+    lines.packet(at(5_000_000), 1, &packet, None)?;
+    lines.packet(at(6_500_001), 1, &packet, None)?;
+    lines.packet(at(4_999_999), 1, &packet, None)?;
+    lines.packet(None, 1, &packet, None)?;
 
     let text = String::from_utf8(out)?;
     let times: Vec<&str> = text.lines().filter_map(|l| l.split(' ').next()).collect();
@@ -859,8 +886,8 @@ fn test_line_untimed_first_does_not_set_start_ok() -> Result<(), Box<dyn Error>>
     let mut out = Vec::new();
     let mut lines = Lines::new(&mut out);
 
-    lines.packet(None, 1, &packet)?;
-    lines.packet(at(7), 1, &packet)?;
+    lines.packet(None, 1, &packet, None)?;
+    lines.packet(at(7), 1, &packet, None)?;
 
     let text = String::from_utf8(out)?;
     let times: Vec<&str> = text.lines().filter_map(|l| l.split(' ').next()).collect();
@@ -892,7 +919,7 @@ fn test_line_write_failure_err() -> Result<(), Box<dyn Error>> {
     let packet = Packet::parse(LinkType::Raw, &ip)?;
     let mut full = [0u8; 4];
 
-    let result = Lines::new(&mut full[..]).packet(at(0), 1, &packet);
+    let result = Lines::new(&mut full[..]).packet(at(0), 1, &packet, None);
 
     assert_eq!(
         result.map_err(|e| e.kind()),
@@ -920,7 +947,7 @@ on four kinds of cut packet.
 
 The text helpers are tested directly:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/text.rs#L16-L59"><code>tests/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/text.rs#L16-L59"><code>tests/render/text.rs</code></a></p>
 
 ```rust
 #[test]
@@ -979,7 +1006,7 @@ fn test_printable_bidi_override_hidden_ok() {
 - The Unicode test is the other half of the promise: hiding too much would
   make yeyo useless for non-English traffic.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/render/text.rs#L121-L164"><code>tests/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/text.rs#L121-L164"><code>tests/render/text.rs</code></a></p>
 
 ```rust
 #[test]

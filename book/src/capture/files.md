@@ -45,7 +45,7 @@ default; yeyo writes the classic format.
 yeyo's tests build `.pcap` files byte by byte with two helpers, which are the
 format above written as code:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/common/mod.rs#L102-L126"><code>tests/common/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/common/mod.rs#L102-L126"><code>tests/common/mod.rs</code></a></p>
 
 ```rust
 pub fn pcap_header(link_type: u32) -> Vec<u8> {
@@ -89,7 +89,7 @@ repeat expression**: 64 zero bytes.
 
 ## Reading: `-r`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L69-L78"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/capture/mod.rs#L69-L78"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
     /// Opens a `.pcap` savefile for reading.
@@ -116,7 +116,7 @@ the module knows this is a file: `stats` skips the kernel counters
 
 ### Paths that aren't text
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L195-L198"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/capture/mod.rs#L195-L198"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
 fn utf8(path: &Path) -> Result<&str, YeyoError> {
@@ -148,7 +148,7 @@ the file libpcap returns `NoMorePackets`, which `next_frame` turns into
 `Ok(None)`: a normal end, not an error. A file that ends in the middle of a
 record is different. The file is damaged, and that's an error.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/capture/capture.rs#L11-L28"><code>tests/capture/capture.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/capture/capture.rs#L11-L28"><code>tests/capture/capture.rs</code></a></p>
 
 ```rust
 #[test]
@@ -175,7 +175,7 @@ fn test_file_reads_frames_in_order_ok() -> Result<(), Box<dyn Error>> {
 readable message. It works because a `&str` can be converted into a
 `Box<dyn Error>`, the test's error type.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/capture/capture.rs#L105-L118"><code>tests/capture/capture.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/capture/capture.rs#L105-L118"><code>tests/capture/capture.rs</code></a></p>
 
 ```rust
 #[test]
@@ -215,7 +215,7 @@ pattern matches *and* the condition is true, and the condition can use
 `source`, which the pattern just bound. Before let chains, this needed two
 nested `if`s.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L109-L125"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/capture/mod.rs#L109-L125"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
     /// Saves every frame read from now on to a `.pcap` file at `path`.
@@ -283,7 +283,7 @@ Writing to a file one frame at a time would be slow, so the savefile is
 blocks. Until a block is written out, the last frames exist only in memory.
 **Flushing** writes out whatever is buffered.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L182-L192"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/capture/mod.rs#L182-L192"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
     /// Flushes the savefile, if any.
@@ -310,7 +310,7 @@ end-of-file, or a read error.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/capture/capture.rs#L131-L252"><code>tests/capture/capture.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/capture/capture.rs#L131-L252"><code>tests/capture/capture.rs</code></a></p>
 
 ```rust
 #[test]
@@ -379,7 +379,7 @@ when it was captured. The `Frame` keeps both lengths, and that's how the next
 stage tells the difference between a header that was cut off and one that is
 broken:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/mod.rs#L34-L42"><code>src/render/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/mod.rs#L34-L42"><code>src/render/mod.rs</code></a></p>
 
 ```rust
 // A frame shorter than the packet on the wire was cut by the snaplen, so a header

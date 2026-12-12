@@ -16,11 +16,11 @@ it.
 
 ## The entry point
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/eval.rs#L1-L41"><code>src/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/eval.rs#L1-L46"><code>src/filter/eval.rs</code></a></p>
 
 ```rust
 use super::{Expr, Field, Filter, Op, Value};
-use crate::dissect::{App, Http, dissect};
+use crate::dissect::{App, Data, dissect};
 use crate::packet::{Packet, Transport};
 use std::net::IpAddr;
 
@@ -30,24 +30,29 @@ enum Got<'a> {
     Text(&'a str),
 }
 
-struct Context<'p, 'a> {
-    packet: &'p Packet<'a>,
-    http: Option<Http<'a>>,
+struct Context<'c> {
+    packet: &'c Packet<'c>,
+    app: Option<&'c App<'c>>,
 }
 
 impl Filter {
     /// Whether `packet` passes this filter.
     ///
-    /// HTTP fields are only dissected when the filter uses them. A field the packet
-    /// doesn't have makes its comparison false.
+    /// The payload is only dissected, one packet at a time, when the filter uses
+    /// an application field (`http`, `dns`, `tls`). A field the packet doesn't
+    /// have makes its comparison false.
     pub fn matches(&self, packet: &Packet<'_>) -> bool {
-        // Dissecting is the costly part, so it only runs when the filter asks for HTTP.
-        let http = if self.uses_http {
-            dissect(packet.payload).map(|App::Http(http)| http)
-        } else {
-            None
-        };
-        eval(&self.expr, &Context { packet, http })
+        // Dissecting is the costly part, so it only runs when the filter needs it.
+        let app = if self.uses_app { dissect(packet) } else { None };
+        self.matches_app(packet, app.as_ref())
+    }
+
+    /// Whether `packet` passes, given what was already dissected from it.
+    ///
+    /// For callers that run a [`Dissector`](crate::dissect::Dissector), so that a
+    /// ClientHello joined from several segments is seen.
+    pub fn matches_app(&self, packet: &Packet<'_>, app: Option<&App<'_>>) -> bool {
+        eval(&self.expr, &Context { packet, app })
     }
 }
 
@@ -67,43 +72,48 @@ fn eval(expr: &Expr, context: &Context) -> bool {
 module of the same crate. Keeping `matches` beside the code it calls keeps
 each file about one stage.
 
-### HTTP, at most once
+### Dissecting, at most once
 
-`matches` decides up front whether to dissect HTTP, using the `uses_http`
-flag the parser computed (chapter 18). For a filter like `tcp.port == 443`,
-HTTP parsing never runs, however many packets pass through. For a filter that
-does mention HTTP, `dissect` runs **once** per packet, even if the filter
-mentions `http.host` three times: the result is stored in the context and
-every HTTP field reads from there.
+`matches` decides up front whether to dissect the payload, using the
+`uses_app` flag the parser computed (chapter 18). For a filter like
+`tcp.port == 443`, dissection never runs, however many packets pass through.
+For a filter that mentions an application field, `dissect` runs **once** per
+packet, even if the filter mentions `http.host` three times: the result is
+stored in the context and every application field reads from there.
 
-### Two lifetimes in one struct
+`matches_app` is the same evaluation with the dissecting already done. The
+renderers use it, as the end of this chapter shows. They run a `Dissector`
+(chapter 17) on every packet anyway, to join ClientHellos split across
+segments, so they hand the filter what it found instead of dissecting a
+second time. `matches` is for a caller that looks at one packet on its own,
+as the tests do.
 
-`Context` bundles what the evaluator reads: the packet, and the dissected
-HTTP message if any. It has **two lifetime parameters**. If that looks
-daunting, know that you can read the rest of the chapter without it; this
-section only explains why two names are more precise than one:
+### One lifetime in the context
+
+`Context` bundles what the evaluator reads: the packet, and what was
+dissected from it, if anything. Both are borrowed, and both borrows get the
+same lifetime name, `'c`:
 
 ```text
- Context<'p, 'a>
-   packet: &'p Packet<'a>      a reference (valid for 'p) to a Packet whose
-                               payload borrows from the frame (valid for 'a)
-   http:   Option<Http<'a>>    strings borrowed from the same payload ('a)
+ Context<'c>
+   packet: &'c Packet<'c>        the packet, borrowed for 'c
+   app:    Option<&'c App<'c>>   what was dissected, borrowed for 'c
 ```
 
-`'p` is how long the evaluator may borrow the `Packet` value; `'a` is how long
-the bytes the packet points into stay alive. They're different spans: the
-`Packet` is a short-lived value in the renderer's loop, while its payload
-lives in the frame. `Http<'a>` borrows from the payload, not from the
-`Packet`, so it gets `'a`. With a single lifetime, the compiler would have to
-treat the HTTP strings as only living as long as the `Packet` value, which is
-shorter than they really do; naming both keeps that relationship precise.
+You may wonder whether one name is enough. The `Packet` value lives briefly
+in the renderer's loop, while the payload bytes it points into live in the
+frame, which lasts longer. One name works anyway because the compiler may
+treat a longer-lived borrow as a shorter one. When `matches_app` builds a
+`Context`, it picks `'c` as a span that both borrows outlive. Text that
+`values` reads from the payload is then only usable for `'c`. That's
+enough, because the evaluator compares the text and never keeps it.
 
-`eval` and the helpers below take `&Context` without naming its lifetimes:
-elision fills them in.
+`eval` and the helpers below take `&Context` without naming its lifetime:
+elision fills it in.
 
 ### Walking the tree
 
-`eval` is recursive, like `uses_http`: one arm per kind of node.
+`eval` is recursive, like `uses_app`: one arm per kind of node.
 
 - `Has` and `Cmp` are leaves; they ask the packet.
 - `Not` negates its child.
@@ -120,7 +130,7 @@ elision fills them in.
 The evaluator separates two questions: does the packet have this thing
 (`has`), and what values does this field have in this packet (`values`).
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/eval.rs#L43-L113"><code>src/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/eval.rs#L48-L158"><code>src/filter/eval.rs</code></a></p>
 
 ```rust
 fn has(field: Field, context: &Context) -> bool {
@@ -132,12 +142,14 @@ fn has(field: Field, context: &Context) -> bool {
         Field::Arp => packet.arp().is_some(),
         Field::Icmp => matches!(packet.transport, Some(Transport::Icmp(_))),
         Field::Icmpv6 => matches!(packet.transport, Some(Transport::Icmpv6(_))),
-        Field::Http => context.http.is_some(),
+        Field::Http => matches!(context.app, Some(App::Http(_))),
+        Field::Dns => matches!(context.app, Some(App::Dns(_))),
+        Field::Tls => matches!(context.app, Some(App::Tls(_))),
         _ => !values(field, context).is_empty(),
     }
 }
 
-fn values<'a>(field: Field, context: &Context<'_, 'a>) -> Vec<Got<'a>> {
+fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>> {
     let packet = context.packet;
     let ip = packet.ip();
     let ports = |want_tcp: bool| match (&packet.transport, want_tcp) {
@@ -145,7 +157,15 @@ fn values<'a>(field: Field, context: &Context<'_, 'a>) -> Vec<Got<'a>> {
         (Some(Transport::Udp(udp)), false) => Some((udp.src_port, udp.dst_port)),
         _ => None,
     };
-    let http = context.http.as_ref();
+    let app = context.app;
+    let http = match app {
+        Some(App::Http(http)) => Some(http),
+        _ => None,
+    };
+    let dns = match app {
+        Some(App::Dns(dns)) => Some(dns),
+        _ => None,
+    };
     match field {
         Field::IpSrc => ip.map(|ip| Got::Ip(ip.src())).into_iter().collect(),
         Field::IpDst => ip.map(|ip| Got::Ip(ip.dst())).into_iter().collect(),
@@ -185,13 +205,43 @@ fn values<'a>(field: Field, context: &Context<'_, 'a>) -> Vec<Got<'a>> {
             .map(Got::Text)
             .into_iter()
             .collect(),
+        Field::DnsQryName => dns
+            .map(|dns| {
+                dns.questions
+                    .iter()
+                    .map(|question| Got::Text(&question.name))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        Field::DnsResponse => dns
+            .map(|dns| Got::Num(u16::from(dns.response)))
+            .into_iter()
+            .collect(),
+        Field::DnsA | Field::DnsAaaa => dns
+            .map(|dns| {
+                dns.answers
+                    .iter()
+                    .filter_map(|answer| match (field, &answer.data) {
+                        (Field::DnsA, Data::A(ip)) => Some(Got::Ip(IpAddr::V4(*ip))),
+                        (Field::DnsAaaa, Data::Aaaa(ip)) => Some(Got::Ip(IpAddr::V6(*ip))),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        Field::TlsSni => match app {
+            Some(App::Tls(hello)) => hello.sni.as_deref().map(Got::Text).into_iter().collect(),
+            _ => Vec::new(),
+        },
         Field::Ip
         | Field::Tcp
         | Field::Udp
         | Field::Arp
         | Field::Icmp
         | Field::Icmpv6
-        | Field::Http => Vec::new(),
+        | Field::Http
+        | Field::Dns
+        | Field::Tls => Vec::new(),
     }
 }
 ```
@@ -199,7 +249,8 @@ fn values<'a>(field: Field, context: &Context<'_, 'a>) -> Vec<Got<'a>> {
 ### `has`
 
 Protocol names are answered from the packet's structure: is there an IP
-header, which `Transport` variant is it, did HTTP dissection succeed. Every
+header, which `Transport` variant is it, which protocol did dissection
+recognise. Every
 other field, used alone, means "the packet has a value for it":
 `http.host` alone matches requests that have a `Host` header. The `_` arm
 handles all of those by asking `values` and checking the list isn't empty.
@@ -208,7 +259,7 @@ handles all of those by asking `values` and checking the list isn't empty.
 
 Why a list, and not a single value? Ask what `tcp.port` is on a packet from
 port 51000 to port 80. It isn't one number; it's two. And on a UDP packet
-it's none. A field can have **zero, one or two** values in a packet:
+it's none. A field can have **zero, one or more** values in a packet:
 
 | Field                   | Values                                  |
 |-------------------------|-----------------------------------------|
@@ -217,15 +268,15 @@ it's none. A field can have **zero, one or two** values in a packet:
 | `tcp.port` on TCP       | two: source and destination             |
 | `ip.addr` on IP         | two: source and destination             |
 | `http.host` without a `Host` header | none                        |
+| `dns.a` in a response with three A records | three                |
 
-Returning a `Vec` of values covers all three cases with one shape, and the
+Returning a `Vec` of values covers all of these with one shape, and the
 comparison rules then become rules about lists. `Got` is the value type:
 like `Value`, but holding what was **found** in the packet, with text borrowed
 from the payload (`&'a str`) instead of owned.
 
-The signature `fn values<'a>(field: Field, context: &Context<'_, 'a>) -> Vec<Got<'a>>`
-says the returned text lives as long as the payload, `'a`, and the context's
-other lifetime doesn't matter here, `'_`.
+The signature `fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>>`
+says the returned text can be used as long as the context's borrows, `'c`.
 
 Some idioms in it:
 
@@ -239,6 +290,13 @@ Some idioms in it:
   fields and `false` for UDP ones, so the six port fields share one piece of
   code. `field == Field::TcpPort` computes the flag; `Field` derives
   `PartialEq`, so variants can be compared with `==`.
+- **`let http = match app { … }`** picks the HTTP message out of `app`, or
+  `None` if `app` holds something else; `dns` is picked the same way. The
+  arms below then use them like any other `Option`.
+- **`filter_map`** keeps only the answers of the wanted type: `dns.a` skips
+  AAAA and CNAME answers, and `dns.aaaa` skips A answers.
+- **`as_deref()`** turns the ClientHello's `Option<String>` into an
+  `Option<&str>`, borrowing the name instead of copying it.
 - **Widening:** `u16::from(icmp.kind)` and `u16::from(ip.protocol())` turn the
   `u8` header fields into the `u16` that `Value::Num` holds. `From` is only
   implemented for lossless conversions (chapter 10).
@@ -248,11 +306,11 @@ The match lists the presence fields explicitly at the end rather than using
 
 ## Comparing
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/eval.rs#L115-L144"><code>src/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/eval.rs#L160-L187"><code>src/filter/eval.rs</code></a></p>
 
 ```rust
 fn compare(field: Field, op: Op, want: &Value, got: &[Got]) -> bool {
-    // A field the packet doesn't have never matches, for '!=' too (as in Wireshark).
+    // A field the packet doesn't have never matches, for '!=' too.
     if got.is_empty() {
         return false;
     }
@@ -274,9 +332,7 @@ fn test(field: Field, op: Op, want: &Value, got: &Got) -> bool {
             Op::Le => got <= want,
         },
         // Host names are case-insensitive; methods are not.
-        (Value::Text(want), Got::Text(got)) if field == Field::HttpHost => {
-            got.eq_ignore_ascii_case(want)
-        }
+        (Value::Text(want), Got::Text(got)) if field.is_name() => got.eq_ignore_ascii_case(want),
         (Value::Text(want), Got::Text(got)) => got == want,
         _ => false,
     }
@@ -345,7 +401,7 @@ result                                                               true
 passes `Option<&Filter>` to whichever renderer runs. The plain-line renderer
 applies it like this:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/lines.rs#L61-L91"><code>src/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/lines.rs#L66-L104"><code>src/render/lines.rs</code></a></p>
 
 ```rust
 /// Prints a line for each frame from `feed` to stdout until the capture ends.
@@ -362,10 +418,18 @@ pub fn print_lines(
     filter: Option<&Filter>,
 ) -> Result<(), YeyoError> {
     let mut lines = Lines::new(io::stdout().lock());
+    let mut dissector = Dissector::new();
     while let Some(frame) = feed.recv() {
-        let written = match (super::parse(link_type, &frame), filter) {
-            (Ok(packet), Some(filter)) if !filter.matches(&packet) => continue,
-            (Ok(packet), _) => lines.packet(frame.time, frame.len, &packet),
+        let parsed = super::parse(link_type, &frame);
+        // Every packet goes through the dissector, shown or not, so hellos split
+        // across segments are joined.
+        let app = parsed
+            .as_ref()
+            .ok()
+            .and_then(|packet| dissector.dissect(packet));
+        let written = match (parsed, filter) {
+            (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => continue,
+            (Ok(packet), _) => lines.packet(frame.time, frame.len, &packet, app.as_ref()),
             // A packet that couldn't be parsed can't match a filter.
             (Err(_), Some(_)) => continue,
             (Err(e), None) => lines.bad(frame.time, frame.len, &e),
@@ -391,17 +455,20 @@ order:
 | no      | yes       | skip: a frame that couldn't be parsed has no fields     |
 | no      | no        | print the error, so the user sees the bad frame         |
 
-The first arm uses a match guard, `if !filter.matches(&packet)`; when the
-packet matches, the guard fails and the second arm prints it. The live view
-(Part VI) has the same four arms. Chapter 22 covers the rest of this
-function.
+Before the `match`, every packet that parsed goes through `dissector`, so
+that a ClientHello split across segments is joined (chapter 17), whether or
+not the packet is printed. The first arm then uses a match guard,
+`if !filter.matches_app(&packet, app.as_ref())`, which reuses what the
+dissector found; when the packet matches, the guard fails and the second arm
+prints it. The live view (Part VI) has the same four arms. Chapter 22 covers
+the rest of this function.
 
 ## Tests
 
 The evaluator tests parse a filter and a hand-built packet and check the
 answer, using two helpers:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/filter/eval.rs#L53-L62"><code>tests/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/eval.rs#L53-L62"><code>tests/filter/eval.rs</code></a></p>
 
 ```rust
 fn matches(expr: &str, bytes: &[u8]) -> Result<bool, Box<dyn Error>> {
@@ -416,7 +483,7 @@ fn check(expr: &str, bytes: &[u8], want: bool) -> Result<(), Box<dyn Error>> {
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/filter/eval.rs#L157-L217"><code>tests/filter/eval.rs</code></a> (some tests left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/eval.rs#L157-L217"><code>tests/filter/eval.rs</code></a> (some tests left out)</p>
 
 ```rust
 #[test]
@@ -480,15 +547,15 @@ port 80), HTTP inside a UDP payload, a later IPv4 fragment (no ports, but
 - The evaluator can't fail: the parser already checked everything. It only
   looks things up and compares.
 - `eval` mirrors the tree, one arm per node, and `&&`/`||` short-circuit.
-- HTTP is dissected at most once per packet, and only if the filter
-  mentions it.
-- Every field yields a list of zero, one or two values. The two rules then
+- The payload is dissected at most once per packet, and only if the filter
+  mentions an application field.
+- Every field yields a list of zero, one or more values. The two rules then
   become list rules: none never matches; `==` and friends need *any* value;
   `!=` needs *all* values to differ.
 - A frame that couldn't be parsed never matches a filter, but is still
   shown when there's no filter.
 
-That completes the language: about 600 lines that read, check and run a
+That completes the language: about 800 lines that read, check and run a
 filter. Part VI puts the result on screen.
 
 ## Try it
@@ -510,7 +577,7 @@ filter. Part VI puts the result on screen.
    `tcp.port > 1024`: `true` (51000). `tcp.dstport > 1024`: `false` (80).
 2. `false`. A field the packet doesn't have never matches.
 3. `true`: host names ignore case. `false`: methods are case-sensitive.
-4. `dissect` runs: `uses_http` is true, and `matches` dissects before
+4. `dissect` runs: `uses_app` is true, and `matches` dissects before
    evaluating. The comparison doesn't run: `udp` is false, and `&&`
    short-circuits.
 5. With `-Y`: it skips the frame, since an unparsed frame has no fields to

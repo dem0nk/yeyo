@@ -23,7 +23,7 @@ limits shape everything in this module:
 - **One payload at a time.** TCP delivers a stream of bytes, and splits it
   into segments however it likes. A large request is spread over several
   packets, and putting them back together is called **TCP reassembly**.
-  yeyo doesn't reassemble: it reads each packet's payload on its own. A
+  yeyo doesn't reassemble HTTP: it reads each packet's payload on its own. A
   request whose headers fit in one segment, which is most requests, is read
   completely. One that continues in the next packet is read as far as the
   first packet goes.
@@ -40,7 +40,7 @@ limits shape everything in this module:
  │ \r\n                                │           dissect(...) = None
  │ user=bob&pass=hunter2               │
  └─────────────────────────────────────┘
-        dissect(...) = Some(Http::Request { … })
+        dissect(...) = Some(App::Http(Http::Request { … }))
 ```
 
 The left side is why sniffers are taught alongside encryption: a password
@@ -82,7 +82,7 @@ method, the path, the version, the headers, and the body. A response has a
 status and a reason instead of a method and a path. That list *is* the type
 below; most of the code is documentation for each field:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L1-L65"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L1-L65"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 /// Request methods recognized at the start of an HTTP/1.x request.
@@ -198,7 +198,7 @@ outside the file sees it.
 
 ## Parsing
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L67-L130"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L67-L130"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 impl<'a> Http<'a> {
@@ -308,7 +308,7 @@ cut off by the end of the packet, so there's no body in this packet.
 
 ### Lines
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L173-L180"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L173-L180"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 // A line without a trailing newline was cut off by the segment boundary, so it is
@@ -343,7 +343,7 @@ from it.
 
 ### The start line
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L182-L219"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L182-L219"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 fn start_line(line: &str) -> Option<Start<'_>> {
@@ -412,8 +412,8 @@ spaces. **`parts.next()?`** takes the next part, three times. Then:
 
 Methods are case-sensitive in HTTP, so `get` is not `GET`.
 
-The strictness is deliberate. `dissect` runs on *every* payload when an HTTP
-filter is active, and most payloads aren't HTTP. A loose parser would find
+The strictness is deliberate. `Http::parse` runs on *every* payload yeyo
+captures, and most payloads aren't HTTP. A loose parser would find
 "HTTP requests" in random binary data that happens to contain spaces. Every
 check here makes a false positive less likely.
 
@@ -423,7 +423,7 @@ returns `false` when the prefix wasn't there.
 
 ### Header lines
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L221-L234"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L221-L234"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 fn header(line: &str) -> Option<Header<'_>> {
@@ -480,7 +480,7 @@ result                             Some(Http::Request { method: "POST", path: "/
 
 ## Asking questions
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/http.rs#L132-L171"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L132-L171"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
     /// The request method; `None` for a response.
@@ -558,106 +558,47 @@ HTTP requires, and without allocating a lowercase copy.
 
 ## Who uses it
 
-The module's public face is one enum and one function:
+The module's public face for HTTP is `Http::parse`, with the `Http` and
+`Header` types above. The module also has one entry point for every
+protocol, `dissect`. It takes a whole packet rather than a payload, and
+tries `Http::parse` on the payload first. Chapter 17 shows it, once there's
+a protocol that needs more than the payload to be recognised.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/dissect/mod.rs"><code>src/dissect/mod.rs</code></a></p>
+Two parts of yeyo use what `dissect` finds. The display filter (Part V)
+reads `http.request.method` and `http.host` from it, and the summary line
+of each packet (Part VI) shows the names chapter 17 adds.
 
-```rust
-//! Application-layer parsing of packet payloads.
-//!
-//! Recognizes HTTP/1.x requests and responses ([`Http`]) and decodes urlencoded
-//! form bodies ([`form`], [`urldecode`]). Works on one payload at a time; there is
-//! no TCP reassembly.
-
-mod form;
-mod http;
-
-pub use form::{form, urldecode};
-pub use http::{Header, Http, METHODS};
-
-/// An application-layer message recognized in a payload.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum App<'a> {
-    /// An HTTP/1.x request or response.
-    Http(Http<'a>),
-}
-
-/// Recognizes the application protocol of a payload, if yeyo knows it.
-///
-/// Only HTTP/1.x so far; anything else, including encrypted HTTPS, is `None`.
-pub fn dissect(payload: &[u8]) -> Option<App<'_>> {
-    Http::parse(payload).map(App::Http)
-}
-```
-
-`App` has a single variant today. It exists so that a second protocol, DNS
-for example, can be added as `App::Dns(…)` without changing `dissect`'s
-signature or its callers' types.
-
-In yeyo itself, `dissect` has one caller: the display filter, for fields such
-as `http.request.method` and `http.host`:
-
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/filter/eval.rs#L17-L31"><code>src/filter/eval.rs</code></a></p>
-
-```rust
-impl Filter {
-    /// Whether `packet` passes this filter.
-    ///
-    /// HTTP fields are only dissected when the filter uses them. A field the packet
-    /// doesn't have makes its comparison false.
-    pub fn matches(&self, packet: &Packet<'_>) -> bool {
-        // Dissecting is the costly part, so it only runs when the filter asks for HTTP.
-        let http = if self.uses_http {
-            dissect(packet.payload).map(|App::Http(http)| http)
-        } else {
-            None
-        };
-        eval(&self.expr, &Context { packet, http })
-    }
-}
-```
-
-**`|App::Http(http)| http`** is a closure whose parameter is a pattern that
-takes the `Http` out of the `App`. A pattern in a closure parameter must match
-every possible value. It does here, because `App` has only one variant; when a
-second variant is added, the compiler will reject this line, and the filter
-will have to decide what to do with it. Part V covers the rest of this
-function.
-
-The live view, Part VI, doesn't call `dissect`. It highlights HTTP text as it
-streams past, line by line, and uses two things from this module: the shared
-`METHODS` list to recognise request lines, and `urldecode` (next chapter) to
-check form keys.
+The live view's highlighting (Part VI) doesn't use `Http`. It highlights
+HTTP text as it streams past, line by line, and uses two things from this
+module: the shared `METHODS` list to recognise request lines, and
+`urldecode` (next chapter) to check form keys.
 
 ## Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/dissect/http.rs"><code>tests/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/dissect/http.rs"><code>tests/dissect/http.rs</code></a> (some tests left out)</p>
 
 ```rust
 pub fn parsed(payload: &[u8]) -> Http<'_> {
-    match dissect(payload) {
-        Some(App::Http(http)) => http,
-        None => panic!("expected HTTP"),
-    }
+    Http::parse(payload).expect("expected HTTP")
 }
 
 #[test]
 fn test_dissect_tls_bytes_none_err() {
     assert_eq!(
-        dissect(b"\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03\n"),
+        Http::parse(b"\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03\n"),
         None
     );
 }
 
 #[test]
 fn test_dissect_bad_request_line_none_err() {
-    assert_eq!(dissect(b"GET HTTP/1.1\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET  HTTP/1.1\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET / HTTP/1.1 extra\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET / HTTP/2\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET / HTTP/1.x\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET / HTTP/1.11\r\n\r\n"), None);
-    assert_eq!(dissect(b"GET /\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET HTTP/1.1\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET  HTTP/1.1\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET / HTTP/1.1 extra\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET / HTTP/2\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET / HTTP/1.x\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET / HTTP/1.11\r\n\r\n"), None);
+    assert_eq!(Http::parse(b"GET /\r\n\r\n"), None);
 }
 
 #[test]
@@ -719,7 +660,7 @@ in one test crate can share helpers like any modules.
 
 ## What to take away
 
-- `dissect` reads one payload at a time and only plain text: no
+- `Http::parse` reads one payload at a time and only plain text: no
   reassembly, no HTTPS.
 - An HTTP/1.x message is a start line, header lines, an empty line, then a
   body. The parser follows that shape line by line.
@@ -732,7 +673,7 @@ in one test crate can share helpers like any modules.
 
 ## Try it
 
-1. Which of these does `dissect` recognise, and why not the others?
+1. Which of these does `Http::parse` recognise, and why not the others?
    `GET /a HTTP/1.1\r\n\r\n`, `get /a HTTP/1.1\r\n\r\n`,
    `GET /a HTTP/1.1\n\n`, `HTTP/1.1 200\r\n\r\n`, `HTTP/1.1 2000 OK\r\n\r\n`.
 2. A payload ends `…\r\nHost: a.com` with no line ending. What does

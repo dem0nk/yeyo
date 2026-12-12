@@ -67,7 +67,7 @@ every part of yeyo from it.
 
 Each option's help is its `///` doc comment:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L76-L87"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L83-L94"><code>src/main.rs</code></a></p>
 
 ```rust
     /// Read packets from a .pcap file
@@ -110,7 +110,7 @@ break carefully aligned text.
 The sections after the options come from two constants, attached to the
 struct:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L11-L25"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L11-L27"><code>src/main.rs</code></a></p>
 
 ```rust
 const SHORT_HELP: &str = "\
@@ -126,11 +126,13 @@ Examples:
   sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
   sudo yeyo -w dns.pcap -Y 'udp.port == 53'
   yeyo -r dns.pcap -Y 'ip.addr == 10.0.0.0/8' | less
+  yeyo -r app.pcap -Y 'dns.flags.response == 0 || tls.sni'
+                                       every host looked up or connected to
 
 Output:
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L66-L68"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L73-L75"><code>src/main.rs</code></a></p>
 
 ```rust
 /// Packet sniffer with a live terminal view and Wireshark-style display filters
@@ -154,7 +156,7 @@ Help text goes stale like comments do: a new flag isn't added to it, an
 example stops being valid after the filter language changes. So
 `tests/cli.rs` tests it like any other output. Two of those tests:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/cli.rs#L337-L365"><code>tests/cli.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/cli.rs#L344-L372"><code>tests/cli.rs</code></a></p>
 
 ```rust
 #[test]
@@ -223,7 +225,7 @@ a library anyone could use, and chapter 3 explained the reason: tests in
 and usable. Its documentation is what `cargo doc` builds from `//!` and `///`
 comments.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/lib.rs#L1-L21"><code>src/lib.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/lib.rs#L1-L21"><code>src/lib.rs</code></a></p>
 
 ```rust
 //! yeyo: a packet sniffer with a live terminal view and Wireshark-style display filters.
@@ -269,7 +271,7 @@ with navigation, search and a light and dark theme. It lives in `docs/`.
 
 ### Grouped by what the reader wants
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/docs/src/SUMMARY.md"><code>docs/src/SUMMARY.md</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/docs/src/SUMMARY.md"><code>docs/src/SUMMARY.md</code></a></p>
 
 ```markdown
 # Summary
@@ -321,7 +323,7 @@ a row in *Command-line options*, and the subject of the
 
 Every troubleshooting entry's heading is the exact message the user sees:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/docs/src/troubleshooting.md#L1-L11"><code>docs/src/troubleshooting.md</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/docs/src/troubleshooting.md#L1-L11"><code>docs/src/troubleshooting.md</code></a></p>
 
 ```markdown
 # Troubleshooting
@@ -351,7 +353,7 @@ already linked to its pages, so when the docs were reorganised, the old
 addresses were kept as **redirects**: tiny pages that send the browser on to
 the new address.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/docs/book.toml#L21-L25"><code>docs/book.toml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/docs/book.toml#L21-L25"><code>docs/book.toml</code></a></p>
 
 ```toml
 # Pages from the first version of these docs.
@@ -385,7 +387,7 @@ line from the source at a tag, and every excerpt says where it's from with a
 link to its exact lines, like this one:
 
 ```text
-From src/main.rs   →  https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L76-L87
+From src/main.rs   →  https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L83-L94
 ```
 
 A simplified version of the code would be easier to read and wrong in some
@@ -393,7 +395,7 @@ detail, and the detail is usually the point.
 
 **The tag pins it.** A link to `blob/master/src/main.rs#L76` points at
 whatever is on line 76 today, which after the next change is something else.
-A link to `blob/v0.2.1/…` points at the code as it was in that release,
+A link to `blob/v0.3.0/…` points at the code as it was in that release,
 forever. So the book's code stays correct as yeyo changes, and is updated
 deliberately, by moving the whole book to a new tag.
 
@@ -402,21 +404,20 @@ with a button that runs them on the Rust Playground, a website that compiles
 Rust. An excerpt from `tui.rs` can't compile on its own, so the button would
 always fail. The book's `book.toml` turns it off:
 
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/book/book.toml#L17-L19"><code>book/book.toml</code></a></p>
+
 ```toml
 # Code in this book is excerpted from yeyo's source, so it can't run on its own.
 [output.html.playground]
 runnable = false
 ```
 
-(The book's files are added by the pull request that publishes it, so they
-aren't part of v0.2.1, and this excerpt has no link.)
-
 ## Publishing: `docs.yml`
 
 Both books are published on **GitHub Pages**, GitHub's free hosting for a
 repository's static website, at `dem0nk.github.io/yeyo/`.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/docs.yml#L1-L46"><code>.github/workflows/docs.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/docs.yml#L1-L52"><code>.github/workflows/docs.yml</code></a></p>
 
 ```yaml
 name: docs
@@ -424,7 +425,7 @@ name: docs
 on:
   push:
     branches: [master]
-    paths: ["docs/**", ".github/workflows/docs.yml"]
+    paths: ["docs/**", "book/**", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 permissions:
@@ -441,20 +442,26 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MDBOOK_VERSION: 0.5.4
+      MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install mdBook
         run: |
           url="https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
           mkdir -p "$HOME/bin"
-          curl -sSL "$url" | tar -xz -C "$HOME/bin"
+          curl -fsSL "$url" -o mdbook.tar.gz
+          echo "$MDBOOK_SHA256  mdbook.tar.gz" | sha256sum -c -
+          tar -xzf mdbook.tar.gz -C "$HOME/bin"
           echo "$HOME/bin" >> "$GITHUB_PATH"
-      - name: Build the book
-        run: mdbook build docs
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      # The user docs are the site's root; the teaching book lives under /book/.
+      - name: Build the docs and the book
+        run: |
+          mdbook build docs -d "$PWD/site"
+          mdbook build book -d "$PWD/site/book"
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
-          path: docs/book
+          path: site
 
   deploy:
     needs: build
@@ -464,11 +471,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
 ```
 
-**When.** Only pushes to `master` that change the docs (or this workflow)
-start it. A pull request doesn't publish: the site always shows what's on
+**When.** Only pushes to `master` that change the docs, this book or the
+workflow itself start it. A pull request doesn't publish: the site always shows what's on
 `master`, the documentation for the code users can install.
 
 **Permissions.** `pages: write` allows publishing to Pages, and
@@ -491,63 +498,33 @@ docs do. `GITHUB_PATH` works like `GITHUB_ENV` in chapter 27: a folder
 appended to it is on the `PATH` for every later step.
 
 A fixed version doesn't prove the download is the file mdBook published.
-After v0.2.1, the step was changed to check the archive's SHA-256 before
-unpacking it, the same check the Npcap SDK gets (chapter 27, "Pinning what
-CI runs"):
-
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/b85cc35/.github/workflows/docs.yml#L22-L33"><code>.github/workflows/docs.yml</code></a></p>
-
-```yaml
-      MDBOOK_VERSION: 0.5.4
-      MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Install mdBook
-        run: |
-          url="https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
-          mkdir -p "$HOME/bin"
-          curl -fsSL "$url" -o mdbook.tar.gz
-          echo "$MDBOOK_SHA256  mdbook.tar.gz" | sha256sum -c -
-          tar -xzf mdbook.tar.gz -C "$HOME/bin"
-          echo "$HOME/bin" >> "$GITHUB_PATH"
-```
+So the step checks the archive's SHA-256, written into the workflow as
+`MDBOOK_SHA256`, before unpacking it, the same check the Npcap SDK gets
+(chapter 27, "Pinning what CI runs").
 
 `sha256sum -c -` reads "hash, two spaces, file name" lines from its input
 and fails if the file's hash differs, so a changed download stops the job
 before anything in it runs. `curl -f` also fails on an HTTP error page,
-which the old pipe would have handed to `tar`.
+instead of saving the page as if it were the archive.
 
-**Build, then deploy.** `mdbook build docs` writes the site into
-`docs/book/`. `upload-pages-artifact` packs that folder as an artifact, and
-the `deploy` job hands it to Pages. The `environment: github-pages` block
-records each deployment on the repository's page, with the site's address
-as its link.
+**Build, then deploy.** The build step runs mdBook twice, once per book,
+and the `deploy` job hands the result to Pages. The `environment:
+github-pages` block records each deployment on the repository's page, with
+the site's address as its link.
 
 ### Two books, one site
 
-A repository gets one Pages site. The user guide is the site's root, so the
-book has to live inside it, under `/book/`. This book's pull request changes
-the build step to produce both into one folder:
+A repository gets one Pages site. The user guide is the site's root, so this
+book has to live inside it, under `/book/`:
 
-```diff
--    paths: ["docs/**", ".github/workflows/docs.yml"]
-+    paths: ["docs/**", "book/**", ".github/workflows/docs.yml"]
-…
--      - name: Build the book
--        run: mdbook build docs
-+      # The user docs are the site's root; the teaching book lives under /book/.
-+      - name: Build the docs and the book
-+        run: |
-+          mdbook build docs -d "$PWD/site"
-+          mdbook build book -d "$PWD/site/book"
-…
--          path: docs/book
-+          path: site
+```yaml
+          mdbook build docs -d "$PWD/site"
+          mdbook build book -d "$PWD/site/book"
 ```
 
 `-d` sets the output folder. The result is one folder, `site/`, holding the
-user guide with the book in its `book/` subfolder, and that folder is what
-gets published:
+user guide with the book in its `book/` subfolder. `upload-pages-artifact`
+packs that folder, `path: site`, as the artifact that gets published:
 
 ```text
 site/                     →  https://dem0nk.github.io/yeyo/
@@ -561,7 +538,7 @@ site/                     →  https://dem0nk.github.io/yeyo/
 
 Each book's `site-url` setting (`/yeyo/` and `/yeyo/book/`) tells mdBook
 where it will be served from, so the links on its 404 page and between its
-pages resolve correctly at that address. And `paths:` gains `book/**`, so a
+pages resolve correctly at that address. And `paths:` lists `book/**`, so a
 change to the book publishes the site too.
 
 ## What to take away

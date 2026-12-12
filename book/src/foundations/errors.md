@@ -70,7 +70,7 @@ no TCP header, a capture without a filter.
 yeyo has one error type for the whole program. Each **variant** describes one
 kind of failure and carries the details needed to explain it:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/error.rs#L50-L117"><code>src/error.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/error.rs#L50-L117"><code>src/error.rs</code></a></p>
 
 ```rust
 /// Every error yeyo reports, from opening a capture to parsing a filter.
@@ -193,7 +193,7 @@ differently:
 Both carry a `Layer`, a small enum naming the protocol layer, so messages can
 say *which* header was bad:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/error.rs#L5-L30"><code>src/error.rs</code></a> (shortened)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/error.rs#L5-L30"><code>src/error.rs</code></a> (shortened)</p>
 
 ```rust
 /// A protocol layer, named in parse errors.
@@ -249,7 +249,7 @@ fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result
   any failure on. `()`, the **unit type**, is the type with exactly one value,
   also written `()`: "nothing to return".
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/error.rs#L119-L176"><code>src/error.rs</code></a> (some arms left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/error.rs#L119-L176"><code>src/error.rs</code></a> (some arms left out)</p>
 
 ```rust
 impl fmt::Display for YeyoError {
@@ -322,7 +322,7 @@ together, so here they are first:
 - **`.collect()`** runs the iterator and gathers the results into a
   collection. A type annotation, `let expr: String`, tells it which one.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/error.rs#L159-L173"><code>src/error.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/error.rs#L159-L173"><code>src/error.rs</code></a></p>
 
 ```rust
             YeyoError::DisplayFilter {
@@ -376,7 +376,7 @@ printed by main          yeyo: invalid display filter 'tcp.[2J': column 4:
 
 ## The standard error trait
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/error.rs#L178"><code>src/error.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/error.rs#L178"><code>src/error.rs</code></a></p>
 
 ```rust
 impl std::error::Error for YeyoError {}
@@ -408,7 +408,7 @@ one character. Placed after an expression that returns a `Result`, it gives
 the `Ok` value if there is one, and otherwise **returns early** from the
 current function with the error:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L75-L78"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/capture/mod.rs#L75-L78"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
     pub fn file(path: &Path) -> Result<Self, YeyoError> {
@@ -429,7 +429,7 @@ returning it. **`From`** is the standard trait for infallible conversions,
 "a `YeyoError` can always be made from a `pcap::Error`", and yeyo implements
 it:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/error.rs#L180-L184"><code>src/error.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/error.rs#L180-L184"><code>src/error.rs</code></a></p>
 
 ```rust
 impl From<pcap::Error> for YeyoError {
@@ -455,7 +455,7 @@ leaves an `Ok` alone:
 let handle = inactive.open().map_err(|e| open_error(&name, e))?;
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/capture/mod.rs#L200-L217"><code>src/capture/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/capture/mod.rs#L200-L217"><code>src/capture/mod.rs</code></a></p>
 
 ```rust
 fn open_error(device: &str, e: pcap::Error) -> YeyoError {
@@ -498,7 +498,7 @@ ctrlc::set_handler(move || stop.stop()).map_err(|e| YeyoError::Signal(e.to_strin
 Errors travel up through `?` until they reach the top of the program, and
 there they meet the one function that decides what to do with them:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L196-L207"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L203-L214"><code>src/main.rs</code></a></p>
 
 ```rust
 fn main() -> ExitCode {
@@ -544,7 +544,7 @@ No other function in yeyo calls `std::process::exit`, `unwrap()` or
 `expect()` on input that can be wrong. That's what makes the cleanup at the
 end of `run` reliable:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L252-L269"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L259-L276"><code>src/main.rs</code></a></p>
 
 ```rust
     let feed = cap.spawn();
@@ -579,7 +579,7 @@ packets.
 The start of `run` shows the other half of the design: check everything that
 can be checked *before* doing anything expensive or privileged.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/main.rs#L215-L220"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L222-L227"><code>src/main.rs</code></a></p>
 
 ```rust
     let display_filter = args
@@ -618,7 +618,7 @@ password and opening the interface.
 
 Every error message is tested, because it's what users actually read:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/error.rs"><code>tests/error.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/error.rs"><code>tests/error.rs</code></a></p>
 
 ```rust
 #[test]
@@ -661,7 +661,7 @@ the escape character. The third test is the trace above, and it fails if the
 `tests/cli.rs` runs the real `yeyo` binary and checks the exit code and the
 stderr text together:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/cli.rs"><code>tests/cli.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/cli.rs"><code>tests/cli.rs</code></a></p>
 
 ```rust
 fn yeyo(args: &[&str]) -> std::io::Result<Output> {
