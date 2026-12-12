@@ -91,11 +91,11 @@ built as a pipeline of three stages:
             │
             ▼
  ┌─────────────────────┐   characters → tokens
- │ lexer   (chapter 18)│   [word "tcp.port"] [==] [word "443"] [&&] [!] [word "arp"]
+ │ lexer   (chapter 19)│   [word "tcp.port"] [==] [word "443"] [&&] [!] [word "arp"]
  └──────────┬──────────┘
             ▼
  ┌─────────────────────┐   tokens → tree, checked
- │ parser  (chapter 19)│          And
+ │ parser  (chapter 20)│          And
  └──────────┬──────────┘         /   \
             │       Cmp(TcpPort, Eq, Num(443))   Not
             │                                     │
@@ -212,7 +212,7 @@ and once built, the tree says unambiguously which operation applies to what.
   filter bar, and error messages repeat it.
 - **`uses_http`**, computed once at parse time: whether any node mentions an
   HTTP field. Dissecting HTTP is the most expensive part of evaluating a
-  filter, and chapter 20 shows how this flag skips it for filters that don't
+  filter, and chapter 21 shows how this flag skips it for filters that don't
   need it.
 
 The fields are private, so a `Filter` can only be made by parsing. Every

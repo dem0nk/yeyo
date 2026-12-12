@@ -64,7 +64,7 @@ Piping a script into a shell means running code from the internet, which is
 a fair thing to be cautious about. The script is short and plain on purpose,
 so anyone can read it first, and the installation guide links to both
 scripts for that reason. The URL points at `master`,
-which only changes through reviewed pull requests (chapter 30).
+which only changes through reviewed pull requests (chapter 31).
 
 ## `install.sh`
 
@@ -349,7 +349,7 @@ install_yeyo() {
 **The version.** `${YEYO_VERSION:-}` means "the value of `YEYO_VERSION`, or
 an empty string if it isn't set". Plain `$YEYO_VERSION` would stop the
 script under `set -u` when the variable isn't set, which is the usual case.
-An empty version uses GitHub's `latest` address (chapter 27); one starting
+An empty version uses GitHub's `latest` address (chapter 28); one starting
 with `v` uses that release; anything else is rejected, because `0.1.1`
 without the `v` would build a URL that returns 404 and an unhelpful
 download error.

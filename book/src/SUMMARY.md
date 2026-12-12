@@ -29,6 +29,7 @@
 
 - [HTTP](payload/http.md)
 - [Forms](payload/forms.md)
+- [Names in encrypted traffic](payload/names.md)
 
 # Part V · A tiny language
 

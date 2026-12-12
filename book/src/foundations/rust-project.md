@@ -70,7 +70,7 @@ proptest = "1.12.0"
   Before 1.0, a change to the minor number (0.1 → 0.2) signals changes that
   can break code using the library; a patch (0.2.0 → 0.2.1) must stay
   compatible: bug fixes, and additions that don't break existing code.
-  Chapter 27 covers how yeyo's releases use it.
+  Chapter 28 covers how yeyo's releases use it.
 - **`edition`** selects a set of language rules. Rust stays backwards
   compatible by publishing occasional **editions** (2015, 2018, 2021, 2024)
   that may change small details, such as which words are reserved. Each crate
@@ -440,7 +440,7 @@ cargo test --test packet ipv4::    # only tests whose path contains "ipv4::"
 
 A **debug build** compiles quickly and includes extra checks, such as
 stopping the program when an integer overflows. A **release build** takes
-longer to compile and runs much faster. Chapter 25 covers `fmt`, Clippy and
+longer to compile and runs much faster. Chapter 26 covers `fmt`, Clippy and
 how yeyo's CI runs them.
 
 ## What to take away

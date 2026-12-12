@@ -172,7 +172,7 @@ pub fn marks<'a>(text: &'a str, keywords: &Keywords) -> Vec<(Mark, &'a str)> {
 }
 ```
 
-The text reaching `marks` has already been through `printable` (chapter 21),
+The text reaching `marks` has already been through `printable` (chapter 22),
 so HTTP's CRLF line endings are now plain `\n`.
 
 **`split_inclusive('\n')`** splits after each `\n` and keeps it at the end of
@@ -230,7 +230,7 @@ each new start line enters `in_headers` again.
 
 ### Trace
 
-This is the client's request from chapter 22's screen, after `printable`:
+This is the client's request from chapter 23's screen, after `printable`:
 
 ```text
 line (bytes)                        branch          pushed
@@ -830,7 +830,7 @@ outside ASCII. Then `=` and `&` are excluded: a keyword is often used to find
 form keys, and a key can never contain those two, because they are the form's
 separators. A keyword with them could never mark a key. Keeping keywords to
 printable ASCII also makes them safe to draw in the keywords box as they are,
-and one byte per column, which `list_width` (chapter 22) relies on.
+and one byte per column, which `list_width` (chapter 23) relies on.
 
 **Lowercase.** `to_ascii_lowercase` stores `PIN` as `pin`. Matching ignores
 case anyway; lowercasing means `-k PIN,pin` stores one word, not two.
@@ -977,7 +977,7 @@ yeyo: invalid keywords: big.txt is larger than 10 MiB
 
 The view turns marks into ratatui styles in `tui.rs`. The stream box holds
 text from both sides of a conversation, each piece tagged with its `Side`
-(chapter 24), so a mark is combined with the side:
+(chapter 25), so a mark is combined with the side:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/tui.rs#L489-L535"><code>src/render/tui.rs</code></a></p>
 
@@ -1054,7 +1054,7 @@ stream parts           [(Some(Client), "POST …"), (Some(Server), "HTTP/1.1 302
    │ marked             marks() on each part, tag = (side, mark)
    ▼
 tagged pieces          [((Client, Method), "POST"), ((Client, Plain), " /login …"), …]
-   │ wrap_tagged        rows of the box's width, tags kept (chapter 21)
+   │ wrap_tagged        rows of the box's width, tags kept (chapter 22)
    ▼
 rows of tagged pieces
    │ styled_row         each piece becomes a Span with mark_style(side, mark)

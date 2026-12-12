@@ -62,10 +62,10 @@ users, and a patch is a fix that is safe to pick up.
 | Version  | What changed                                                         | Kind of bump | Why                                         |
 |----------|----------------------------------------------------------------------|--------------|---------------------------------------------|
 | `v0.1.0` | the first release: six archives                                      | —            | the first published version                 |
-| `v0.1.1` | starts on Windows on ARM (chapter 26); picks a real network card on Windows instead of a "WAN Miniport" adapter (chapter 5) | patch | two bugs fixed; no flag, output or API changed |
+| `v0.1.1` | starts on Windows on ARM (chapter 27); picks a real network card on Windows instead of a "WAN Miniport" adapter (chapter 5) | patch | two bugs fixed; no flag, output or API changed |
 | `v0.2.0` | `-k` and `-K` keywords, the `w` keyword list, install scripts       | minor        | new features users can see                  |
-| `v0.2.1` | percent-encoded secret keys are now highlighted (chapter 23); new public function `dissect::urldecode` | patch | a fix; the new function is an addition, which Cargo's `0.x` rule allows in a patch |
-| (none)   | the `lint` workflow (chapter 26)                                     | no release   | no file that goes into the archives changed |
+| `v0.2.1` | percent-encoded secret keys are now highlighted (chapter 24); new public function `dissect::urldecode` | patch | a fix; the new function is an addition, which Cargo's `0.x` rule allows in a patch |
+| (none)   | the `lint` workflow (chapter 27)                                     | no release   | no file that goes into the archives changed |
 
 The last row matters as much as the others. A version number describes the
 thing users download. The lint job changed how yeyo is checked, not what it
@@ -75,7 +75,7 @@ identical to the last six, under a new name.
 ## The steps
 
 ```text
-1. a branch with the change, and a pull request          (chapter 30)
+1. a branch with the change, and a pull request          (chapter 31)
         │  all six checks pass
         ▼
 2. version bump: Cargo.toml  version = "0.2.1"           (in the same PR,
@@ -253,7 +253,7 @@ what it found.
 
 ### `SHA256SUMS`
 
-`sha256sum` computes the SHA-256 hash of each file (chapter 26 explained
+`sha256sum` computes the SHA-256 hash of each file (chapter 27 explained
 SHA-256) and prints one line per file. Here is the real `SHA256SUMS` from
 v0.2.1:
 

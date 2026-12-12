@@ -59,8 +59,8 @@ Each rule was taught where the code first needed it:
 | Return `Result`          | chapter 4, `YeyoError` and the single exit point in `main` |
 | No `unsafe`              | chapter 8, reading bytes with length checks                |
 | One concern per module   | chapter 3, the module map                                  |
-| Bound the work           | chapter 5 (`QUEUE_LEN`), chapter 15 (`MAX_HEADERS`), chapter 19 (`MAX_DEPTH`) |
-| Clean untrusted text     | chapter 21, `printable`                                    |
+| Bound the work           | chapter 5 (`QUEUE_LEN`), chapter 15 (`MAX_HEADERS`), chapter 20 (`MAX_DEPTH`) |
+| Clean untrusted text     | chapter 22, `printable`                                    |
 | Comments explain why     | this chapter                                               |
 
 A rule only holds if something checks it. The rest of this chapter is about
@@ -136,7 +136,7 @@ written to break the code, in three ways:
 |---------------|---------------------------------------------------|------------------------------------------|
 | Break-it      | Does each check reject what it should?            | a valid IPv4 header with only the IHL changed to 4 (chapter 14) |
 | Boundary      | Is each comparison off by one?                    | exactly 20 bytes, then 19 (chapter 14)   |
-| Hostile input | Does input built to cause harm stay contained?    | a filter of 1,000 `!` (chapter 19), escape codes in a filter (chapter 4) |
+| Hostile input | Does input built to cause harm stay contained?    | a filter of 1,000 `!` (chapter 20), escape codes in a filter (chapter 4) |
 
 Chapter 14 showed these for the packet parsers, along with the two
 `proptest` properties that feed the parser random bytes and random
@@ -271,7 +271,7 @@ in front of the result borrows the new `Vec` as the `&[&str]` that
 `accepted` takes.
 
 The other tests in the file cover more flag conflicts, `-k` and `-K`, the
-closed-pipe exit from chapter 21, and the help text itself: that it lists
+closed-pipe exit from chapter 22, and the help text itself: that it lists
 every flag and every filter field, that its example filters parse, and that
 it fits in 80 columns.
 
@@ -374,7 +374,7 @@ make: links in the docs that don't resolve, and code blocks it can't parse.
 yeyo's docs follow two further conventions that no tool enforces:
 
 - **A function that returns `Result` has an `# Errors` section** saying when
-  it fails. Chapter 21's `Lines::packet` is an example: "Any write error from
+  it fails. Chapter 22's `Lines::packet` is an example: "Any write error from
   `out`."
 - **Doc tests live on five entry points only:** `Packet::parse`,
   `parse_partial`, `Filter::parse`, `Http::parse` and `marks`. Chapter 14
@@ -454,9 +454,9 @@ const MAX_PAIRS: usize = 64;
 **Everything else gets no comment.** A comment that restates the code, such
 as "add one to the count" above `count += 1`, adds a second copy that has to
 be kept in step with the first and will eventually disagree with it. Two of
-yeyo's comments already have: chapter 20 found that a comment in
+yeyo's comments already have: chapter 21 found that a comment in
 `filter/eval.rs` still credits a rule to Wireshark that Wireshark has since
-changed, and chapter 22 found a comment in `tui.rs` that sits above the
+changed, and chapter 23 found a comment in `tui.rs` that sits above the
 wrong function. Neither one breaks anything, which is exactly why comments
 drift: no test notices.
 
@@ -494,7 +494,7 @@ yeyo's seven does:
 
 And yeyo writes the things that are small, central to what it does, or both:
 the packet parsers (Part III), the HTTP and form parsers (Part IV), the
-filter language (Part V), `printable` and `human_bytes` (chapter 21), and
+filter language (Part V), `printable` and `human_bytes` (chapter 22), and
 `YeyoError` itself (chapter 4), with no error-handling crate. Those are also
 the parts this book exists to teach.
 

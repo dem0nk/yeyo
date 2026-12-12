@@ -527,7 +527,7 @@ doesn't have to add up all the chunks each time.
 The comment gives two reasons. **Memory**: up to 129 streams exist (128
 conversations plus the live one), so the cap bounds stream memory at about
 8 MiB, however long the capture runs. **Redraw time**: `draw_stream`
-(chapter 22) wraps and highlights the whole shown stream on every draw, ten
+(chapter 23) wraps and highlights the whole shown stream on every draw, ten
 times a second. 64 KiB is many screens of text, and still small enough to
 wrap and highlight in well under a tick.
 
@@ -690,7 +690,7 @@ the full endpoint, address and port, gets it right.
 ## The picker
 
 `f` opens the picker, a pop-up list of conversations drawn over the view.
-This is the picker over chapter 22's screen, after a second client sent a
+This is the picker over chapter 23's screen, after a second client sent a
 request and the server sent the first client one more packet (a 100 × 22
 test terminal):
 
@@ -789,7 +789,7 @@ fn row(key: &Key, conversations: &Conversations) -> Line<'static> {
 
 Each row shows the protocol, both endpoints in the client and server
 colours, and the counters: `pkts` is short for packets, and the size comes
-from `human_bytes` (chapter 21).
+from `human_bytes` (chapter 22).
 
 **A snapshot of keys.** `open` copies the list of keys, in most-recent-first
 order, once. Packets keep arriving while the picker is open and the table
@@ -908,7 +908,7 @@ text lived in the table, a port scan could delete the text the user is
 reading. The copy belongs to `Following`, so it lasts as long as the follow
 does.
 
-From then on, `View::packet` (chapter 22) appends each new packet that
+From then on, `View::packet` (chapter 23) appends each new packet that
 `target.matches` to the followed stream, tagged with `target.side`.
 
 ### Stopping, and clearing
@@ -968,7 +968,7 @@ client and server colours as the stream text, so the colours explain
 themselves. A connection is written `client <> server` (one exchange in both
 directions); a server follow is written `client > server` with the client as
 a bare IP address, since its port varies. While following, the stream box's
-border also turns yellow (`draw_stream` in chapter 22).
+border also turns yellow (`draw_stream` in chapter 23).
 
 ### Trace: following a login
 

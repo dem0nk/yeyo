@@ -448,8 +448,7 @@ plain, and the pieces still join back into exactly the input.
 
 <div class="next">
 
-This is the end of Part IV. Part V, A tiny language, starts with
-[Designing a display filter](../language/design.md): the `-Y` filter that uses
-`dissect` to match `http.request.method == POST`.
+Next: [Names in encrypted traffic](names.md), which reads DNS lookups and
+the TLS server name, the two places encrypted traffic still names its hosts.
 
 </div>
