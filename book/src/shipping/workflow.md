@@ -36,11 +36,11 @@ Each change follows the same steps:
 2. **Commit** on the branch, as often as is useful. These commits are a
    working record and don't need to be tidy.
 3. **Push** the branch and **open a pull request** against `master`.
-4. **Checks run**: `lint` and the five builds (chapter 26), plus the
+4. **Checks run**: `lint` and the five builds (chapter 27), plus the
    installer tests if a script changed.
 5. **Review.** The diff is read, on GitHub, as a whole.
 6. **Squash merge** once every required check passes, and delete the branch.
-7. **Release**, separately and only when wanted (chapter 27).
+7. **Release**, separately and only when wanted (chapter 28).
 
 Every change to `master` since the first release arrived this way:
 
@@ -66,7 +66,7 @@ to someone other than its author.
 
 ### Why `master` is protected
 
-Chapter 26 listed the ruleset. Each rule closes off one way to break
+Chapter 27 listed the ruleset. Each rule closes off one way to break
 `master`:
 
 | Without the rule                        | What could go wrong                                         |
@@ -78,14 +78,14 @@ Chapter 26 listed the ruleset. Each rule closes off one way to break
 
 The rules apply to the maintainer too. The ruleset does let the
 repository's administrators bypass it when merging a pull request, for
-emergencies such as a required check whose name has changed (chapter 26),
+emergencies such as a required check whose name has changed (chapter 27),
 but not for pushing to `master` directly. That isn't distrust: the mistakes
 the rules prevent are the ones people make when they're sure they aren't
 making one.
 
 And `master` matters more than its role as a branch suggests: the install
-scripts are downloaded from `master` (chapter 28), and the documentation
-site is built from it (chapter 29). A broken `install.sh` on `master` breaks
+scripts are downloaded from `master` (chapter 29), and the documentation
+site is built from it (chapter 30). A broken `install.sh` on `master` breaks
 every new install at once, with no release involved.
 
 ### Why squash
@@ -176,7 +176,7 @@ The types yeyo uses:
 | `chore`    | upkeep, such as a version bump                | `chore: release v0.1.1`                                 |
 | `refactor` | restructured code, same behaviour             | (none yet)                                              |
 
-The type is a promise about the change, and it lines up with chapter 27:
+The type is a promise about the change, and it lines up with chapter 28:
 since the last release, any `feat` suggests a minor version, only `fix`es a
 patch, and `ci`, `docs` or `test` alone no release at all. Reading the
 types in `git log` since the last tag is most of the work of choosing a
@@ -230,9 +230,9 @@ The split of work follows from what each step needs:
 | review and merge                      | maintainer   | decides what yeyo is                                    |
 | choose the version, tag, release      | maintainer   | a version describes several merged changes together, and only the maintainer sees them all |
 
-The rest of `CONTRIBUTING.md` is the material of chapter 25 in short form:
+The rest of `CONTRIBUTING.md` is the material of chapter 26 in short form:
 the conventions, the test layout, the four commands, where each kind of
-change goes in `src/`, and the release steps from chapter 27, marked as the
+change goes in `src/`, and the release steps from chapter 28, marked as the
 maintainer's.
 
 ## What to take away
@@ -278,7 +278,7 @@ maintainer's.
 
 ## The whole picture
 
-Thirty chapters ago, this book started from a C program that printed
+Thirty-one chapters ago, this book started from a C program that printed
 packets by casting pointers into a buffer it never measured. Here is what
 replaced it, one packet at a time:
 
@@ -295,7 +295,8 @@ replaced it, one packet at a time:
            Truncated vs Malformed, never a panic
           │  Packet { link, network, transport, payload }
           ▼
- dissect   payload → HTTP request or response → form fields       Part IV
+ dissect   payload → HTTP request or response → form fields;     Part IV
+           DNS names; TLS server names, joined across segments
           │
           ▼
  filter    -Y text → tokens → tree (32 levels at most) →          Part V

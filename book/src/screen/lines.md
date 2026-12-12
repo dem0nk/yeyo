@@ -4,7 +4,7 @@ The last stage of the pipeline, `render`, turns packets into something a
 person can read. yeyo has two renderers:
 
 - a **live view**, a full-screen TUI (terminal user interface) that redraws
-  ten times a second and reacts to keys (chapters 22 to 24);
+  ten times a second and reacts to keys (chapters 23 to 24);
 - **plain lines**, one line of text per packet, for when the output goes into
   a file or another program.
 
@@ -213,7 +213,7 @@ a frame that couldn't be parsed still shows up, in order, with its size.
 
 ## `print_lines`
 
-Chapter 20 quoted the whole of `print_lines` and its four-way `match` on
+Chapter 21 quoted the whole of `print_lines` and its four-way `match` on
 `(parse result, filter)`. Two things remain: where the output goes, and the
 end of the loop.
 
@@ -544,7 +544,7 @@ character `�`. It returns a `Cow<str>` (chapter 16): borrowed when the bytes
 were already valid, owned when something had to be replaced.
 
 **Second, character by character**, with one character of lookahead
-(`peekable`, as in the lexer of chapter 18):
+(`peekable`, as in the lexer of chapter 19):
 
 | Character                      | Becomes        | Why                                                        |
 |--------------------------------|----------------|------------------------------------------------------------|
@@ -605,7 +605,7 @@ string growing and copying itself as characters are added.
 
 ## Sizes for people: `human_bytes`
 
-The conversation picker (chapter 24) shows how much each conversation
+The conversation picker (chapter 25) shows how much each conversation
 carried:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/src/render/text.rs#L27-L41"><code>src/render/text.rs</code></a></p>

@@ -19,6 +19,7 @@ where it first appears and is explained.
 | BSD          | Berkeley Software Distribution                 | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-program-gets-a-copy) |
 | CI           | Continuous Integration                         | [A Rust project](foundations/rust-project.md#cargolock) |
 | CIDR         | Classless Inter-Domain Routing                 | [Designing a display filter](language/design.md#what-the-language-looks-like) |
+| CNAME        | canonical name (DNS record type)               | [Names in encrypted traffic](payload/names.md#answers) |
 | Cow          | clone on write (`std::borrow::Cow`)            | [Forms](payload/forms.md#bytes-to-text) |
 | CPU          | central processing unit                        | [CI and cross-building](shipping/ci.md#target-triples) |
 | CR           | carriage return (byte 13, `\r`)                | [HTTP](payload/http.md#http1x-on-the-wire) |
@@ -64,17 +65,21 @@ where it first appears and is explained.
 | LAN          | Local Area Network                             | [The C program we started from](foundations/c-original.md#4-it-only-knows-one-link-type) |
 | LF           | line feed (byte 10, `\n`)                      | [HTTP](payload/http.md#http1x-on-the-wire) |
 | LLDP         | Link Layer Discovery Protocol                  | [The link layer](packets/link-layer.md#dispatching-on-the-ethertype) |
+| LLMNR        | Link-Local Multicast Name Resolution           | [Names in encrypted traffic](payload/names.md#from-a-payload-to-a-packet) |
 | LSB          | least significant byte first (little-endian)   | [CI and cross-building](shipping/ci.md#checking-the-result) |
 | MAC          | Media Access Control                           | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
 | Mbit/s       | megabits per second                            | [What a packet sniffer is](foundations/packet-sniffer.md#what-libpcap-delivers) |
+| mDNS         | multicast DNS                                  | [Names in encrypted traffic](payload/names.md#from-a-payload-to-a-packet) |
 | MiB          | mebibyte, 1024 × 1024 bytes                    | [The parser](language/parser.md#bounding-the-recursion) |
 | MIT          | Massachusetts Institute of Technology (the MIT License) | [A Rust project](foundations/rust-project.md#package) |
 | mpsc         | multi-producer, single-consumer (`std::sync::mpsc`) | [Talking to libpcap](capture/libpcap.md#a-capture-thread) |
 | ms           | millisecond                                    | [The C program we started from](foundations/c-original.md#main-opening-the-capture) |
+| MSS          | Maximum Segment Size                           | [Names in encrypted traffic](payload/names.md#why-a-clienthello-gets-split) |
 | MSVC         | Microsoft Visual C++                           | [CI and cross-building](shipping/ci.md#the-c-runtime) |
 | MTU          | Maximum Transmission Unit                      | [IPv4](packets/ipv4.md#fragmentation) |
 | NIC          | Network Interface Controller                   | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
 | NUL          | the null character, code 0                     | [Capture filters](capture/capture-filters.md#installing-the-filter) |
+| NXDOMAIN     | non-existent domain (DNS response code)        | [Names in encrypted traffic](payload/names.md#a-dns-message-by-hand) |
 | OSPF         | Open Shortest Path First                       | [Reading bytes safely](packets/reading-bytes.md#the-shape-of-a-packet) |
 | pcap         | packet capture (as in libpcap, Npcap and `.pcap` files) | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-program-gets-a-copy) |
 | pcapng       | pcap next generation (a capture file format)   | [Files in and out](capture/files.md#the-pcap-format) |
@@ -94,6 +99,7 @@ where it first appears and is explained.
 | SemVer       | Semantic Versioning                            | [A Rust project](foundations/rust-project.md#package) |
 | SHA          | Secure Hash Algorithm (as in SHA-256)          | [CI and cross-building](shipping/ci.md#fetching-the-sdk) |
 | SIGPIPE      | the broken-pipe signal (Unix)                  | [Plain lines and pipes](screen/lines.md#a-closed-pipe-is-a-normal-ending) |
+| SNI          | Server Name Indication                         | [Names in encrypted traffic](payload/names.md#the-clienthello) |
 | SPAN         | Switched Port Analyzer                         | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
 | SSH          | Secure Shell                                   | [TCP and UDP](packets/tcp-udp.md) |
 | stderr       | standard error                                 | [Errors as values](foundations/errors.md#main-and-run) |

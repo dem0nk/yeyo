@@ -53,15 +53,15 @@ From top to bottom:
 | Box        | Shows                                                                            |
 |------------|----------------------------------------------------------------------------------|
 | filter     | the capture filter (`-f`), the display filter (`-Y`), and what is being followed |
-| keywords   | the words being highlighted (chapter 23); only on terminals 100 columns or wider |
-| packet     | the summary line of the latest packet (chapter 21)                               |
+| keywords   | the words being highlighted (chapter 24); only on terminals 100 columns or wider |
+| packet     | the summary line of the latest packet (chapter 22)                               |
 | payload    | the latest packet's payload                                                      |
 | stream     | payload text of TCP and UDP packets, oldest at the top, newest at the bottom     |
 | footer     | the keys, the packet count, and whether the capture is running, paused or ended  |
 
 A real terminal also shows colours: the client's text in one colour, the
 server's in another, and keywords and secrets marked. This text copy has
-lost them; chapter 23 covers them.
+lost them; chapter 24 covers them.
 
 ## Taking over the terminal
 
@@ -237,7 +237,7 @@ none of them waits for long:
 **Step 1, `drain`**, uses `Feed::try_recv` (chapter 5), which returns at
 once. It takes frames until the channel is empty (`Empty`) or the capture
 has ended (`Disconnected`). The four-way `match` is the same as in
-`print_lines` (chapter 20), with `view.packet` and `view.bad` in place of
+`print_lines` (chapter 21), with `view.packet` and `view.bad` in place of
 writing lines. On `Disconnected`, `view.end()` sets a flag so the footer
 shows `ended`. The loop keeps running so the user can still scroll and read
 before pressing `q`; `try_recv` keeps returning `Disconnected`, which costs
@@ -336,12 +336,12 @@ pub struct View {
 | Field                       | Holds                                                              |
 |-----------------------------|--------------------------------------------------------------------|
 | `capture_filter`, `display_filter` | the filter texts for the filter bar                         |
-| `keywords`                  | the words to highlight (chapter 23)                                |
+| `keywords`                  | the words to highlight (chapter 24)                                |
 | `latest`                    | the latest packet's summary, already styled                        |
 | `latest_key`                | which conversation the latest packet belongs to, if any            |
 | `payload`                   | the latest packet's payload, made printable                        |
 | `live`                      | the stream box's text while not following                          |
-| `conversations`             | every recent TCP and UDP conversation (chapter 24)                 |
+| `conversations`             | every recent TCP and UDP conversation (chapter 25)                 |
 | `mode`                      | live, choosing a conversation, or following one                    |
 | `word_list`                 | the keyword list pop-up, when open                                 |
 | `scroll_top`                | `None` when the stream box shows the newest text, else the first row shown |
@@ -368,7 +368,7 @@ stream exist only while following. Writing it as three separate fields
 (`picker: Option<Picker>`, `following: Option<Following>`, …) would allow
 states that make no sense, such as picking and following at once, and every
 method would have to check for them. With an enum, those states can't be
-written down. Chapter 24 covers picking and following.
+written down. Chapter 25 covers picking and following.
 
 `#[derive(Default)]` on an enum needs to know which variant is the default;
 `#[default]` on `Live` says so. That is what lets `View` derive `Default`:
@@ -429,7 +429,7 @@ fn one_line(expr: &str) -> String {
 
 The filter texts come from the command line, and a script could pass
 anything there, including escape sequences or line breaks. `printable`
-(chapter 21) hides the control characters; `replace` turns line breaks into
+(chapter 22) hides the control characters; `replace` turns line breaks into
 spaces so a filter can't push the filter bar's second row off the box.
 
 The comment that explains this, "Filter text is user input; sanitize it like
@@ -730,7 +730,7 @@ right.
 Each box is a `Paragraph` (rows of text) inside a `Block` (the border and
 title). `block.inner(area)` gives the area left inside the border, which is
 how wide the text can be: the payload is wrapped to `inner.width` with
-`wrap_tagged` (chapter 21) and cut to `inner.height` rows. The payload box
+`wrap_tagged` (chapter 22) and cut to `inner.height` rows. The payload box
 only has room for the start of a payload; the stream box is where long
 payloads are read.
 
@@ -910,7 +910,7 @@ fn more_label(count: usize) -> String {
 (The first comment is the misplaced one mentioned under `one_line`, as it
 stands in v0.2.1.)
 
-`word.len()` counts bytes, and here that equals columns: chapter 23 shows
+`word.len()` counts bytes, and here that equals columns: chapter 24 shows
 that keywords may only contain printable ASCII (American Standard Code for
 Information Interchange) characters, each one byte and one column wide. The
 "+N more" label contains `·`, which is two bytes, so it is measured with
@@ -1263,7 +1263,7 @@ fn test_view_payload_escape_never_reaches_screen_ok() -> Result<(), Box<dyn Erro
 - **`c` with and without Ctrl.** Ctrl+C quits, plain `c` clears and
   continues. The same key code, told apart by `modifiers`.
 - **A release of `q` doesn't quit.** That's step 1 of the handler.
-- **The escape test** is chapter 21's `printable` test again, one level up:
+- **The escape test** is chapter 22's `printable` test again, one level up:
   it checks the bytes are made safe on the path into the view, not only
   inside the helper.
 

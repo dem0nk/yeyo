@@ -58,7 +58,7 @@ yeyo has four workflows:
 | `docs.yml`      | pushes to `master` that change the docs       | build and publish the documentation site     | 29      |
 
 A **pull request** (PR) is a request to merge one branch into another, here
-into `master`, opened on GitHub. Chapter 30 describes how yeyo uses them.
+into `master`, opened on GitHub. Chapter 31 describes how yeyo uses them.
 
 ## The `lint` workflow
 
@@ -113,7 +113,7 @@ jobs:
 `on:` lists the **events** that start the workflow:
 
 - `push` with `branches: [master]`: every commit that lands on `master`. In
-  yeyo that's only ever a merged pull request (chapter 30), so this run
+  yeyo that's only ever a merged pull request (chapter 31), so this run
   confirms that the merged result still passes, not just the branch before
   merging.
 - `pull_request`: every pull request, whenever it's opened or a new commit is
@@ -156,7 +156,7 @@ The cost is that a new Rust release can turn a passing `master` red without
 any change to yeyo. That's intended: it fails a lint job, never a release,
 and the fix is usually one line.
 
-Then the three checks from chapter 25, each in its own step. Separate steps
+Then the three checks from chapter 26, each in its own step. Separate steps
 mean that when one fails, GitHub's page shows which: "Formatting" failed,
 not "something in lint failed". A step fails when its command exits with a
 non-zero code, and then the job stops and is marked failed.
@@ -176,7 +176,7 @@ runners are the fastest to start.
 The `release` workflow does two jobs. The `build` job compiles, tests and
 packs yeyo for every platform; it runs on every pull request, as a check.
 The `release` job publishes those builds as a GitHub Release; it runs only
-for a version tag (chapter 27). This section covers `build`.
+for a version tag (chapter 28). This section covers `build`.
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/.github/workflows/release.yml#L1-L37"><code>.github/workflows/release.yml</code></a></p>
 
@@ -707,7 +707,7 @@ their text to travel with copies of the program.
 `actions/upload-artifact` stores the archives under the job's name, where
 anyone can download them from the run's page, so a pull request's build
 can be tried before it's merged. The `release` job collects them from there
-(chapter 27). `if-no-files-found: error` fails the step if no archive was
+(chapter 28). `if-no-files-found: error` fails the step if no archive was
 made; the default is only a warning, and a warning would let a broken pack
 step pass.
 
@@ -771,7 +771,7 @@ The installer tests' `alpine:3` container is pinned the same way.
 
 A file fetched with `curl` gets the check the Npcap SDK already had: a
 SHA-256 written into the workflow, compared before the file is used.
-Chapter 29 shows it for mdBook.
+Chapter 30 shows it for mdBook.
 
 ### The cost
 
@@ -792,7 +792,7 @@ on certain branches, here on `master`. yeyo's has five rules:
 | Restrict deletions          | `master` can't be deleted                                       |
 | Block force pushes          | `master`'s history can't be rewritten                           |
 | Require a pull request      | every change arrives through a PR; nobody pushes to `master` directly |
-| Require linear history      | no merge commits on `master`; a PR lands as one squashed commit (chapter 30) |
+| Require linear history      | no merge commits on `master`; a PR lands as one squashed commit (chapter 31) |
 | Require status checks       | these six jobs must pass before a PR can merge                  |
 
 The six required checks:

@@ -12,7 +12,7 @@ four places, each written for a different reader with a different question:
 
 Plus two files at the top of the repository: `README.md`, the first page a
 visitor to the repository sees, and `CONTRIBUTING.md`, for people who want
-to change yeyo (chapter 30).
+to change yeyo (chapter 31).
 
 Documentation is usually the part written last and checked never. yeyo's
 is written for four different readers, and as much of it as possible is
@@ -255,9 +255,9 @@ rustdoc finds the item by its Rust path and links to its page.
 `[`YeyoError`](error::YeyoError)` shows one name and links to another path.
 Because the links are paths, not URLs, rustdoc checks them: rename the
 `error` module and the link is a warning, which `-D warnings` turns into a
-failed `lint` job (chapter 26).
+failed `lint` job (chapter 27).
 
-Chapter 25 covered the rules: `missing_docs` makes every public item need a
+Chapter 26 covered the rules: `missing_docs` makes every public item need a
 comment, functions that return `Result` get an `# Errors` section, and five
 entry points carry a runnable example.
 
@@ -487,12 +487,12 @@ publish finish instead of being cut off by a newer one.
 rather than the newest version or building it with `cargo install`
 (minutes of compiling). A new mdBook can change how pages look or which
 settings it accepts; a fixed version means the site changes only when the
-docs do. `GITHUB_PATH` works like `GITHUB_ENV` in chapter 26: a folder
+docs do. `GITHUB_PATH` works like `GITHUB_ENV` in chapter 27: a folder
 appended to it is on the `PATH` for every later step.
 
 A fixed version doesn't prove the download is the file mdBook published.
 After v0.2.1, the step was changed to check the archive's SHA-256 before
-unpacking it, the same check the Npcap SDK gets (chapter 26, "Pinning what
+unpacking it, the same check the Npcap SDK gets (chapter 27, "Pinning what
 CI runs"):
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/b85cc35/.github/workflows/docs.yml#L22-L33"><code>.github/workflows/docs.yml</code></a></p>

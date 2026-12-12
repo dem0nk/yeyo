@@ -46,7 +46,7 @@ previous stage's output, does one job, and passes its result on.
            │  Packet
            ▼
  ┌───────────────────┐
- │ dissect           │  read HTTP requests and forms in the payload (Part IV)
+ │ dissect           │  read HTTP, forms, DNS and TLS names (Part IV)
  └─────────┬─────────┘
            ▼
  ┌───────────────────┐
@@ -88,12 +88,17 @@ that release, for example
 A release's code never changes, so the links keep pointing at exactly what the
 book describes, even after the code moves on.
 
-One addition came after v0.2.1: the `lint` workflow (chapter 26), which
+One addition came after v0.2.1: the `lint` workflow (chapter 27), which
 changed how yeyo is checked but not the program, so it has no release of its
 own. Its excerpts, and those from the `CONTRIBUTING.md` it updated, link to
 commit `3be6e4d` on `master` instead. A second came later: pinning the
-actions, images and downloads the workflows use (end of chapter 26, and
-chapter 29), whose excerpts link to commit `b85cc35`.
+actions, images and downloads the workflows use (end of chapter 27, and
+chapter 30), whose excerpts link to commit `b85cc35`.
+
+Chapter 17, *Names in encrypted traffic*, was added with yeyo v0.3.0 and
+quotes that release instead, since the code it explains didn't exist in
+v0.2.1. Where v0.3.0 changed code an earlier chapter shows, chapter 17 shows
+the new version.
 
 Excerpts sometimes leave out lines that don't matter to the point being made.
 The link always leads to the complete code.

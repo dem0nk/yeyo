@@ -1,7 +1,7 @@
 # The parser
 
 The parser takes the lexer's tokens and does two jobs at once: it checks that
-they form a valid filter, and it builds the `Expr` tree from chapter 17. It
+they form a valid filter, and it builds the `Expr` tree from chapter 18. It
 also checks **types**: that each field exists, that each value suits its
 field, and that each operator makes sense for it. When `parse` returns `Ok`,
 the filter can be evaluated on any packet without another error being
@@ -597,7 +597,7 @@ with `&&` second and then first, since a parser could get one order right by
 accident. `.clone()` is needed because `a`, `b` and `c` are used again in the
 second assertion.
 
-The error tests use `rejected` from chapter 18 and cover each error in this
+The error tests use `rejected` from chapter 19 and cover each error in this
 chapter at its column:
 
 <p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.2.1/tests/filter/parser.rs#L225-L345"><code>tests/filter/parser.rs</code></a> (some tests left out)</p>

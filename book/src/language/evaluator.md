@@ -11,7 +11,7 @@ decision was made at parse time, so what's left is a recursive function of
 five lines, a lookup per field, and two rules about lists of values.
 
 This chapter covers `Filter::matches`, how each field is read from a packet,
-the comparison rules from chapter 17 in code, and where the renderers call
+the comparison rules from chapter 18 in code, and where the renderers call
 it.
 
 ## The entry point
@@ -70,7 +70,7 @@ each file about one stage.
 ### HTTP, at most once
 
 `matches` decides up front whether to dissect HTTP, using the `uses_http`
-flag the parser computed (chapter 17). For a filter like `tcp.port == 443`,
+flag the parser computed (chapter 18). For a filter like `tcp.port == 443`,
 HTTP parsing never runs, however many packets pass through. For a filter that
 does mention HTTP, `dissect` runs **once** per packet, even if the filter
 mentions `http.host` three times: the result is stored in the context and
@@ -283,7 +283,7 @@ fn test(field: Field, op: Op, want: &Value, got: &Got) -> bool {
 }
 ```
 
-`compare` implements chapter 17's two rules on the list of values:
+`compare` implements chapter 18's two rules on the list of values:
 
 | Values found | `==`, `>`, `<`, `>=`, `<=`          | `!=`                              |
 |--------------|-------------------------------------|-----------------------------------|
@@ -298,13 +298,13 @@ fn test(field: Field, op: Op, want: &Value, got: &Got) -> bool {
   the opposite of `==` whenever the field is present.
 
 (The comment on the first rule says "as in Wireshark". That was true of older
-Wireshark versions; Wireshark 4 changed how its `!=` works, as chapter 17
+Wireshark versions; Wireshark 4 changed how its `!=` works, as chapter 18
 notes. The rule itself is what yeyo does.)
 
 `test` compares one found value with the wanted one. It matches on the
 **pair** of types:
 
-- an address against a network: `Net::contains` (chapter 17);
+- an address against a network: `Net::contains` (chapter 18);
 - a number against a number: the operator, using the ordering of `u16`;
 - text against text: host names ignore case, since DNS names are
   case-insensitive; methods compare exactly, since HTTP methods are
@@ -393,7 +393,7 @@ order:
 
 The first arm uses a match guard, `if !filter.matches(&packet)`; when the
 packet matches, the guard fails and the second arm prints it. The live view
-(Part VI) has the same four arms. Chapter 21 covers the rest of this
+(Part VI) has the same four arms. Chapter 22 covers the rest of this
 function.
 
 ## Tests
