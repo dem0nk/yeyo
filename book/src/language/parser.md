@@ -69,7 +69,7 @@ function `or` that calls `and` in a loop, a function `and` that calls `not`
 in a loop, and a function `not` that handles `!`, `(` or a comparison. The
 code below is exactly that, plus three tiny helpers for looking at tokens.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/parser.rs#L1-L57"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/parser.rs#L1-L61"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
 use super::lexer::{Error, Kind, Token};
@@ -79,7 +79,9 @@ use std::net::IpAddr;
 // The parser recurses per '(' and '!'; the cap keeps deep input from overflowing the stack.
 pub(super) const MAX_DEPTH: usize = 32;
 
-const PROTOCOLS: [(&str, u16); 4] = [("icmp", 1), ("tcp", 6), ("udp", 17), ("icmpv6", 58)];
+// An operator only after a field, so it can still be a value: `http.host == contains`.
+const CONTAINS: &str = "contains";
+const PROTOCOLS: [(&str, u32); 4] = [("icmp", 1), ("tcp", 6), ("udp", 17), ("icmpv6", 58)];
 
 enum Type {
     Presence,
@@ -87,6 +89,8 @@ enum Type {
     Port,
     Protocol,
     Byte,
+    Flag,
+    Number,
     Text,
 }
 
@@ -164,7 +168,7 @@ unused token: "expected '&&', '||' or end of filter".
 
 ### One function per level
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/parser.rs#L59-L104"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/parser.rs#L63-L108"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
     // Precedence, loosest first: '||', then '&&', then '!' and parentheses.
@@ -279,7 +283,7 @@ parse: no tokens left                              Ok
 
 ## Comparisons
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/parser.rs#L106-L154"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/parser.rs#L110-L173"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
     fn comparison(&mut self) -> Result<Expr, Error> {
@@ -294,12 +298,11 @@ parse: no tokens left                              Ok
         let field = field(name).ok_or_else(|| (column, format!("unknown field '{name}'")))?;
         self.pos += 1;
 
-        let Some(&Token {
-            kind: Kind::Op(op),
-            column: op_column,
-        }) = self.peek()
-        else {
-            return Ok(Expr::Has(field));
+        let op_column = self.column();
+        let op = match self.peek().map(|token| &token.kind) {
+            Some(Kind::Op(op)) => *op,
+            Some(Kind::Word(word)) if word == CONTAINS => Op::Contains,
+            _ => return Ok(Expr::Has(field)),
         };
         self.pos += 1;
 
@@ -312,10 +315,26 @@ parse: no tokens left                              Ok
                     format!("'{}' can't be compared; use it alone", name_of(field)),
                 ));
             }
-            Type::Address | Type::Text if ordered => {
+            Type::Address if ordered => {
                 return Err((
                     op_column,
                     format!("'{}' only supports '==' and '!='", name_of(field)),
+                ));
+            }
+            Type::Text if ordered => {
+                return Err((
+                    op_column,
+                    format!(
+                        "'{}' only supports '==', '!=' and 'contains'",
+                        name_of(field)
+                    ),
+                ));
+            }
+            Type::Text => {}
+            _ if op == Op::Contains => {
+                return Err((
+                    op_column,
+                    format!("'contains' only works on text, not '{}'", name_of(field)),
                 ));
             }
             _ => {}
@@ -341,14 +360,18 @@ matches only a word token, and binds its text to `name`. A quoted string, an
 operator or the end of input gets "expected a field". Then the name is looked
 up; an unknown name gets "unknown field 'tcp.prot'", pointing at the name.
 
-**2. The operator, if any.** If the next token isn't an operator, the field
-stands alone: a presence test, `Has(field)`. This is how `tcp && udp` parses:
+**2. The operator, if any.** An `Op` token is an operator, and so is the word
+`contains` in this position. If the next token is neither, the field stands
+alone: a presence test, `Has(field)`. This is how `tcp && udp` parses:
 after `tcp`, the next token is `&&`, not an operator, so `tcp` is a presence
 test and the `and` function sees the `&&`.
 
-The pattern `Some(&Token { kind: Kind::Op(op), column: op_column })` has a
-`&` because `peek` returns a reference, and `op` is a `Copy` type, so the
-pattern copies it out.
+`contains` is decided here and not in the lexer because only its position says
+what it is. In `http.host contains contains`, the first one follows a field
+and is an operator; the second one follows an operator and is a value.
+
+`*op` copies the operator out: `peek` returns a reference, and `Op` is a
+`Copy` type.
 
 **3. Types.** Each field has a `Type`, and some combinations are rejected
 before the value is even read:
@@ -356,9 +379,13 @@ before the value is even read:
 - a **presence** field can't be compared at all: `tcp == 6` is a mistake,
   probably for `ip.proto == 6`;
 - **addresses and text** have no order, so `>`, `<`, `>=` and `<=` are
-  rejected for them.
+  rejected for them;
+- **`contains`** searches inside text, so any other type rejects it:
+  `tcp.port contains 8` gets "'contains' only works on text, not 'tcp.port'".
 
-Both errors point at the **operator**, which is what's wrong.
+The arms run in order, and `Type::Text => {}` lets every remaining operator on
+a text field through before the `contains` arm can reject it. All these errors
+point at the **operator**, which is what's wrong.
 
 **4. The value.** A `Word` or a `Quoted` string. `Kind::Word(text) |
 Kind::Quoted(text)` is an or-pattern binding `text` from either variant.
@@ -367,10 +394,11 @@ converts it to the field's type, and `invalid` explains a failure.
 
 ### Fields and their types
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/parser.rs#L156-L225"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/parser.rs#L175-L260"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
-const FIELDS: [(&str, Field); 29] = [
+const FIELDS: [(&str, Field); 37] = [
+    ("frame.len", Field::FrameLen),
     ("ip", Field::Ip),
     ("ip.src", Field::IpSrc),
     ("ip.dst", Field::IpDst),
@@ -380,6 +408,11 @@ const FIELDS: [(&str, Field); 29] = [
     ("tcp.port", Field::TcpPort),
     ("tcp.srcport", Field::TcpSrcPort),
     ("tcp.dstport", Field::TcpDstPort),
+    ("tcp.flags.syn", Field::TcpSyn),
+    ("tcp.flags.ack", Field::TcpAck),
+    ("tcp.flags.fin", Field::TcpFin),
+    ("tcp.flags.reset", Field::TcpReset),
+    ("tcp.flags.push", Field::TcpPush),
     ("udp", Field::Udp),
     ("udp.port", Field::UdpPort),
     ("udp.srcport", Field::UdpSrcPort),
@@ -391,6 +424,8 @@ const FIELDS: [(&str, Field); 29] = [
     ("icmpv6.type", Field::Icmpv6Type),
     ("http", Field::Http),
     ("http.request.method", Field::HttpMethod),
+    ("http.request.uri", Field::HttpUri),
+    ("http.response.code", Field::HttpCode),
     ("http.host", Field::HttpHost),
     ("dns", Field::Dns),
     ("dns.qry.name", Field::DnsQryName),
@@ -437,7 +472,15 @@ fn kind(field: Field) -> Type {
         | Field::UdpPort
         | Field::UdpSrcPort
         | Field::UdpDstPort => Type::Port,
-        Field::HttpMethod | Field::HttpHost | Field::DnsQryName | Field::TlsSni => Type::Text,
+        Field::TcpSyn | Field::TcpAck | Field::TcpFin | Field::TcpReset | Field::TcpPush => {
+            Type::Flag
+        }
+        Field::FrameLen | Field::HttpCode => Type::Number,
+        Field::HttpMethod
+        | Field::HttpUri
+        | Field::HttpHost
+        | Field::DnsQryName
+        | Field::TlsSni => Type::Text,
     }
 }
 ```
@@ -450,8 +493,8 @@ in non-test code.
 
 Two names lead to one field. `tls.handshake.extensions_server_name` is
 Wireshark's name for what yeyo calls `tls.sni`, listed so that a filter
-copied from Wireshark works unchanged. That's why the table has 29 names for
-28 fields. `name_of` returns the first match, so an error message always
+copied from Wireshark works unchanged. That's why the table has 37 names for
+36 fields. `name_of` returns the first match, so an error message always
 says `tls.sni`.
 
 Field names are **case-sensitive**: `TCP` is an unknown field.
@@ -462,14 +505,18 @@ the same reasoning as `endpoints()` in chapter 12.
 
 ### Values
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/parser.rs#L227-L277"><code>src/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/parser.rs#L262-L318"><code>src/filter/parser.rs</code></a></p>
 
 ```rust
 fn value(kind: &Type, text: &str) -> Option<Value> {
     match kind {
         Type::Presence => None,
         Type::Address => net(text).map(Value::Net),
-        Type::Port => number(text).map(Value::Num),
+        Type::Port => number(text)
+            .filter(|&n| n <= u32::from(u16::MAX))
+            .map(Value::Num),
+        Type::Number => number(text).map(Value::Num),
+        Type::Flag => number(text).filter(|&n| n <= 1).map(Value::Num),
         Type::Protocol => PROTOCOLS
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(text))
@@ -486,20 +533,22 @@ fn invalid(kind: &Type, text: &str) -> String {
         Type::Address => format!("'{text}' is not an IP address or network"),
         Type::Port => format!("'{text}' is not a port (0-65535)"),
         Type::Protocol => format!("'{text}' is not a protocol number (0-255) or name"),
+        Type::Number => format!("'{text}' is not a number (0-{})", u32::MAX),
+        Type::Flag => format!("'{text}' is not 0 or 1"),
         Type::Byte => format!("'{text}' is not a number (0-255)"),
         Type::Presence | Type::Text => format!("'{text}' is not a valid value"),
     }
 }
 
-fn number(text: &str) -> Option<u16> {
+fn number(text: &str) -> Option<u32> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     text.parse().ok()
 }
 
-fn byte(text: &str) -> Option<u16> {
-    number(text).filter(|&n| n <= u16::from(u8::MAX))
+fn byte(text: &str) -> Option<u32> {
+    number(text).filter(|&n| n <= u32::from(u8::MAX))
 }
 
 fn net(text: &str) -> Option<Net> {
@@ -521,12 +570,14 @@ fn net(text: &str) -> Option<Net> {
 `value` and `invalid` are paired: one converts, the other explains a failure
 for the same type, so every error names the expected range.
 
-- **`number`** accepts digits only, then `parse` into `u16`, which fails for
-  anything above 65535. Checking for digits first rejects `+80` and `-1`
+- **`number`** accepts digits only, then `parse` into `u32`, which fails for
+  anything above 4,294,967,295. Checking for digits first rejects `+80` and `-1`
   explicitly, though `+` is already rejected by the lexer, since it isn't a
   word character.
-- **`byte`** is a number that fits in 8 bits. `.filter(|&n| n <= 255)` turns a
-  larger number into `None`.
+- **Ranges.** Every number is a `u32`, so each type narrows it with
+  `.filter(…)`, which turns a value that's too large into `None`: a port to
+  16 bits, a `byte` to 8, a flag to 0 or 1. Without the port's filter,
+  `tcp.port == 70000` would be accepted and could never match.
 - **Protocols** accept a name, compared without regard to case, or a number.
   **`.or_else(|| byte(text))`** tries the second way only if the first gave
   `None`.
@@ -545,14 +596,14 @@ type, and the annotation selects the `IpAddr` parser.
 The parser tests compare whole trees, built with small helpers, so a test
 reads like the tree it expects:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/parser.rs#L1-L127"><code>tests/filter/parser.rs</code></a> (some tests left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/filter/parser.rs#L6-L24"><code>tests/filter/parser.rs</code></a> (some tests left out)</p>
 
 ```rust
 fn tree(expr: &str) -> Result<Expr, YeyoError> {
     Ok(Filter::parse(expr)?.expr().clone())
 }
 
-fn port(field: Field, n: u16) -> Expr {
+fn port(field: Field, n: u32) -> Expr {
     Expr::Cmp(field, Op::Eq, Value::Num(n))
 }
 
@@ -617,7 +668,7 @@ second assertion.
 The error tests use `rejected` from chapter 19 and cover each error in this
 chapter at its column:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/parser.rs#L225-L345"><code>tests/filter/parser.rs</code></a> (some tests left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/filter/parser.rs#L231-L348"><code>tests/filter/parser.rs</code></a> (some tests left out)</p>
 
 ```rust
 #[test]
@@ -651,7 +702,11 @@ fn test_parse_bad_address_err() {
 
 #[test]
 fn test_parse_ordering_on_strings_and_addresses_err() {
-    rejected("http.host > \"a\"", 11, "only supports '==' and '!='");
+    rejected(
+        "http.host > \"a\"",
+        11,
+        "only supports '==', '!=' and 'contains'",
+    );
     rejected("ip.src <= 10.0.0.1", 8, "only supports");
 }
 

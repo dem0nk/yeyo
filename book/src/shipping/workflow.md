@@ -196,7 +196,7 @@ yeyo has one **maintainer**, who has write access to the repository, and
 any number of possible **contributors**, who don't. `CONTRIBUTING.md` tells
 a contributor what to do:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/CONTRIBUTING.md#L87-L101"><code>CONTRIBUTING.md</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/CONTRIBUTING.md#L87-L101"><code>CONTRIBUTING.md</code></a></p>
 
 ```markdown
 ## How a change gets in
@@ -295,17 +295,17 @@ replaced it, one packet at a time:
            Truncated vs Malformed, never a panic
           │  Packet { link, network, transport, payload }
           ▼
- dissect   payload → HTTP request or response → form fields;     Part IV
-           DNS names; TLS server names, joined across segments
+ dissect   TCP segments → streams in order → HTTP messages,      Part IV
+           forms, DNS names and TLS server names
           │
           ▼
  filter    -Y text → tokens → tree (32 levels at most) →          Part V
            true or false for this packet
           │
           ▼
- render    a terminal → the live view: modes, scrolling,          Part VI
+ render    a terminal → the live view: packets to browse,         Part VI
            highlighted secrets, followed conversations;
-           anything else → one clean line per packet
+           anything else → one line per packet, text or JSON
           │
           ▼
  a person reading it
@@ -314,9 +314,9 @@ replaced it, one packet at a time:
 And around it, what Part VII added:
 
 ```text
- 680 tests, fmt, clippy, docs ──▶ CI on every pull request ──▶ squash merge
+ 764 tests, fmt, clippy, docs ──▶ CI on every pull request ──▶ squash merge
                                                                     │
-     install.sh / install.ps1 ◀── GitHub Release ◀── tag v0.3.0 ◀──┘
+     install.sh / install.ps1 ◀── GitHub Release ◀── tag v0.4.0 ◀──┘
               │                   six archives + SHA256SUMS
               ▼
       a verified yeyo on someone's machine, with --help, a user guide
@@ -329,6 +329,6 @@ value with a message, not a crash; every loop driven by input has a limit;
 every check that matters is automated; and every claim, in code, docs or
 this book, is tied to something that can be verified.
 
-That's what yeyo means by finished. The code at v0.3.0 is the state of it
+That's what yeyo means by finished. The code at v0.4.0 is the state of it
 when this book was written. The next change starts the same way all the
 others did: a branch from `master`.

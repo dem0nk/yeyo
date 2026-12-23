@@ -20,13 +20,13 @@ result.
 **Dissecting** means reading an application protocol inside a payload. Two
 limits shape everything in this module:
 
-- **One payload at a time.** TCP delivers a stream of bytes, and splits it
-  into segments however it likes. A large request is spread over several
-  packets, and putting them back together is called **TCP reassembly**.
-  yeyo doesn't reassemble HTTP: it reads each packet's payload on its own. A
-  request whose headers fit in one segment, which is most requests, is read
-  completely. One that continues in the next packet is read as far as the
-  first packet goes.
+- **One run of bytes at a time.** TCP delivers a stream of bytes, and splits
+  it into segments however it likes. A large request is spread over several
+  packets, and putting them back together is called **TCP reassembly**. The
+  parser in this chapter doesn't do that. It reads the bytes it's given and
+  stops where they stop. Chapter 17 builds the part that joins segments first
+  and then calls this parser on the result, so neither has to know how the
+  other works.
 - **Only plain text.** HTTPS is HTTP inside TLS encryption. On the wire it's
   indistinguishable from random bytes, and nothing short of the encryption
   keys can read it. `dissect` sees that it's not HTTP and says so.
@@ -82,13 +82,14 @@ method, the path, the version, the headers, and the body. A response has a
 status and a reason instead of a method and a path. That list *is* the type
 below; most of the code is documentation for each field:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L1-L65"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/http.rs#L3-L54"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 /// Request methods recognized at the start of an HTTP/1.x request.
 pub const METHODS: [&str; 9] = [
     "GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS", "PATCH", "CONNECT", "TRACE",
 ];
+
 // Bounds the work a hostile payload can cause.
 const MAX_HEADERS: usize = 64;
 const VERSION_PREFIX: &str = "HTTP/1.";
@@ -104,10 +105,10 @@ pub struct Header<'a> {
     pub value: &'a str,
 }
 
-/// An HTTP/1.x message read from a single packet's payload.
+/// The start of an HTTP/1.x message: its headers and the body bytes seen with them.
 ///
-/// It borrows from the payload. There is no TCP reassembly, so headers or a body
-/// that continue in later packets are cut off.
+/// It borrows from the bytes it was read from, which may end inside the headers or
+/// the body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Http<'a> {
     /// A request such as `GET /index.html HTTP/1.1`.
@@ -120,7 +121,7 @@ pub enum Http<'a> {
         version: &'a str,
         /// Headers in order, at most 64; malformed lines are skipped.
         headers: Vec<Header<'a>>,
-        /// Bytes after the blank line, as far as this packet goes.
+        /// Bytes after the blank line, as far as they were given.
         body: &'a [u8],
     },
     /// A response such as `HTTP/1.1 200 OK`.
@@ -133,21 +134,8 @@ pub enum Http<'a> {
         reason: &'a str,
         /// Headers in order, at most 64; malformed lines are skipped.
         headers: Vec<Header<'a>>,
-        /// Bytes after the blank line, as far as this packet goes.
+        /// Bytes after the blank line, as far as they were given.
         body: &'a [u8],
-    },
-}
-
-enum Start<'a> {
-    Request {
-        method: &'a str,
-        path: &'a str,
-        version: &'a str,
-    },
-    Response {
-        version: &'a str,
-        status: u16,
-        reason: &'a str,
     },
 }
 ```
@@ -198,7 +186,7 @@ outside the file sees it.
 
 ## Parsing
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L67-L130"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/http.rs#L69-L132"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 impl<'a> Http<'a> {
@@ -308,7 +296,7 @@ cut off by the end of the packet, so there's no body in this packet.
 
 ### Lines
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L173-L180"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/http.rs#L231-L238"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 // A line without a trailing newline was cut off by the segment boundary, so it is
@@ -343,7 +331,7 @@ from it.
 
 ### The start line
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L182-L219"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/http.rs#L240-L277"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 fn start_line(line: &str) -> Option<Start<'_>> {
@@ -423,7 +411,7 @@ returns `false` when the prefix wasn't there.
 
 ### Header lines
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L221-L234"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/http.rs#L279-L292"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
 fn header(line: &str) -> Option<Header<'_>> {
@@ -480,7 +468,7 @@ result                             Some(Http::Request { method: "POST", path: "/
 
 ## Asking questions
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/http.rs#L132-L171"><code>src/dissect/http.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/http.rs#L134-L189"><code>src/dissect/http.rs</code></a></p>
 
 ```rust
     /// The request method; `None` for a response.
@@ -491,6 +479,22 @@ result                             Some(Http::Request { method: "POST", path: "/
         }
     }
 
+    /// The request target, including any query string; `None` for a response.
+    pub fn path(&self) -> Option<&'a str> {
+        match self {
+            Http::Request { path, .. } => Some(path),
+            Http::Response { .. } => None,
+        }
+    }
+
+    /// The status code; `None` for a request.
+    pub fn status(&self) -> Option<u16> {
+        match self {
+            Http::Request { .. } => None,
+            Http::Response { status, .. } => Some(*status),
+        }
+    }
+
     /// All parsed headers, in order.
     pub fn headers(&self) -> &[Header<'a>] {
         match self {
@@ -498,7 +502,7 @@ result                             Some(Http::Request { method: "POST", path: "/
         }
     }
 
-    /// The body bytes captured in this packet.
+    /// The body bytes that came with the headers.
     pub fn body(&self) -> &'a [u8] {
         match self {
             Http::Request { body, .. } | Http::Response { body, .. } => body,
@@ -564,9 +568,10 @@ protocol, `dissect`. It takes a whole packet rather than a payload, and
 tries `Http::parse` on the payload first. Chapter 17 shows it, once there's
 a protocol that needs more than the payload to be recognised.
 
-Two parts of yeyo use what `dissect` finds. The display filter (Part V)
-reads `http.request.method` and `http.host` from it, and the summary line
-of each packet (Part VI) shows the names chapter 17 adds.
+Two parts of yeyo use what the dissectors find. The display filter (Part V)
+reads the method, path, status and host through the accessors above. The
+renderers (Part VI) show the names chapter 17 adds in each packet's summary,
+and the HTTP message itself in the packet details and the JSON output.
 
 The live view's highlighting (Part VI) doesn't use `Http`. It highlights
 HTTP text as it streams past, line by line, and uses two things from this
@@ -575,7 +580,7 @@ module: the shared `METHODS` list to recognise request lines, and
 
 ## Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/dissect/http.rs"><code>tests/dissect/http.rs</code></a> (some tests left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/dissect/http.rs"><code>tests/dissect/http.rs</code></a> (some tests left out)</p>
 
 ```rust
 pub fn parsed(payload: &[u8]) -> Http<'_> {
@@ -660,8 +665,8 @@ in one test crate can share helpers like any modules.
 
 ## What to take away
 
-- `Http::parse` reads one payload at a time and only plain text: no
-  reassembly, no HTTPS.
+- `Http::parse` reads the bytes it's given, and only plain text: no HTTPS.
+  Joining segments is a separate job, done before it (chapter 17).
 - An HTTP/1.x message is a start line, header lines, an empty line, then a
   body. The parser follows that shape line by line.
 - The parser's real job is saying "no" correctly. Every check makes it

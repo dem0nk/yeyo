@@ -26,7 +26,7 @@ which is in characters, not bytes.
 
 ## Tokens
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/lexer.rs#L1-L24"><code>src/filter/lexer.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/lexer.rs#L1-L25"><code>src/filter/lexer.rs</code></a></p>
 
 ```rust
 use super::Op;
@@ -51,8 +51,9 @@ pub(super) struct Token {
 
 pub(super) type Error = (usize, String);
 
+/// Longest filter accepted, in characters.
 // Caps parser work on hostile input; real filters are far shorter.
-pub(super) const MAX_LEN: usize = 1024;
+pub const MAX_LEN: usize = 1024;
 ```
 
 | Kind          | Text                                   | Notes                                        |
@@ -76,9 +77,14 @@ Two design choices stand out:
   for each, and `not tcp and udp` is guaranteed to mean the same as
   `!tcp && udp`.
 
-Everything here is **`pub(super)`**: visible to the `filter` module and its
+One word operator is missing from the table: `contains`. The lexer leaves it
+an ordinary `Word`, because it could also be a value, as in
+`http.host == contains`. Only the parser knows where it stands (chapter 20).
+
+Everything here except `MAX_LEN` is **`pub(super)`**: visible to the `filter` module and its
 other submodules (the parser), not to the rest of yeyo. Tokens are an
-internal stage.
+internal stage. `MAX_LEN` is public, and re-exported by `filter/mod.rs`,
+because the live view's filter prompt (chapter 23) uses the same limit.
 
 **`pub(super) type Error = (usize, String);`** defines a **type alias**: a
 second name for an existing type. `Error` is simply a `(usize, String)` tuple,
@@ -92,7 +98,7 @@ character (and maybe the next), decide which token starts here and how many
 characters it takes, record it, and move past it. Each arm of the `match`
 below is one line of that decision.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/lexer.rs#L26-L84"><code>src/filter/lexer.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/lexer.rs#L27-L84"><code>src/filter/lexer.rs</code></a></p>
 
 ```rust
 pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, Error> {
@@ -219,7 +225,7 @@ to BPF's `and`/`or` and single `=`), so they get specific messages.
                 let word: String = chars[i..i + len].iter().collect();
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/lexer.rs#L107-L109"><code>src/filter/lexer.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/lexer.rs#L108-L110"><code>src/filter/lexer.rs</code></a></p>
 
 ```rust
 fn is_word(c: char) -> bool {
@@ -269,7 +275,7 @@ instead of being sent to the terminal.
 
 ## Quoted strings
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/lexer.rs#L85-L105"><code>src/filter/lexer.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/lexer.rs#L86-L106"><code>src/filter/lexer.rs</code></a></p>
 
 ```rust
 fn quoted(chars: &[char], start: usize) -> Result<(Kind, usize), Error> {
@@ -342,7 +348,7 @@ The lexer is private, so it's tested through `Filter::parse`: its errors come
 back as `YeyoError::DisplayFilter` with the column, and the `rejected` helper
 checks both the column and the message.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/parser.rs#L31-L43"><code>tests/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/filter/parser.rs#L31-L43"><code>tests/filter/parser.rs</code></a></p>
 
 ```rust
 fn rejected(expr: &str, column: usize, mentions: &str) {
@@ -360,7 +366,7 @@ fn rejected(expr: &str, column: usize, mentions: &str) {
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/parser.rs#L307-L359"><code>tests/filter/parser.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/filter/parser.rs#L311-L362"><code>tests/filter/parser.rs</code></a></p>
 
 ```rust
 #[test]

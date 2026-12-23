@@ -15,7 +15,7 @@ This is a small programming language, and yeyo has to implement it: read the
 text, check it, and run it against every packet.
 
 "Implement a language" sounds like a semester of compiler theory. It isn't,
-for a language this size. The whole of `filter/` is about 800 lines, built
+for a language this size. The whole of `filter/` is about 900 lines, built
 from three ideas you already have: enums, `match`, and functions that call
 themselves. This part of the book does it in three chapters, one per stage.
 This chapter defines the language and the types that represent a filter in
@@ -31,6 +31,7 @@ tcp                                     the packet is TCP
 tcp.port == 443                         either port is 443
 ip.src == 10.0.0.0/8                    the source is in that network
 http.request.method == POST             an HTTP request using POST
+http.request.uri contains login         a request whose path or query has "login" in it
 !arp                                    anything except ARP
 udp && udp.dstport == 53                DNS queries
 (tcp.port == 80 || tcp.port == 443) && ip.dst == 93.184.215.14
@@ -46,16 +47,18 @@ A filter is made of:
 | **logic**         | `&&` / `and`, `\|\|` / `or`, `!` / `not`      | `!arp && ip`                     |
 | **grouping**      | parentheses                                   | `(a \|\| b) && c`                |
 
-The operators are `==`, `!=`, `>`, `<`, `>=` and `<=`. The values have types,
-decided by the field:
+The operators are `==`, `!=`, `>`, `<`, `>=`, `<=` and the word `contains`.
+The values have types, decided by the field:
 
 | Type     | Fields                                                     | Values                              | Operators           |
 |----------|------------------------------------------------------------|-------------------------------------|---------------------|
 | address  | `ip.src`, `ip.dst`, `ip.addr`, `dns.a`, `dns.aaaa`         | an IPv4 or IPv6 address, or a network such as `10.0.0.0/8` | `==` `!=` |
-| port     | `tcp.port`, `tcp.srcport`, `tcp.dstport`, and the same for `udp` | 0 to 65535                     | all six             |
-| protocol | `ip.proto`                                                 | 0 to 255, or `tcp`, `udp`, `icmp`, `icmpv6` | all six   |
-| byte     | `icmp.type`, `icmpv6.type`, `dns.flags.response`           | 0 to 255                            | all six             |
-| text     | `http.request.method`, `http.host`, `dns.qry.name`, `tls.sni` | a word, or a `"quoted string"`   | `==` `!=`           |
+| port     | `tcp.port`, `tcp.srcport`, `tcp.dstport`, and the same for `udp` | 0 to 65535                     | the six symbols     |
+| protocol | `ip.proto`                                                 | 0 to 255, or `tcp`, `udp`, `icmp`, `icmpv6` | the six symbols |
+| byte     | `icmp.type`, `icmpv6.type`, `dns.flags.response`           | 0 to 255                            | the six symbols     |
+| flag     | `tcp.flags.syn`, `.ack`, `.fin`, `.reset`, `.push`                      | 0 or 1                | the six symbols     |
+| number   | `frame.len`, `http.response.code`                          | 0 to 4294967295                     | the six symbols     |
+| text     | `http.request.method`, `http.request.uri`, `http.host`, `dns.qry.name`, `tls.sni` | a word, or a `"quoted string"` | `==` `!=` `contains` |
 | presence | `ip`, `tcp`, `udp`, `arp`, `icmp`, `icmpv6`, `http`, `dns`, `tls` | none: used alone             | none                |
 
 The network notation `10.0.0.0/8` is **CIDR (Classless Inter-Domain
@@ -116,18 +119,20 @@ built as a pipeline of three stages:
 - The **evaluator** walks the tree for one packet and returns `true` or
   `false`.
 
-The first two run **once**, when yeyo starts. Only the evaluator runs for
-every packet. All the work of understanding the text, and every error
-message, happens before the first packet is read. Chapter 4 showed the
-consequence in `main`: a typo in `-Y` is reported immediately, without root,
-before any capture is opened.
+The first two run **once** per filter. Only the evaluator runs for every
+packet. All the work of understanding the text, and every error message,
+happens before the filter sees a packet. Chapter 4 showed the consequence in
+`main`: a typo in `-Y` is reported immediately, without root, before any
+capture is opened. The live view benefits too. Pressing `/` there edits the
+filter while packets arrive (chapter 23), and a typo leaves the old filter
+running, because no new one was ever built.
 
 ## The types
 
 The tree the parser builds is defined in `filter/mod.rs`. It's public, so the
 tests can compare a parsed filter with an expected tree.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/mod.rs#L1-L35"><code>src/filter/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/mod.rs#L1-L37"><code>src/filter/mod.rs</code></a></p>
 
 ```rust
 //! The `-Y` display-filter language: lexing, parsing and matching.
@@ -139,6 +144,8 @@ tests can compare a parsed filter with an expected tree.
 mod eval;
 mod lexer;
 mod parser;
+
+pub use lexer::MAX_LEN;
 
 use crate::error::YeyoError;
 use std::net::IpAddr;
@@ -169,7 +176,8 @@ pub enum Expr {
 
 The three stages are private modules. Only the finished `Filter` and the tree
 types are public, so code outside can parse and match filters but can't reach
-into a half-finished stage.
+into a half-finished stage. The one extra is `MAX_LEN`, the longest filter
+accepted: the live view's filter prompt stops taking characters there.
 
 ### `Expr`: a recursive enum
 
@@ -223,12 +231,14 @@ values, once, at the edge of the program.
 
 ### `Field`, `Op`, `Value` and `Net`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/mod.rs#L37-L133"><code>src/filter/mod.rs</code></a> (the remaining <code>Field</code> variants left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/mod.rs#L39-L153"><code>src/filter/mod.rs</code></a> (the remaining <code>Field</code> variants left out)</p>
 
 ```rust
 /// A field a filter can test, named as in the filter text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
+    /// `frame.len`: length of the whole frame on the wire.
+    FrameLen,
     /// `ip`: an IPv4 or IPv6 packet.
     Ip,
     /// `ip.src`: source address.
@@ -261,6 +271,8 @@ pub enum Op {
     Ge,
     /// `<=`
     Le,
+    /// `contains`: the text has the value somewhere in it.
+    Contains,
 }
 
 /// The right-hand side of a comparison, already checked against the field's type.
@@ -268,9 +280,9 @@ pub enum Op {
 pub enum Value {
     /// An address or CIDR network.
     Net(Net),
-    /// A port, protocol number or ICMP type.
-    Num(u16),
-    /// An HTTP method, host name, DNS name or server name.
+    /// A port, length, flag or other number.
+    Num(u32),
+    /// An HTTP method or URI, host name, DNS name or server name.
     Text(String),
 }
 
@@ -284,7 +296,7 @@ pub struct Net {
 }
 ```
 
-**`Field`** has one variant for each field, 28 in all. The text
+**`Field`** has one variant for each field, 36 in all. The text
 `"tcp.port"` exists only in the filter string and in the parser's lookup
 table; everywhere after the parser, it's `Field::TcpPort`, and the evaluator
 `match`es on it. A misspelt field is a compile error, not a filter that
@@ -296,13 +308,13 @@ during parsing. The evaluator never parses text, and so can never fail: every
 `Value` it sees is valid for its field. The doc comment says it: "already
 checked against the field's type".
 
-A port, a protocol number and an ICMP type all fit in a `u16`, so one `Num`
-variant serves all three; the parser enforces each one's own range (0–65535
-or 0–255).
+A port, a flag, a status code and a frame length all fit in a `u32`, so one
+`Num` variant serves every numeric field; the parser enforces each one's own
+range (0 to 65535 for a port, 0 or 1 for a flag).
 
 **`Net`** has private fields and a checked constructor:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/mod.rs#L223-L252"><code>src/filter/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/mod.rs#L245-L274"><code>src/filter/mod.rs</code></a></p>
 
 ```rust
 impl Net {
@@ -382,7 +394,7 @@ network never contains an IPv6 address, even `0.0.0.0/0`.
 The public entry point runs the lexer and the parser, and turns their errors
 into a `YeyoError`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/mod.rs#L135-L221"><code>src/filter/mod.rs</code></a> (example left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/mod.rs#L155-L243"><code>src/filter/mod.rs</code></a> (example left out)</p>
 
 ```rust
 impl Filter {
@@ -436,6 +448,8 @@ impl Field {
             self,
             Field::Http
                 | Field::HttpMethod
+                | Field::HttpUri
+                | Field::HttpCode
                 | Field::HttpHost
                 | Field::Dns
                 | Field::DnsQryName
@@ -487,7 +501,7 @@ are the same host.
 The tests for this chapter's types are spread over the next three chapters'
 test files, but two show the design decisions directly:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/eval.rs#L86-L119"><code>tests/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/filter/eval.rs#L87-L98"><code>tests/filter/eval.rs</code></a></p>
 
 ```rust
 #[test]
@@ -525,7 +539,7 @@ family contain none of the other.
   tests, `&&`, `||`, `!` and parentheses.
 - Two rules settle the unclear cases: a missing field never matches, and a
   two-sided field means "either side" (and `!=` means "neither").
-- Lexer, parser, evaluator. The first two run once at startup and produce
+- Lexer, parser, evaluator. The first two run once per filter and produce
   every error; only the evaluator runs per packet.
 - The filter becomes an `Expr` tree. It's recursive, so children are boxed.
 - Values are converted and checked while parsing, so the evaluator can never

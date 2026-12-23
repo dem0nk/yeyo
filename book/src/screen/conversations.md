@@ -24,7 +24,7 @@ A TCP connection, or an exchange of UDP datagrams, is identified by four
 values plus the protocol: the two IP addresses and the two ports. Chapter 12
 introduced `Endpoints`, which a TCP or UDP packet provides:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L92-L101"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/mod.rs#L104-L113"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 /// Protocol and socket addresses of a TCP or UDP packet.
@@ -53,7 +53,7 @@ the whole trick behind `Key`.
 
 ### `Key`: both directions, one key
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/conversations.rs#L7-L44"><code>src/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/conversations.rs#L7-L44"><code>src/render/conversations.rs</code></a></p>
 
 ```rust
 // Bounds memory when scanning traffic opens many short-lived connections.
@@ -121,7 +121,7 @@ around constantly. Its fields are private, so a `Key` can only be made with
 
 ## `Conversation` and roles
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/conversations.rs#L122-L167"><code>src/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/conversations.rs#L122-L167"><code>src/render/conversations.rs</code></a></p>
 
 ```rust
 /// One conversation: its roles, counters and recent text.
@@ -181,7 +181,7 @@ can't change a conversation's counters or roles. `first_seen` and
 The roles are decided once, from the first packet yeyo sees of the
 conversation:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/conversations.rs#L255-L266"><code>src/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/conversations.rs#L266-L277"><code>src/render/conversations.rs</code></a></p>
 
 ```rust
 fn roles(packet: &Packet<'_>, endpoints: Endpoints) -> (SocketAddr, SocketAddr) {
@@ -232,7 +232,7 @@ as ECE may be set too, which is still a SYN+ACK.
 
 ## `Conversations`: a bounded table
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/conversations.rs#L169-L253"><code>src/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/conversations.rs#L169-L264"><code>src/render/conversations.rs</code></a></p>
 
 ```rust
 /// The most recent TCP/UDP conversations, at most 128; the quietest is dropped first.
@@ -243,11 +243,11 @@ pub struct Conversations {
 }
 
 impl Conversations {
-    /// Adds a TCP or UDP packet and its payload text to its conversation.
+    /// Counts a TCP or UDP packet in its conversation; [`append`](Self::append) adds its text.
     ///
     /// Returns the conversation key and the sender's side, or `None` for packets
     /// without ports.
-    pub fn record(&mut self, packet: &Packet<'_>, len: u32, text: &str) -> Option<(Key, Side)> {
+    pub fn record(&mut self, packet: &Packet<'_>, len: u32) -> Option<(Key, Side)> {
         let endpoints = packet.endpoints()?;
         let key = Key::new(endpoints);
         if !self.map.contains_key(&key) && self.map.len() >= MAX_CONVERSATIONS {
@@ -271,6 +271,17 @@ impl Conversations {
         conversation.bytes += u64::from(len);
         conversation.last_active = clock;
         let side = conversation.side(endpoints.src);
+        Some((key, side))
+    }
+
+    /// Appends text a sender's stream released later, without counting a packet.
+    ///
+    /// Returns the conversation key and the sender's side, or `None` if the
+    /// conversation is no longer kept.
+    pub fn append(&mut self, sender: Endpoints, text: &str) -> Option<(Key, Side)> {
+        let key = Key::new(sender);
+        let conversation = self.map.get_mut(&key)?;
+        let side = conversation.side(sender.src);
         conversation.stream.push(Some(side), text.to_string());
         Some((key, side))
     }
@@ -346,7 +357,6 @@ clock += 1
 entry(key).or_insert_with(new conversation, roles decided here)
 packets += 1, bytes += len, last_active = clock
 side = client or server, by comparing the sender with the stored client
-stream.push(side, text)
 return Some((key, side))
 ```
 
@@ -363,6 +373,19 @@ When a packet starts a new one and the table is full, one is removed first.
 The `!self.map.contains_key(&key)` check matters: a packet for a
 conversation already in the table must not evict anything, even when the
 table is full.
+
+### `append`: text comes separately
+
+`record` counts a packet but doesn't take its text, because the two don't arrive
+together. A TCP packet that comes early is counted at once, and its bytes wait
+until the ones before them are there (chapter 17). They may be released by a
+packet from the *other* side: an acknowledgement shows that the missing bytes
+will never come.
+
+So `append` takes the **sender** of the text, not the packet that released it.
+It uses `get_mut`, not `entry`: text alone never starts a conversation. If the
+table has dropped the conversation in the meantime, `append` returns `None` and
+the text isn't stored there.
 
 ### Why 128, and why the quietest
 
@@ -414,7 +437,7 @@ sort, the picker's order would change from run to run.
 Each conversation keeps its recent payload text, and the view keeps one more
 for the live stream box:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/stream.rs#L1-L91"><code>src/render/stream.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/stream.rs#L1-L91"><code>src/render/stream.rs</code></a></p>
 
 ```rust
 use std::collections::VecDeque;
@@ -437,7 +460,7 @@ struct Chunk {
     text: String,
 }
 
-/// Payload text in arrival order, tagged by side, keeping the last 64 KiB.
+/// Payload text in the order it was added, tagged by side, keeping the last 64 KiB.
 #[derive(Debug, Default)]
 pub struct Stream {
     chunks: VecDeque<Chunk>,
@@ -510,9 +533,10 @@ impl Stream {
 }
 ```
 
-A stream is a queue of **chunks**, one per packet's payload, each tagged
-with the side that sent it. `Option<Side>` allows untagged text; the tests
-use it, and the view always tags.
+A stream is a queue of **chunks**, each a piece of text tagged with the side that
+sent it. TCP text is added in the order it was sent, each byte once, because the
+dissector puts it in order first. `Option<Side>` allows untagged text: the view
+uses it for the live stream when the conversation is no longer in the table.
 
 **`VecDeque`** is a double-ended queue: a growable ring buffer that can add
 and remove at both ends in constant time. New text goes on the back with
@@ -564,7 +588,7 @@ above the limit with no chunks) without an `unwrap`.
 
 The view can follow two kinds of thing:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/conversations.rs#L46-L120"><code>src/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/conversations.rs#L46-L120"><code>src/render/conversations.rs</code></a></p>
 
 ```rust
 /// What the stream box is following.
@@ -691,23 +715,23 @@ the full endpoint, address and port, gets it right.
 
 `f` opens the picker, a pop-up list of conversations drawn over the view.
 This is the picker over chapter 23's screen, after a second client sent a
-request and the server sent the first client one more packet (a 100 × 22
-test terminal):
+request and the server sent the first client one more packet (part of a
+100 × 24 test terminal):
 
 ```text
 ╭ payload ─────────────────────────────────────────────────────────────────────────────────────────╮
-│ HTTP/1.1 302 Found                                                                               │
-│ Set-Cook╭ conversations ───────────────────────────────────────────────────────────────╮         │
-│         │ ▶ TCP 10.0.0.1:51000 <> 10.0.0.2:80  3 pkts  274 B                           │         │
+│ HTTP/1.1 200 OK                                                                                  │
+│ Content-╭ conversations ───────────────────────────────────────────────────────────────╮         │
+│         │ ▶ TCP 10.0.0.1:51000 <> 10.0.0.2:80  3 pkts  273 B                           │         │
 ╰─────────│   TCP 10.0.0.9:4444 <> 10.0.0.2:80  1 pkts  58 B                             │─────────╯
 ╭ stream ─╰──────────────────────────────────────────────────────────────────────────────╯─────────╮
 ```
 
 The pop-up is 80% of the screen wide and as tall as its rows plus the
 border, centred; `Clear` blanks the area under it first. The cursor is on
-the first client's conversation, which the latest packet belongs to.
+the first client's conversation, which the newest packet belongs to.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/picker.rs#L9-L83"><code>src/render/picker.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/picker.rs#L9-L83"><code>src/render/picker.rs</code></a></p>
 
 ```rust
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -797,12 +821,12 @@ keeps changing, but the list doesn't reorder itself under the user's cursor.
 The counters in each row are read live from the table when drawing, so they
 still go up.
 
-**Preselecting what's on screen.** `current` is the key of the latest packet
-shown (`View::latest_key`). If it's in the list, the cursor starts on it, so
+**Preselecting what's on screen.** `current` is the key of the packet whose
+payload is shown: the selected one, or the newest. If it's in the list, the cursor starts on it, so
 `f` then `Enter` follows the conversation the user is looking at. `position`
 returns the index of the first matching element, or `None`; `and_then`
 chains the two `Option`s, and `unwrap_or(0)` falls back to the top row,
-the most recently active conversation. That fallback applies when the latest
+the most recently active conversation. That fallback applies when that
 packet had no ports, such as a `ping`.
 
 **A row that's gone.** A conversation can be evicted while the picker is
@@ -824,7 +848,7 @@ row, so rows don't shift sideways when the selection moves.
 
 The parts of `tui.rs` that start, stop and feed a follow:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L454-L490"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/tui.rs#L707-L750"><code>src/render/tui.rs</code></a></p>
 
 ```rust
     fn clear_stream(&mut self) {
@@ -839,8 +863,12 @@ The parts of `tui.rs` that start, stop and feed a follow:
         self.scroll_top = None;
         self.mode = match self.mode {
             Mode::Following(_) => Mode::Live,
-            _ => Mode::Picking(Picker::open(&self.conversations, self.latest_key)),
+            _ => {
+                let key = self.current().and_then(|entry| entry.key);
+                Mode::Picking(Picker::open(&self.conversations, key))
+            }
         };
+        self.relist();
     }
 
     fn follow_selected(&mut self, target: fn(Key, &Conversation) -> Target) {
@@ -863,6 +891,9 @@ The parts of `tui.rs` that start, stop and feed a follow:
         }
         self.mode = Mode::Following(Following { target, stream });
         self.scroll_top = None;
+        self.list.focused = false;
+        self.list.go_live();
+        self.relist();
     }
 ```
 
@@ -873,7 +904,7 @@ The parts of `tui.rs` that start, stop and feed a follow:
 `&Conversation` and returns a `Target`. The key handler passes one of the two
 constructors:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L218-L219"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/tui.rs#L374-L375"><code>src/render/tui.rs</code></a></p>
 
 ```rust
                 KeyCode::Enter => self.follow_selected(Target::connection),
@@ -908,13 +939,16 @@ text lived in the table, a port scan could delete the text the user is
 reading. The copy belongs to `Following`, so it lasts as long as the follow
 does.
 
-From then on, `View::packet` (chapter 23) appends each new packet that
-`target.matches` to the followed stream, tagged with `target.side`.
+From then on, `View::append` (chapter 23) also adds new text to the followed
+stream if `target.matches` its conversation, tagged with `target.side`.
+
+The packet list follows too. `relist` rebuilds it with only the followed
+packets, and `go_live` drops any selection, so the user lands on the newest one.
 
 ### Stopping, and clearing
 
 `f` while following returns to `Live`; the followed stream is dropped with
-the `Following` value. `f` from live opens the picker.
+the `Following` value, and `relist` brings the other packets back. `f` from live opens the picker.
 
 `c` clears the stream that's **shown**: the followed one while following, the
 live one otherwise. Clearing the live stream doesn't clear the
@@ -926,7 +960,7 @@ new stream starts at its newest text.
 
 ### The filter bar
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L368-L399"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/tui.rs#L621-L652"><code>src/render/tui.rs</code></a></p>
 
 ```rust
     fn follow_spans(&self) -> Vec<Span<'static>> {
@@ -978,29 +1012,29 @@ client connects. Packets in arrival order:
 ```text
 #  packet                                   live stream    table (key: client)               view
 ─  ───────────────────────────────────────  ─────────────  ────────────────────────────────  ──────────────────────
-1  10.0.0.1:51000 → :80 SYN                 (no payload)   new A: client 10.0.0.1:51000      latest_key = A
+1  10.0.0.1:51000 → :80 SYN                 (no payload)   new A: client 10.0.0.1:51000
 2  :80 → 10.0.0.1:51000 SYN+ACK             (no payload)   A                                  
-3  10.0.0.1:51000 → :80 "POST /login …"     +client text   A stream: [C "POST…"]              latest_key = A
-4  10.0.0.9:4444 → :80 "GET / …"            +client text   new B: client 10.0.0.9:4444       latest_key = B
-5  :80 → 10.0.0.1:51000 "HTTP/1.1 302 …"    +server text   A stream: [C "POST…", S "HTTP…"]   latest_key = A
+3  10.0.0.1:51000 → :80 "POST /login …"     +client text   A stream: [C "POST…"]
+4  10.0.0.9:4444 → :80 "GET / …"            +client text   new B: client 10.0.0.9:4444
+5  :80 → 10.0.0.1:51000 "HTTP/1.1 302 …"    +server text   A stream: [C "POST…", S "HTTP…"]
    ── user presses f ──
    Picker::open: recent() = [A (active at 5), B (at 4)], current = A ─▶ selected 0
    ── user presses Enter ──
    follow_selected(Target::connection): target = A
-   followed stream := A's history: [C "POST…", S "HTTP…"]
-6  10.0.0.9:4444 → :80 "GET /x …"           +client text   B                                  not A: boxes unchanged
+   followed stream := A's history: [C "POST…", S "HTTP…"]; list := A's packets 1, 2, 3, 5
+6  10.0.0.9:4444 → :80 "GET /x …"           +client text   B                                  not A: not listed
 7  10.0.0.1:51000 → :80 "GET /home …"       +client text   A                                  followed stream +[C "GET /home…"]
 ```
 
 Packets 1 and 2 carry no payload, so `Stream::push` ignores their empty
 text, but they still create the conversation and fix its roles: packet 1 is
 a SYN, so 10.0.0.1:51000 is the client. Packet 6, from the other client,
-reaches the live stream and the table, but not the followed stream or the
-packet and payload boxes.
+reaches the live stream and the table, but not the followed stream, the packet
+list or the payload box.
 
 ## Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/conversations.rs#L11-L65"><code>tests/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/conversations.rs#L11-L69"><code>tests/render/conversations.rs</code></a></p>
 
 ```rust
 fn tcp(src: ([u8; 4], u16), dst: ([u8; 4], u16), flags: u8, payload: &[u8]) -> Vec<u8> {
@@ -1017,7 +1051,11 @@ fn record(
     text: &str,
 ) -> Result<Option<(Key, Side)>, Box<dyn Error>> {
     let packet = Packet::parse(LinkType::Raw, bytes)?;
-    Ok(table.record(&packet, 100, text))
+    let recorded = table.record(&packet, 100);
+    if let Some(sender) = packet.endpoints() {
+        assert_eq!(table.append(sender, text), recorded);
+    }
+    Ok(recorded)
 }
 
 fn key_of(protocol: u8, src: ([u8; 4], u16), dst: ([u8; 4], u16)) -> Key {
@@ -1060,14 +1098,16 @@ fn test_record_both_directions_one_entry_ok() -> Result<(), Box<dyn Error>> {
 }
 ```
 
-`(src.0, src.1).into()` builds a `SocketAddr` from a tuple of a 4-byte array
+`record` here does what the view does for a packet that arrives in order: count it,
+then append its text. It also checks that both calls name the same conversation
+and side. `(src.0, src.1).into()` builds a `SocketAddr` from a tuple of a 4-byte array
 and a port: the standard library implements `From<([u8; 4], u16)>` for
 `SocketAddr` (through `IpAddr`'s `From<[u8; 4]>`), so `into` works.
 `ok_or("missing conversation")?` turns `None` into an error with that
 message, so a missing entry fails the test with a readable reason, without
 `unwrap`.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/conversations.rs#L78-L122"><code>tests/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/conversations.rs#L82-L126"><code>tests/render/conversations.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1122,7 +1162,7 @@ One test per row of the roles table. The UDP test documents the guess: the
 second SYN from the other side, and checks the roles don't change after the
 first packet: `or_insert_with` doesn't run the closure again.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/conversations.rs#L139-L182"><code>tests/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/conversations.rs#L143-L186"><code>tests/render/conversations.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1184,7 +1224,7 @@ The huge-payload test passes the text separately from the packet bytes
 (`record` takes both), so it can test a 200,000-byte text without building a
 200,000-byte packet, which IPv4 couldn't hold anyway.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/conversations.rs#L270-L312"><code>tests/render/conversations.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/conversations.rs#L274-L316"><code>tests/render/conversations.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1239,7 +1279,7 @@ first: `matching` sorts by `first_seen`, not `last_active`.
 
 The stream's cap is tested at its edges:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/stream.rs#L55-L95"><code>tests/render/stream.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/stream.rs#L55-L95"><code>tests/render/stream.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1297,12 +1337,12 @@ fn test_stream_trim_respects_char_boundaries_ok() {
 
 The view-level tests drive following through keys:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/tui.rs#L677-L692"><code>tests/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/tui.rs#L655-L670"><code>tests/render/tui.rs</code></a></p>
 
 ```rust
 #[test]
 fn test_follow_survives_conversation_flood_ok() -> Result<(), Box<dyn Error>> {
-    let mut view = View::default();
+    let mut view = raw_view();
     send(&mut view, CLIENT, SERVER, b"x")?;
     follow(&mut view);
 
@@ -1324,12 +1364,12 @@ newer conversations arrived). The followed stream still holds `x`, and when
 the server replies, the conversation is recorded again as a new entry; the
 target matches its key, and `y` is appended.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/tui.rs#L646-L675"><code>tests/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/tui.rs#L624-L653"><code>tests/render/tui.rs</code></a></p>
 
 ```rust
 #[test]
 fn test_clear_while_following_clears_only_that_conversation_ok() -> Result<(), Box<dyn Error>> {
-    let mut view = View::default();
+    let mut view = raw_view();
     send(&mut view, CLIENT, SERVER, b"a")?;
     send(&mut view, OTHER, SERVER, b"b")?;
     send(&mut view, CLIENT, SERVER, b"c")?;
@@ -1346,7 +1386,7 @@ fn test_clear_while_following_clears_only_that_conversation_ok() -> Result<(), B
 
 #[test]
 fn test_clear_live_keeps_conversation_history_ok() -> Result<(), Box<dyn Error>> {
-    let mut view = View::default();
+    let mut view = raw_view();
     send(&mut view, CLIENT, SERVER, b"a")?;
 
     key(&mut view, KeyCode::Char('c'));
@@ -1364,12 +1404,12 @@ copy, and the live stream still has all three texts after `f` returns to
 live; clearing the live stream leaves each conversation's own history, which
 a later follow copies.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/tui.rs#L999-L1013"><code>tests/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/tui.rs#L977-L991"><code>tests/render/tui.rs</code></a></p>
 
 ```rust
 #[test]
 fn test_server_follow_includes_new_connections_ok() -> Result<(), Box<dyn Error>> {
-    let mut view = View::default();
+    let mut view = raw_view();
     send(&mut view, CLIENT, SERVER, b"GET1 ")?;
     follow_server(&mut view);
 
@@ -1406,6 +1446,8 @@ tiny terminal.
   the oldest) and 64 KiB per stream (drop the oldest text, on a character
   boundary). That's what keeps memory flat through a port scan.
 - A packet counter, not a clock, orders activity.
+- Packets are counted when they arrive; text is added when the dissector releases
+  it, in order.
 - Following copies the history into the follow itself, so eviction can't
   delete what the user is reading. A server follow includes connections
   opened later.

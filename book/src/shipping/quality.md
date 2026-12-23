@@ -30,7 +30,7 @@ length each had a defined result and a test.
 The rules that follow from the bar are written down for contributors in
 `CONTRIBUTING.md`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/CONTRIBUTING.md#L39-L51"><code>CONTRIBUTING.md</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/CONTRIBUTING.md#L39-L51"><code>CONTRIBUTING.md</code></a></p>
 
 ```markdown
 - **Return `Result`, don't crash.** No `unwrap()`, `panic!` or
@@ -69,25 +69,25 @@ the checks: the tests, then four commands that every change has to pass.
 Chapter 3 described the layout: every test is an integration test in
 `tests/`, there are no `#[cfg(test)]` blocks in `src/`, and anything that
 needs a test is reachable through the library's public API. Here is the
-whole suite at v0.3.0, as `cargo test` reports it:
+whole suite at v0.4.0, as `cargo test` reports it:
 
 ```text
 tests/
 ├── capture/      main.rs + capture, device, feed, frame, stats      68 tests
-├── cli.rs        runs the built yeyo binary                          28 tests
+├── cli.rs        runs the built yeyo binary                          31 tests
 ├── common/       mod.rs: byte and .pcap builders (no tests)
-├── dissect/      main.rs + dissect, dns, form, fuzz, hellos, http,
-│                 tls                                                112 tests
+├── dissect/      main.rs + dissect, dns, form, fuzz, http,
+│                 streams, tls                                       133 tests
 ├── error.rs      YeyoError's messages and conversions                17 tests
-├── filter/       main.rs + eval, parser                              67 tests
-├── packet/       main.rs + arp, ethernet, fuzz, icmp, ipv4, ipv6,
-│                 link, packet, tcp, udp                             137 tests
-└── render/       main.rs + conversations, highlight, keywords,
-                  lines, stream, text, tui                          246 tests
+├── filter/       main.rs + eval, parser                              76 tests
+├── packet/       main.rs + arp, cooked, ethernet, fuzz, icmp,
+│                 ipv4, ipv6, link, packet, tcp, udp                 149 tests
+└── render/       main.rs + browser, conversations, highlight, json,
+                  keywords, lines, stream, text, tui                 285 tests
 
 doc tests         Packet::parse, parse_partial, Filter::parse,
                   Http::parse, marks                                  5 tests
-                                                           total     680
+                                                           total     764
 ```
 
 Why folders with a `main.rs`, rather than one file per source file directly
@@ -147,7 +147,7 @@ the exit codes and the messages on stderr. Chapter 4 showed its `yeyo`
 helper and the display-filter test. Two more helpers make the boundary
 tests for the options short:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/cli.rs#L11-L36"><code>tests/cli.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/cli.rs#L11-L36"><code>tests/cli.rs</code></a></p>
 
 ```rust
 fn rejected(args: &[&str], mentions: &str) -> Result<(), Box<dyn Error>> {
@@ -205,7 +205,7 @@ CI machine.
 
 The tests then put values on both sides of each limit:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/cli.rs#L38-L83"><code>tests/cli.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/cli.rs#L38-L83"><code>tests/cli.rs</code></a></p>
 
 ```rust
 #[test]
@@ -277,7 +277,7 @@ it fits in 80 columns.
 Tests check behaviour. Four more commands check everything else, and
 `CONTRIBUTING.md` asks for all of them before a push:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/CONTRIBUTING.md#L18-L28"><code>CONTRIBUTING.md</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/CONTRIBUTING.md#L18-L28"><code>CONTRIBUTING.md</code></a></p>
 
 ````markdown
 Run the checks before pushing; all of them must pass:
@@ -380,7 +380,7 @@ yeyo's docs follow two further conventions that no tool enforces:
 
 ### `cargo test` and `--locked`
 
-`cargo test` builds and runs all 680 tests. On CI it runs with `--locked`,
+`cargo test` builds and runs all 764 tests. On CI it runs with `--locked`,
 which chapter 3 explained: the build fails, instead of quietly updating
 `Cargo.lock`, if `Cargo.toml` asks for a version the lockfile doesn't have.
 Every machine then builds exactly the 242 crate versions that were tested.
@@ -407,7 +407,7 @@ gives three cases.
 **A number gets a name.** `ethernet.rs` doesn't write `14` where it means
 the header length, or `0x8100` where it means a VLAN tag:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/ethernet.rs#L5-L10"><code>src/packet/ethernet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/ethernet.rs#L5-L10"><code>src/packet/ethernet.rs</code></a></p>
 
 ```rust
 const HEADER_LEN: usize = 14;
@@ -432,7 +432,7 @@ the comment can say *why*.
 The same goes for limits, where the value is a judgement and the reason
 isn't visible in the code:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/capture/feed.rs#L7-L9"><code>src/capture/feed.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/capture/feed.rs#L7-L9"><code>src/capture/feed.rs</code></a></p>
 
 ```rust
 // Bounded so a slow renderer applies back-pressure instead of growing memory;
@@ -440,7 +440,7 @@ isn't visible in the code:
 const QUEUE_LEN: usize = 4096;
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/form.rs#L3-L5"><code>src/dissect/form.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/form.rs#L3-L5"><code>src/dissect/form.rs</code></a></p>
 
 ```rust
 const FORM_TYPE: &str = "application/x-www-form-urlencoded";

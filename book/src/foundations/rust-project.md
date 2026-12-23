@@ -35,7 +35,7 @@ on [crates.io](https://crates.io), Rust's package registry.
 `Cargo.toml` is written in **TOML (Tom's Obvious, Minimal Language)**, a
 format for configuration files: `[sections]` containing `key = value` lines.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/Cargo.toml"><code>Cargo.toml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/Cargo.toml"><code>Cargo.toml</code></a></p>
 
 ```toml
 [package]
@@ -136,7 +136,7 @@ of the binary.
 The binary uses the library exactly the way any other program would, through
 its public items:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L1-L9"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/main.rs#L1-L9"><code>src/main.rs</code></a></p>
 
 ```rust
 use clap::Parser;
@@ -147,7 +147,7 @@ use yeyo::capture::{self, Capture, MAX_SNAPLEN, Options};
 use yeyo::error::YeyoError;
 use yeyo::filter::Filter;
 use yeyo::packet::link::LinkType;
-use yeyo::render::{self, Keywords};
+use yeyo::render::{self, Format, Keywords};
 ```
 
 Why split the code this way, rather than putting everything in the binary?
@@ -164,12 +164,12 @@ Why split the code this way, rather than putting everything in the binary?
 
 ## Modules
 
-One file per crate would get long fast; yeyo has 40 source files. So
+One file per crate would get long fast; yeyo has 49 source files. So
 a crate is split into **modules**: named containers for functions, types and
 other modules. Modules nest, so they form a tree, rooted at the crate root.
 The library's root declares just six:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/lib.rs"><code>src/lib.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/lib.rs"><code>src/lib.rs</code></a></p>
 
 ```rust
 //! yeyo: a packet sniffer with a live terminal view and Wireshark-style display filters.
@@ -269,7 +269,7 @@ yeyo uses the narrowest one that works. For example, `Options` is public, but
 the helper that converts its snapshot length to the type libpcap wants is only
 for the `capture` module:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/capture/options.rs#L25-L33"><code>src/capture/options.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/capture/options.rs#L25-L33"><code>src/capture/options.rs</code></a></p>
 
 ```rust
 impl Options {
@@ -294,14 +294,20 @@ A public item is reachable only if every module on its path is public too.
 The `render` module keeps its submodules private and makes selected items
 public again at its own level with **`pub use`**, a **re-export**:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/mod.rs#L7-L27"><code>src/render/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/mod.rs#L7-L34"><code>src/render/mod.rs</code></a></p>
 
 ```rust
+mod clock;
 mod conversations;
+mod detail;
 mod highlight;
+mod history;
+mod json;
 mod keywords;
 mod lines;
+mod packets;
 mod picker;
+mod prompt;
 mod stream;
 mod summary;
 mod text;
@@ -311,10 +317,11 @@ mod wordlist;
 
 pub use conversations::{Conversation, Conversations, Key, Target};
 pub use highlight::{Mark, marks};
+pub use json::{Json, Meta};
 pub use keywords::{
     BUILTIN_KEYWORDS, Keywords, MAX_KEYWORD_LEN, MAX_KEYWORDS, MAX_KEYWORDS_FILE_BYTES,
 };
-pub use lines::{Lines, print_lines};
+pub use lines::{Format, Lines, print_lines};
 pub use stream::{Side, Stream};
 pub use text::{human_bytes, printable, wrap, wrap_tagged};
 pub use tui::{Flow, View, show_tui};
@@ -324,8 +331,9 @@ pub use tui::{Flow, View, show_tui};
 module, so `yeyo::render::keywords::Keywords` doesn't work outside `render`.
 The `pub use` makes it available as `yeyo::render::Keywords`, which is how
 `main.rs` imports it. Each item has exactly one public path, and the files
-inside `render` can be split or renamed without changing it. `picker`,
-`summary` and `theme` export nothing: they're internal to the live view.
+inside `render` can be split or renamed without changing it. Modules with no
+`pub use` line, such as `picker`, `summary` and `theme`, are internal to
+`render`.
 
 The `packet` module takes the other approach and makes its submodules public
 (`pub mod ipv4;`). Each protocol is a namespace of its own, with its own
@@ -335,7 +343,7 @@ constants and helpers, so its types are reached through it:
 ### Trace: resolving `Keywords`
 
 How the compiler finds the `Keywords` in `main.rs`'s
-`use yeyo::render::{self, Keywords};`:
+`use yeyo::render::{self, Format, Keywords};`:
 
 ```text
 step                                         result
@@ -400,14 +408,16 @@ tests/
 └── cli.rs               crate "cli": runs the yeyo binary itself
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/main.rs"><code>tests/render/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/main.rs"><code>tests/render/main.rs</code></a></p>
 
 ```rust
 #[path = "../common/mod.rs"]
 mod common;
 
+mod browser;
 mod conversations;
 mod highlight;
+mod json;
 mod keywords;
 mod lines;
 mod stream;

@@ -70,7 +70,7 @@ which only changes through reviewed pull requests (chapter 31).
 
 ### Plain `sh`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L1-L15"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/install.sh#L1-L15"><code>install.sh</code></a></p>
 
 ```sh
 #!/bin/sh
@@ -115,7 +115,7 @@ options through `curl … | sh`: there's no command line to put flags on.
 
 ### Helpers
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L17-L44"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/install.sh#L17-L44"><code>install.sh</code></a></p>
 
 ```sh
 say() {
@@ -184,7 +184,7 @@ capture.
 
 ### Downloading
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L46-L73"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/install.sh#L46-L73"><code>install.sh</code></a></p>
 
 ```sh
 download() {
@@ -249,7 +249,7 @@ instead of installing without a check.
 
 ### Running as the folder's owner
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L75-L98"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/install.sh#L75-L98"><code>install.sh</code></a></p>
 
 ```sh
 # Runs a command directly, or with sudo when the folder isn't writable.
@@ -308,7 +308,7 @@ suspicious, and should.
 `install_yeyo` does the main work. Its first part decides where to download
 from:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L100-L132"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/install.sh#L100-L132"><code>install.sh</code></a></p>
 
 ```sh
 install_yeyo() {
@@ -388,7 +388,7 @@ and the `EXIT` trap removes the download.
 
 ### Updating, or installing for the first time
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L134-L168"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/install.sh#L134-L168"><code>install.sh</code></a></p>
 
 ```sh
     tar -xzf "$tmp/$archive" -C "$tmp"
@@ -479,7 +479,7 @@ and the first and last entries would have no colon on one side.
 
 ### `main`, on the last line
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.sh#L170-L180"><code>install.sh</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/install.sh#L170-L180"><code>install.sh</code></a></p>
 
 ```sh
 main() {
@@ -546,7 +546,7 @@ go, and Npcap.
 
 ### Throw, never exit
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.ps1#L12-L29"><code>install.ps1</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/install.ps1#L12-L29"><code>install.ps1</code></a></p>
 
 ```powershell
 # Errors are thrown rather than exiting, so a failure never closes the
@@ -601,7 +601,7 @@ Start menu gets 5.1.
 
 ### Which CPU, and is Npcap there?
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.ps1#L31-L56"><code>install.ps1</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/install.ps1#L31-L56"><code>install.ps1</code></a></p>
 
 ```powershell
     # OSArchitecture reports the real CPU even when PowerShell runs under x64 emulation on ARM.
@@ -672,7 +672,7 @@ the `Path` again.
 
 ### Download, verify, install
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/install.ps1#L97-L160"><code>install.ps1</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/install.ps1#L97-L160"><code>install.ps1</code></a></p>
 
 ```powershell
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("yeyo-install-" + [Guid]::NewGuid())
@@ -795,7 +795,7 @@ installers are in the machines: which `sh`, which `wget`, which PowerShell,
 whether `/usr/local/bin` exists. So the `installer` workflow runs both
 scripts on real machines of each kind:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/installer.yml#L1-L33"><code>.github/workflows/installer.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/installer.yml#L1-L33"><code>.github/workflows/installer.yml</code></a></p>
 
 ```yaml
 name: installer
@@ -877,7 +877,7 @@ The `lint` job is the scripts' Clippy:
 
 ### Real installs
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/installer.yml#L35-L76"><code>.github/workflows/installer.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/installer.yml#L35-L76"><code>.github/workflows/installer.yml</code></a></p>
 
 ```yaml
   unix:
@@ -964,7 +964,7 @@ would be the bug.
 
 Two more jobs cover what the matrix can't:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/installer.yml#L78-L105"><code>.github/workflows/installer.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/installer.yml#L78-L105"><code>.github/workflows/installer.yml</code></a></p>
 
 ```yaml
   alpine:
@@ -1022,7 +1022,7 @@ a machine without Npcap: whether `yeyo.exe` exists, whether the user `Path`
 has the folder exactly once after an update, and whether it's gone after
 uninstalling. Lines 114 to 122 of the workflow are the "exactly once" check:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/installer.yml#L114-L122"><code>.github/workflows/installer.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/installer.yml#L114-L122"><code>.github/workflows/installer.yml</code></a></p>
 
 ```yaml
       - name: Update it, keeping one Path entry

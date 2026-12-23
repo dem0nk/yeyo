@@ -47,6 +47,7 @@ Options:
   -s, --snaplen <BYTES>        Keep only the first N bytes of each packet
   -p, --no-promiscuous-mode    Don't put the interface into promiscuous mode
   -B, --buffer-size <KiB>      Kernel buffer size in KiB
+      --json                   Print one JSON object per packet
   -D, --list-interfaces        List capture interfaces and exit
   -h, --help                   Print help (see more with '--help')
   -V, --version                Print version
@@ -58,7 +59,7 @@ Examples:
 Run 'yeyo --help' for display-filter fields, keys and permissions.
 ```
 
-`--help` is the full reference, 123 lines: every option with a paragraph,
+`--help` is the full reference, 146 lines: every option with a paragraph,
 then sections on output, the display-filter language, keys, keywords and
 permissions. Someone offline, on a server, with no browser, can still learn
 every part of yeyo from it.
@@ -67,7 +68,7 @@ every part of yeyo from it.
 
 Each option's help is its `///` doc comment:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L83-L94"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/main.rs#L93-L104"><code>src/main.rs</code></a></p>
 
 ```rust
     /// Read packets from a .pcap file
@@ -110,7 +111,7 @@ break carefully aligned text.
 The sections after the options come from two constants, attached to the
 struct:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L11-L27"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/main.rs#L11-L28"><code>src/main.rs</code></a></p>
 
 ```rust
 const SHORT_HELP: &str = "\
@@ -128,11 +129,12 @@ Examples:
   yeyo -r dns.pcap -Y 'ip.addr == 10.0.0.0/8' | less
   yeyo -r app.pcap -Y 'dns.flags.response == 0 || tls.sni'
                                        every host looked up or connected to
+  yeyo -r app.pcap --json -Y http | jq -r .http.uri
 
 Output:
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L73-L75"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/main.rs#L83-L85"><code>src/main.rs</code></a></p>
 
 ```rust
 /// Packet sniffer with a live terminal view and Wireshark-style display filters
@@ -156,7 +158,7 @@ Help text goes stale like comments do: a new flag isn't added to it, an
 example stops being valid after the filter language changes. So
 `tests/cli.rs` tests it like any other output. Two of those tests:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/cli.rs#L344-L372"><code>tests/cli.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/cli.rs#L400-L428"><code>tests/cli.rs</code></a></p>
 
 ```rust
 #[test]
@@ -212,8 +214,8 @@ terminal, so the help never wraps in the middle of a line. It counts
 `chars()`, not bytes, because the help contains `↑↓`, which are three bytes
 each in UTF-8 but one column on screen.
 
-The others check that both help lengths list all 13 flags, that `--help`
-lists all 21 filter fields and all six sections, that `-h`
+The others check both help lengths against a list of flags, and `--help` against
+a list of filter fields and all six section headings; that `-h`
 is less than half as long as `--help`, and that none of clap's default
 placeholders such as `<READ>` are left.
 
@@ -225,7 +227,7 @@ a library anyone could use, and chapter 3 explained the reason: tests in
 and usable. Its documentation is what `cargo doc` builds from `//!` and `///`
 comments.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/lib.rs#L1-L21"><code>src/lib.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/lib.rs#L1-L22"><code>src/lib.rs</code></a></p>
 
 ```rust
 //! yeyo: a packet sniffer with a live terminal view and Wireshark-style display filters.
@@ -240,7 +242,8 @@ comments.
 //! - [`capture`]: libpcap handles for live interfaces and savefiles, run on a
 //!   worker thread.
 //! - [`packet`]: raw bytes into typed link, network and transport headers.
-//! - [`dissect`]: application payloads (HTTP/1.x, urlencoded forms).
+//! - [`dissect`]: application payloads (HTTP/1.x, urlencoded forms, DNS,
+//!   TLS server names), with TCP streams put back in order.
 //! - [`filter`]: the `-Y` display-filter language.
 //! - [`render`]: the live view and the plain line output.
 //! - [`error`]: [`YeyoError`](error::YeyoError), shared by every stage.
@@ -271,7 +274,7 @@ with navigation, search and a light and dark theme. It lives in `docs/`.
 
 ### Grouped by what the reader wants
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/docs/src/SUMMARY.md"><code>docs/src/SUMMARY.md</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/docs/src/SUMMARY.md"><code>docs/src/SUMMARY.md</code></a></p>
 
 ```markdown
 # Summary
@@ -323,7 +326,7 @@ a row in *Command-line options*, and the subject of the
 
 Every troubleshooting entry's heading is the exact message the user sees:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/docs/src/troubleshooting.md#L1-L11"><code>docs/src/troubleshooting.md</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/docs/src/troubleshooting.md#L1-L11"><code>docs/src/troubleshooting.md</code></a></p>
 
 ```markdown
 # Troubleshooting
@@ -353,7 +356,7 @@ already linked to its pages, so when the docs were reorganised, the old
 addresses were kept as **redirects**: tiny pages that send the browser on to
 the new address.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/docs/book.toml#L21-L25"><code>docs/book.toml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/docs/book.toml#L21-L25"><code>docs/book.toml</code></a></p>
 
 ```toml
 # Pages from the first version of these docs.
@@ -387,7 +390,7 @@ line from the source at a tag, and every excerpt says where it's from with a
 link to its exact lines, like this one:
 
 ```text
-From src/main.rs   →  https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L83-L94
+From src/main.rs   →  https://github.com/dem0nk/yeyo/blob/v0.4.0/src/main.rs#L93-L104
 ```
 
 A simplified version of the code would be easier to read and wrong in some
@@ -395,7 +398,7 @@ detail, and the detail is usually the point.
 
 **The tag pins it.** A link to `blob/master/src/main.rs#L76` points at
 whatever is on line 76 today, which after the next change is something else.
-A link to `blob/v0.3.0/…` points at the code as it was in that release,
+A link to `blob/v0.4.0/…` points at the code as it was in that release,
 forever. So the book's code stays correct as yeyo changes, and is updated
 deliberately, by moving the whole book to a new tag.
 
@@ -404,7 +407,7 @@ with a button that runs them on the Rust Playground, a website that compiles
 Rust. An excerpt from `tui.rs` can't compile on its own, so the button would
 always fail. The book's `book.toml` turns it off:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/book/book.toml#L17-L19"><code>book/book.toml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/book/book.toml#L17-L19"><code>book/book.toml</code></a></p>
 
 ```toml
 # Code in this book is excerpted from yeyo's source, so it can't run on its own.
@@ -417,7 +420,7 @@ runnable = false
 Both books are published on **GitHub Pages**, GitHub's free hosting for a
 repository's static website, at `dem0nk.github.io/yeyo/`.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/docs.yml#L1-L52"><code>.github/workflows/docs.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/docs.yml#L1-L52"><code>.github/workflows/docs.yml</code></a></p>
 
 ```yaml
 name: docs
