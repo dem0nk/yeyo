@@ -54,9 +54,13 @@ Display filter (-Y):
 Keys (live view):
   q  Esc  Ctrl+C   quit                space   pause
   c                clear the stream    f       follow a conversation
+  /                edit the filter     Tab     packet list or stream
+  Enter            packet details
   ↑↓  j k          scroll              PgUp PgDn  page
   Home  g          oldest              End  G     back to live
   w                list keywords
+  Scroll keys move the selection while the packet list has the focus.
+  In the details, ← and → step through packets.
   In the picker: Enter follows one connection, s follows the server.
 
 Keywords (live view):

@@ -39,7 +39,7 @@ stage live in one `YeyoError` type in `src/error.rs`.
                   ▼
    filter  ───────┤  does it match the -Y expression?  yes / no
                   ▼
-   render  ───────┤  TUI: latest packet, payload, conversation stream
+   render  ───────┤  TUI: packet list, payload, conversation stream
                   │  or:  one summary line per packet
                   ▼
                 screen
@@ -51,6 +51,8 @@ stage live in one `YeyoError` type in `src/error.rs`.
   block quitting.
 - **Borrowed parsing.** A `Packet<'a>` and an `Http<'a>` point into the
   captured bytes instead of copying them.
+- **History.** The TUI keeps the newest 50,000 raw frames, up to 64 MiB, and
+  parses only the rows on screen. Changing the filter replays them.
 - **Conversations.** The TUI keeps a table of the 128 most recent TCP/UDP
   conversations. Each is keyed so that both directions share one entry, and
   each keeps up to 64 KiB of text. Following a conversation copies that
@@ -100,6 +102,7 @@ yeyo/
 │   │                    # order.rs, head.rs, streams.rs (TCP reassembly)
 │   ├── filter/          # lexer.rs, parser.rs, eval.rs
 │   └── render/          # tui.rs, lines.rs, summary.rs, stream.rs,
+│                        # history.rs, packets.rs, detail.rs, prompt.rs, clock.rs,
 │                        # conversations.rs, picker.rs, highlight.rs,
 │                        # keywords.rs, wordlist.rs, text.rs, theme.rs
 ├── tests/               # one folder per module (tests/packet/, tests/filter/, …),

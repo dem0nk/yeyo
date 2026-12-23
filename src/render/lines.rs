@@ -1,3 +1,4 @@
+use super::clock::Clock;
 use super::summary::summary;
 use crate::capture::Feed;
 use crate::dissect::{App, Dissector, Message};
@@ -6,18 +7,21 @@ use crate::filter::Filter;
 use crate::packet::Packet;
 use crate::packet::link::LinkType;
 use std::io::{self, ErrorKind, Write};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 /// Writes one summary line per packet, timed in seconds since the first timed packet.
 pub struct Lines<W> {
     out: W,
-    start: Option<SystemTime>,
+    clock: Clock,
 }
 
 impl<W: Write> Lines<W> {
     /// Writes lines to `out`.
     pub fn new(out: W) -> Self {
-        Lines { out, start: None }
+        Lines {
+            out,
+            clock: Clock::default(),
+        }
     }
 
     /// Writes one packet's line: time, summary and wire length.
@@ -50,16 +54,8 @@ impl<W: Write> Lines<W> {
     }
 
     fn elapsed(&mut self, time: Option<SystemTime>) -> String {
-        let time = match time {
-            Some(time) => time,
-            None => return "?".to_string(),
-        };
-        let start = *self.start.get_or_insert(time);
-        match time.duration_since(start) {
-            Ok(ahead) => seconds(ahead),
-            // Savefiles can hold out-of-order timestamps.
-            Err(behind) => format!("-{}", seconds(behind.duration())),
-        }
+        self.clock.note(time);
+        self.clock.since_start(time)
     }
 }
 
@@ -102,8 +98,4 @@ pub fn print_lines(
         }
     }
     Ok(())
-}
-
-fn seconds(d: Duration) -> String {
-    format!("{}.{:06}", d.as_secs(), d.subsec_micros())
 }

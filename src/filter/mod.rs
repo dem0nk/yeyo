@@ -8,6 +8,8 @@ mod eval;
 mod lexer;
 mod parser;
 
+pub use lexer::MAX_LEN;
+
 use crate::error::YeyoError;
 use std::net::IpAddr;
 

@@ -57,7 +57,7 @@ pub struct Dissector {
 }
 
 /// What one packet added: a message it completed, and stream bytes it released.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Dissected<'a> {
     /// The message, if this packet completed one; see [`Message::app`].
     pub message: Message,

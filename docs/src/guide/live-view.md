@@ -9,8 +9,9 @@ about ten times a second. (When the output is a pipe or a file, it prints
 │ capture tcp port 80  │  display http                     ││ pass  pwd  token  secret  apikey     │
 │ follow none (f picks a conversation)                     ││ api_key  auth                        │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────╯
-╭ packet ──────────────────────────────────────────────────────────────────────────────────────────╮
-│ 10.0.0.1:51000 > 10.0.0.2:80 TCP [PA] len 122                                                    │
+╭ packets ─────────────────────────────────────────────────────────────────────────────────────────╮
+│     2   0.000410  10.0.0.2:80 > 10.0.0.1:51000 TCP [PA] len 92                                   │
+│     3   1.204113  10.0.0.1:51000 > 10.0.0.2:80 TCP [PA] len 122                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭ payload ─────────────────────────────────────────────────────────────────────────────────────────╮
 │ POST /login HTTP/1.1                                                                             │
@@ -30,7 +31,7 @@ about ten times a second. (When the output is a pipe or a file, it prints
 │ user=bob&password=hunter2                                                                        │
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-  q  quit   space  pause   c  clear   f  follow   w  keywords   ↑↓  scroll    3 packets | capturing
+  q  quit   space  pause   /  filter   tab  packets   enter  details   f  fol 3 of 3 packets | capturing
 ```
 
 ## The boxes
@@ -40,27 +41,72 @@ about ten times a second. (When the output is a pipe or a file, it prints
 2. **Keywords.** How many [keywords](#keywords) yeyo highlights, and as many
    of them as fit; press `w` to list them all. Shown on terminals at least
    100 columns wide.
-3. **Packet.** A one-line summary of the newest packet that passed the
-   filters, in the same format as [plain lines](../reference/output.md).
-4. **Payload.** That packet's payload, the data after its headers, shown as
-   text. Bytes that aren't printable text appear as `.`.
+3. **Packets.** The packets that passed the filters, newest at the bottom, in
+   the same format as [plain lines](../reference/output.md). Terminals at least
+   100 columns wide also show each packet's number and its time in seconds. See
+   [Browsing packets](#browsing-packets).
+4. **Payload.** The payload of the selected packet, or of the newest one: the
+   data after its headers, shown as text. Bytes that aren't printable text appear as `.`.
 5. **Stream.** The payload text of every TCP and UDP packet, keeping the last
    64 KiB. Each TCP connection's text is in the order it was sent; see
    [Missing and repeated data](#missing-and-repeated-data). Text from the client and text from the
    server are drawn in different colours.
 
-ICMP, ARP and other protocols appear in the packet and payload boxes, but not
+ICMP, ARP and other protocols appear in the packets and payload boxes, but not
 in the stream, since they don't carry a conversation's data.
 
-The bottom line lists the main keys, the number of packets shown, and the
-state: `capturing`, `paused`, or `ended` once a file has been read to the end.
+The bottom line lists the main keys, the number of packets captured (and how
+many match the display filter, if there is one), and the state: `capturing`, `paused`, or `ended` once a file has been read to the end.
 
 ## Pausing and clearing
 
 Press `space` to pause. The screen freezes so you can read it; packets
-arriving meanwhile are counted but not shown. Press `space` again to resume.
+arriving meanwhile are counted but not shown or kept. Press `space` again to resume.
 
 Press `c` to clear the stream box and start it fresh.
+
+## Browsing packets
+
+Press `Tab` to move to the packet list, which then takes most of the screen, and
+`↑` to stop at a packet. The list stays there while the capture goes on, and the
+payload box shows the packet you selected. `End` returns to the newest packet,
+`Tab` to the stream.
+
+Press `Enter` to see everything yeyo knows about a packet: every header field,
+the HTTP headers or DNS records in it, and its bytes in hexadecimal and text.
+
+```text
+╭ packet 3 ────────────────────────────────────────────────────────────────────────────────────────╮
+│ Time      1.204113 s                                                                             │
+│ Length    122 bytes                                                                              │
+│ Ethernet  11:22:33:44:55:66 > aa:bb:cc:dd:ee:ff, type 0x0800                                     │
+│ IPv4      10.0.0.1 > 10.0.0.2, protocol 6, ttl 64, length 108, id 0x3a21, don't fragment         │
+│ TCP       51000 > 80 [PA], seq 5031, ack 5038, window 65535, checksum 0x1f2c, header 20 bytes    │
+│ HTTP      POST /login HTTP/1.1                                                                   │
+│           Host: example.com                                                                      │
+│ Payload   68 bytes                                                                               │
+│                                                                                                  │
+│ 00000  aa bb cc dd ee ff 11 22  33 44 55 66 08 00 45 00  ......."3DUf..E.                        │
+│ 00010  00 6c 3a 21 40 00 40 06  00 00 0a 00 00 01 0a 00  .l:!@.@.........                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  scroll   ←→  packet   esc  close   q  quit                               3 packets | capturing
+```
+
+`←` and `→` step through the list without closing the details.
+
+yeyo keeps the newest 50,000 packets, up to 64 MiB. If the packet you selected is
+dropped to make room, the box says it's no longer kept.
+
+## Changing the filter
+
+Press `/` to edit the display filter without restarting. `Enter` applies it to the
+packets kept so far and to everything that follows; an empty filter shows every
+packet. The list, the stream and the conversations are rebuilt from the kept
+packets, so text you cleared with `c` comes back.
+
+If there's a mistake, yeyo says what's wrong and puts the cursor on it. The old
+filter stays in force until a valid one is applied. The language is described in
+[Display filters](display-filters.md).
 
 ## Scrolling
 
@@ -95,7 +141,7 @@ service, as browsers do. It matches the same client address, server address
 and server port with any client port, so new connections show up as they
 open.
 
-Either way, the stream box shows only that traffic, starting with what was
+Either way, the stream and the packet list show only that traffic, starting with what was
 already captured, and its border changes colour. Press `f` again to return to
 the full stream.
 
@@ -117,7 +163,7 @@ each connection back together the way the receiver does:
   packets dropped by the kernel (see
   [`-B`](../reference/options.md#-b---buffer-size-kib)) or a small `-s`.
 
-The packet and payload boxes still show every packet as it came.
+The packet list still shows every packet as it came.
 
 ## Highlighting
 
@@ -208,7 +254,7 @@ Press `w` to open the full list, one keyword per line, at any terminal width:
 │ capture tcp port 8000  │  display none                   ││ pass  pwd  token  secret  apikey     │
 │ follow none (f picks a conversation)                     ││ api_key  auth  pin  +29 more · w     │
 ╰────────────────────────╭ keywords 1–17 of 37 ───────────────────────────╮────────────────────────╯
-╭ packet ────────────────│   pass                                         │────────────────────────╮
+╭ packets ───────────────│   pass                                         │────────────────────────╮
 │ waiting for packets... │   pwd                                          │                        │
 ╰────────────────────────│   token                                        │────────────────────────╯
 ╭ payload ───────────────│   secret                                       │────────────────────────╮

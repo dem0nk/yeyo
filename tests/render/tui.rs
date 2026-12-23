@@ -24,7 +24,7 @@ fn screen(view: &View, width: u16, height: u16) -> Result<String, Box<dyn Error>
 fn udp_packet(view: &mut View, src_port: u16) -> Result<(), Box<dyn Error>> {
     let udp = common::udp(src_port, 53, b"q");
     let ip = common::ipv4(17, [10, 0, 0, 1], [8, 8, 8, 8], &udp);
-    view.frame(&common::frame(&ip));
+    view.frame(common::frame(&ip));
     Ok(())
 }
 
@@ -42,7 +42,7 @@ fn send(
     dst: ([u8; 4], u16),
     payload: &[u8],
 ) -> Result<(), Box<dyn Error>> {
-    view.frame(&common::frame(&common::tcp_stream(src, dst, payload)));
+    view.frame(common::frame(&common::tcp_stream(src, dst, payload)));
     Ok(())
 }
 
@@ -92,7 +92,7 @@ fn test_view_empty_shows_waiting_ok() -> Result<(), Box<dyn Error>> {
 fn test_view_shows_boxes_ok() -> Result<(), Box<dyn Error>> {
     let text = screen(&raw_view(), 80, 20)?;
 
-    for title in [" filter ", " packet ", " payload ", " stream ", " quit "] {
+    for title in [" filter ", " packets ", " payload ", " stream ", " quit "] {
         assert!(text.contains(title), "missing {title:?}");
     }
     Ok(())
@@ -128,7 +128,7 @@ fn test_view_bad_packet_ok() -> Result<(), Box<dyn Error>> {
     let mut view = raw_view();
     let broken = common::ipv4(17, [10, 0, 0, 1], [10, 0, 0, 2], &[0; 3]);
 
-    view.frame(&common::frame(&broken));
+    view.frame(common::frame(&broken));
     let text = screen(&view, 100, 20)?;
 
     assert!(text.contains("bad packet: truncated UDP header: needed 8 bytes, got 3, len 23"));
@@ -321,7 +321,7 @@ fn test_view_bad_packet_clears_payload_ok() -> Result<(), Box<dyn Error>> {
     tcp_payload(&mut view, b"old payload")?;
     let broken = common::ipv4(6, [10, 0, 0, 1], [10, 0, 0, 2], &[0; 3]);
 
-    view.frame(&common::frame(&broken));
+    view.frame(common::frame(&broken));
     let text = screen(&view, 100, 30)?;
 
     assert_eq!(text.matches("old payload").count(), 1);
@@ -395,7 +395,7 @@ fn test_lock_same_ports_other_protocol_ignored_ok() -> Result<(), Box<dyn Error>
 
     let udp = common::udp(CLIENT.1, SERVER.1, b"udp");
     let ip = common::ipv4(17, CLIENT.0, SERVER.0, &udp);
-    view.frame(&common::frame(&ip));
+    view.frame(common::frame(&ip));
 
     assert_eq!(view.stream(), "tcp ");
     Ok(())
@@ -408,7 +408,7 @@ fn test_lock_ignores_bad_packets_ok() -> Result<(), Box<dyn Error>> {
     follow(&mut view);
     let broken = common::ipv4(6, [10, 0, 0, 1], [10, 0, 0, 2], &[0; 3]);
 
-    view.frame(&common::frame(&broken));
+    view.frame(common::frame(&broken));
     let text = screen(&view, 100, 20)?;
 
     assert!(!text.contains("bad packet"));
@@ -480,7 +480,7 @@ fn test_packet_row_other_protocol_coloured_ok() -> Result<(), Box<dyn Error>> {
         &common::icmp(8, 0, [0, 1, 0, 1]),
     );
 
-    view.frame(&common::frame(&icmp));
+    view.frame(common::frame(&icmp));
     let buffer = drawn(&view)?;
 
     assert_eq!(
@@ -495,7 +495,7 @@ fn test_bad_packet_shown_red_ok() -> Result<(), Box<dyn Error>> {
     let mut view = raw_view();
     let broken = common::ipv4(17, [10, 0, 0, 1], [10, 0, 0, 2], &[0; 3]);
 
-    view.frame(&common::frame(&broken));
+    view.frame(common::frame(&broken));
     let buffer = drawn(&view)?;
 
     assert_eq!(last_color_of(&buffer, "bad packet"), Some(Color::Red));
@@ -696,7 +696,7 @@ fn test_picker_empty_shows_message_and_stays_open_ok() -> Result<(), Box<dyn Err
         [10, 0, 0, 2],
         &common::icmp(8, 0, [0, 1, 0, 1]),
     );
-    view.frame(&common::frame(&icmp));
+    view.frame(common::frame(&icmp));
 
     follow(&mut view);
     let text = text_of(&view)?;
@@ -751,7 +751,7 @@ fn test_picker_starts_at_top_without_ports_on_screen_ok() -> Result<(), Box<dyn 
         [10, 0, 0, 2],
         &common::icmp(8, 0, [0, 1, 0, 1]),
     );
-    view.frame(&common::frame(&icmp));
+    view.frame(common::frame(&icmp));
 
     follow(&mut view);
 
@@ -999,7 +999,7 @@ fn test_server_follow_excludes_other_port_and_client_ok() -> Result<(), Box<dyn 
     send(&mut view, LATER, (SERVER.0, 443), b"tls ")?;
     send(&mut view, OTHER, SERVER, b"other ")?;
     let udp = common::udp(LATER.1, SERVER.1, b"udp ");
-    view.frame(&common::frame(&common::ipv4(17, LATER.0, SERVER.0, &udp)));
+    view.frame(common::frame(&common::ipv4(17, LATER.0, SERVER.0, &udp)));
 
     assert_eq!(view.stream(), "mine ");
     Ok(())
@@ -1747,7 +1747,7 @@ fn test_stream_side_change_after_newline_adds_no_blank_row_ok() -> Result<(), Bo
 fn test_latest_line_colour_for_arp_and_icmp_ok() -> Result<(), Box<dyn Error>> {
     let mut view = View::new(LinkType::Ethernet);
     let arp = common::ethernet(0x0806, &common::arp(1, [10, 0, 0, 1], [10, 0, 0, 2]));
-    view.frame(&common::frame(&arp));
+    view.frame(common::frame(&arp));
     let arp_colour = last_color_of(&drawn(&view)?, "ARP who-has");
 
     let icmp = common::ipv4(
@@ -1756,7 +1756,7 @@ fn test_latest_line_colour_for_arp_and_icmp_ok() -> Result<(), Box<dyn Error>> {
         [10, 0, 0, 2],
         &common::icmp(8, 0, [0, 1, 0, 1]),
     );
-    view.frame(&common::frame(&common::ethernet(0x0800, &icmp)));
+    view.frame(common::frame(&common::ethernet(0x0800, &icmp)));
     let icmp_colour = last_color_of(&drawn(&view)?, "ICMP echo request");
 
     assert_eq!(arp_colour, Some(Color::LightYellow));
@@ -1771,7 +1771,7 @@ fn test_icmp_payload_shown_but_not_streamed_ok() -> Result<(), Box<dyn Error>> {
     echo.extend_from_slice(b"PINGDATA");
     let icmp = common::ipv4(1, [10, 0, 0, 1], [10, 0, 0, 2], &echo);
 
-    view.frame(&common::frame(&icmp));
+    view.frame(common::frame(&icmp));
     let text = screen(&view, 80, 20)?;
 
     assert!(text.contains("PINGDATA"));
@@ -1787,11 +1787,11 @@ fn test_arp_and_other_protocols_not_streamed_ok() -> Result<(), Box<dyn Error>> 
     let mut fragment = common::ipv4(17, [10, 0, 0, 1], [10, 0, 0, 2], b"FRAGDATA");
     fragment[6..8].copy_from_slice(&0x0010u16.to_be_bytes());
 
-    view.frame(&common::frame(&arp));
-    view.frame(&common::frame(&common::ethernet(0x0800, &gre)));
-    view.frame(&common::frame(&common::ethernet(0x0800, &fragment)));
+    view.frame(common::frame(&arp));
+    view.frame(common::frame(&common::ethernet(0x0800, &gre)));
+    view.frame(common::frame(&common::ethernet(0x0800, &fragment)));
     let tcp = common::tcp_stream(CLIENT, SERVER, b"tcp text");
-    view.frame(&common::frame(&common::ethernet(0x0800, &tcp)));
+    view.frame(common::frame(&common::ethernet(0x0800, &tcp)));
 
     assert_eq!(view.stream(), "tcp text");
     Ok(())
@@ -1815,7 +1815,7 @@ fn test_view_summary_shows_server_name_ok() -> Result<(), Box<dyn Error>> {
     let tcp = common::tcp(51000, 443, 0x18, &hello);
     let ip = common::ipv4(6, [10, 0, 0, 1], [10, 0, 0, 2], &tcp);
 
-    view.frame(&common::frame(&ip));
+    view.frame(common::frame(&ip));
     let text = screen(&view, 100, 20)?;
 
     assert!(
@@ -1835,7 +1835,7 @@ fn test_stream_text_in_sequence_order_ok() -> Result<(), Box<dyn Error>> {
     let third = common::tcp_stream(CLIENT, SERVER, b"three ");
 
     for packet in [&first, &third, &second, &third] {
-        view.frame(&common::frame(packet));
+        view.frame(common::frame(packet));
     }
     follow(&mut view);
 
@@ -1905,10 +1905,10 @@ fn test_filter_hides_other_and_broken_packets_ok() -> Result<(), Box<dyn Error>>
     let broken = common::ipv4(17, [10, 0, 0, 1], [10, 0, 0, 2], &[0; 3]);
 
     send(&mut view, CLIENT, SERVER, b"tcp")?;
-    view.frame(&common::frame(&broken));
+    view.frame(common::frame(&broken));
     udp_packet(&mut view, 1111)?;
 
     assert_eq!(view.stream(), "q");
-    assert!(screen(&view, 80, 20)?.contains("1 packet |"));
+    assert!(screen(&view, 80, 20)?.contains("1 of 3 packets |"));
     Ok(())
 }

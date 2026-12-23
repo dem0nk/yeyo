@@ -1,6 +1,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod browser;
 mod conversations;
 mod highlight;
 mod keywords;

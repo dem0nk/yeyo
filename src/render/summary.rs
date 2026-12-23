@@ -113,7 +113,7 @@ fn dns_text(dns: &Dns) -> String {
     text
 }
 
-fn icmp_text(icmp: &Icmp) -> String {
+pub(super) fn icmp_text(icmp: &Icmp) -> String {
     let mut text = match icmp.name() {
         Some(name) => name.to_string(),
         None => format!("type {}", icmp.kind),
@@ -127,14 +127,14 @@ fn icmp_text(icmp: &Icmp) -> String {
 fn arp_line(arp: &Arp) -> String {
     match arp.operation {
         Operation::Request => format!("ARP who-has {} tell {}", arp.target_ip, arp.sender_ip),
-        Operation::Reply => format!("ARP {} is-at {}", arp.sender_ip, mac(arp.sender_mac)),
+        Operation::Reply => format!("ARP {} is-at {}", arp.sender_ip, mac(&arp.sender_mac)),
         Operation::Other(code) => {
             format!("ARP operation {code} {} > {}", arp.sender_ip, arp.target_ip)
         }
     }
 }
 
-fn mac(bytes: [u8; 6]) -> String {
+pub(super) fn mac(bytes: &[u8]) -> String {
     bytes
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -142,7 +142,7 @@ fn mac(bytes: [u8; 6]) -> String {
         .join(":")
 }
 
-fn flags(flags: TcpFlags) -> String {
+pub(super) fn flags(flags: TcpFlags) -> String {
     let letters: String = FLAG_LETTERS
         .iter()
         .filter(|(flag, _)| flags.contains(*flag))

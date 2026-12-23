@@ -11,6 +11,9 @@ Unlike a [capture filter](capture-filters.md), a display filter runs inside
 yeyo, after each packet has been parsed. It's slower, but it can match on
 anything yeyo understands, including HTTP methods and hostnames.
 
+In the live view you can change it at any time: press `/`, edit, and press
+`Enter`.
+
 Every field and operator is listed in the
 [field reference](../reference/filter-fields.md). This page explains how
 expressions are built and how they match.

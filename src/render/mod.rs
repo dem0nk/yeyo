@@ -4,11 +4,16 @@
 //! Payload text goes through [`printable`] first, so captured bytes can't control
 //! the terminal.
 
+mod clock;
 mod conversations;
+mod detail;
 mod highlight;
+mod history;
 mod keywords;
 mod lines;
+mod packets;
 mod picker;
+mod prompt;
 mod stream;
 mod summary;
 mod text;

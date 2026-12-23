@@ -27,12 +27,12 @@ prints one line per packet instead.
 
 ## Features
 
-- **Live view:** the newest packet, its payload as text, and a scrolling
-  stream of TCP and UDP payloads, with client and server in different colours.
+- **Live view:** a packet list to browse, with every header field and a hex
+  dump of any packet, and a scrolling stream of TCP and UDP payloads, with client and server in different colours.
 - **Follow a conversation:** isolate one connection, or every connection
   between a client and a server, with TCP segments put back in order.
 - **Display filters:** addresses, networks, ports, protocols and HTTP fields,
-  combined with `&&`, `||` and `!`.
+  combined with `&&`, `||` and `!`. Press `/` to change the filter live.
 - **Capture filters:** standard BPF (`tcp port 80`), applied in the kernel.
 - **Keywords:** credential-like words are highlighted wherever they appear and
   the values of matching form fields underlined; add your own with `-k` or a

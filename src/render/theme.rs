@@ -38,6 +38,8 @@ pub(super) const FOUND: Style = Style::new()
     .add_modifier(Modifier::BOLD);
 pub(super) const FOLLOW: Style = Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD);
 
+pub(super) const FOCUS: Style = Style::new().fg(Color::Cyan);
+
 pub(super) const CAPTURING: Style = Style::new().fg(Color::Green).add_modifier(Modifier::BOLD);
 pub(super) const PAUSED: Style = Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD);
 pub(super) const ENDED: Style = Style::new().fg(Color::Red).add_modifier(Modifier::BOLD);
