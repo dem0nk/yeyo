@@ -158,7 +158,7 @@ Help text goes stale like comments do: a new flag isn't added to it, an
 example stops being valid after the filter language changes. So
 `tests/cli.rs` tests it like any other output. Two of those tests:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/cli.rs#L400-L428"><code>tests/cli.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/cli.rs#L421-L449"><code>tests/cli.rs</code></a></p>
 
 ```rust
 #[test]
