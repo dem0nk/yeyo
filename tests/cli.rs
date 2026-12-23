@@ -273,7 +273,7 @@ fn test_read_snaplen_cut_frames_marked_ok() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-const FLAGS: [&str; 13] = [
+const FLAGS: [&str; 14] = [
     "--interface <NAME>",
     "--read <FILE>",
     "--write <FILE>",
@@ -284,12 +284,15 @@ const FLAGS: [&str; 13] = [
     "--snaplen <BYTES>",
     "--no-promiscuous-mode",
     "--buffer-size <KiB>",
+    // Indented as in the option list, since the examples mention it too.
+    "      --json",
     "--list-interfaces",
     "--help",
     "--version",
 ];
 
-const FILTER_FIELDS: [&str; 28] = [
+const FILTER_FIELDS: [&str; 36] = [
+    "frame.len",
     "ip",
     "ip.src",
     "ip.dst",
@@ -299,6 +302,11 @@ const FILTER_FIELDS: [&str; 28] = [
     "tcp.port",
     "tcp.srcport",
     "tcp.dstport",
+    "tcp.flags.syn",
+    "tcp.flags.ack",
+    "tcp.flags.fin",
+    "tcp.flags.reset",
+    "tcp.flags.push",
     "udp",
     "udp.port",
     "udp.srcport",
@@ -310,6 +318,8 @@ const FILTER_FIELDS: [&str; 28] = [
     "icmpv6.type",
     "http",
     "http.request.method",
+    "http.request.uri",
+    "http.response.code",
     "http.host",
     "dns",
     "dns.qry.name",
@@ -389,10 +399,21 @@ fn test_long_help_lists_every_filter_field_ok() -> Result<(), Box<dyn Error>> {
         .find("Display filter (-Y):")
         .ok_or("no filter section")?;
     let end = text.find("Keys (live view):").ok_or("no keys section")?;
-    let words: Vec<&str> = text[start..end].split_whitespace().collect();
+    let mut words: Vec<String> = Vec::new();
+    for word in text[start..end].split_whitespace() {
+        // `tcp.flags.syn  .ack` is short for `tcp.flags.syn  tcp.flags.ack`.
+        let prefix = words.last().and_then(|last| last.rsplit_once('.'));
+        words.push(match prefix {
+            Some((prefix, _)) if word.starts_with('.') => format!("{prefix}{word}"),
+            _ => word.to_string(),
+        });
+    }
 
     for field in FILTER_FIELDS {
-        assert!(words.contains(&field), "--help is missing field {field}");
+        assert!(
+            words.iter().any(|word| word == field),
+            "--help is missing field {field}"
+        );
     }
     Ok(())
 }
