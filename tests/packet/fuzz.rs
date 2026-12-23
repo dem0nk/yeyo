@@ -9,6 +9,8 @@ fn link_type() -> impl Strategy<Value = LinkType> {
         Just(LinkType::Ethernet),
         Just(LinkType::Loopback),
         Just(LinkType::Raw),
+        Just(LinkType::Cooked),
+        Just(LinkType::Cooked2),
     ]
 }
 

@@ -20,8 +20,9 @@ pub(super) struct Token {
 
 pub(super) type Error = (usize, String);
 
+/// Longest filter accepted, in characters.
 // Caps parser work on hostile input; real filters are far shorter.
-pub(super) const MAX_LEN: usize = 1024;
+pub const MAX_LEN: usize = 1024;
 
 pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, Error> {
     if src.chars().count() > MAX_LEN {

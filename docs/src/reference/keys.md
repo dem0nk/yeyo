@@ -7,6 +7,9 @@ Keys in the [live view](../guide/live-view.md).
 | Key                    | Action                                              |
 |------------------------|-----------------------------------------------------|
 | `q`, `Esc`, `Ctrl+C`   | Quit                                                |
+| `/`                    | Edit the display filter                             |
+| `Tab`                  | Switch between the stream and the packet list       |
+| `Enter`                | Show the details of the selected or newest packet   |
 | `space`                | Pause or resume; packets are counted while paused   |
 | `c`                    | Clear the stream box                                |
 | `f`                    | Open the conversation picker, or stop following     |
@@ -17,6 +20,46 @@ Keys in the [live view](../guide/live-view.md).
 | `PgDn`                 | Scroll down one page                                |
 | `Home` / `g`           | Jump to the oldest text                             |
 | `End` / `G`            | Back to live, the newest text                       |
+
+The last six rows scroll the stream. `Esc` in the packet list goes back to the stream
+instead of quitting.
+
+## Packet list
+
+After `Tab`:
+
+| Key                    | Action                                              |
+|------------------------|-----------------------------------------------------|
+| `↑` / `k`              | Select the packet above                             |
+| `↓` / `j`              | Select the packet below; past the newest is live    |
+| `PgUp` / `PgDn`        | Move a page                                         |
+| `Home` / `g`           | The oldest packet kept                              |
+| `End` / `G`            | Back to live, the newest packet                     |
+| `Enter`                | Show the packet's details                           |
+| `Tab`                  | Back to the stream, keeping the selection           |
+| `Esc`                  | Back to the stream, live                            |
+
+## Packet details
+
+| Key                    | Action                                              |
+|------------------------|-----------------------------------------------------|
+| `←` `→` / `h` `l`      | Previous or next packet                             |
+| `↑` `↓` / `k` `j`      | Scroll                                              |
+| `PgUp` / `PgDn`        | Scroll a page                                       |
+| `Home` `g` / `End` `G` | First or last row                                   |
+| `Enter` / `Esc`        | Close                                               |
+| `q`                    | Quit                                                |
+
+## Filter prompt
+
+After `/`:
+
+| Key                    | Action                                              |
+|------------------------|-----------------------------------------------------|
+| `Enter`                | Apply the filter; an empty one shows every packet   |
+| `Esc`                  | Cancel and keep the old filter                      |
+| `Ctrl+U`               | Clear the line                                      |
+| `←` `→` `Home` `End`   | Move the cursor                                     |
 
 ## Conversation picker
 

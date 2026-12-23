@@ -18,7 +18,7 @@ struct Chunk {
     text: String,
 }
 
-/// Payload text in arrival order, tagged by side, keeping the last 64 KiB.
+/// Payload text in the order it was added, tagged by side, keeping the last 64 KiB.
 #[derive(Debug, Default)]
 pub struct Stream {
     chunks: VecDeque<Chunk>,

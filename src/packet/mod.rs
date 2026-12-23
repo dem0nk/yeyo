@@ -7,6 +7,7 @@
 
 use crate::error::{Layer, YeyoError};
 use arp::Arp;
+use cooked::CookedHeader;
 use ethernet::EthernetHeader;
 use icmp::{Icmp, Version};
 use ipv4::Ipv4Header;
@@ -17,6 +18,7 @@ use tcp::TcpHeader;
 use udp::UdpHeader;
 
 pub mod arp;
+pub mod cooked;
 pub mod ethernet;
 pub mod icmp;
 pub mod ipv4;
@@ -43,6 +45,8 @@ pub enum Link {
     Loopback,
     /// Raw IP, with no link header.
     Raw,
+    /// A Linux cooked header.
+    Cooked(CookedHeader),
 }
 
 /// An IPv4 or IPv6 header.
@@ -87,6 +91,14 @@ pub struct Packet<'a> {
     pub payload: &'a [u8],
     /// Whether a header was cut off by the capture; only [`Packet::parse_partial`] sets it.
     pub cut: bool,
+    /// Length of the whole frame on the wire.
+    ///
+    /// Parsing sets it to the number of bytes given; for a frame the capture cut
+    /// short, set it to the original length.
+    pub wire_len: usize,
+    captured: usize,
+    // Payload bytes the headers declare beyond those captured.
+    absent: usize,
 }
 
 /// Protocol and socket addresses of a TCP or UDP packet.
@@ -105,6 +117,17 @@ enum Next {
     Ipv6,
     Arp,
     Other,
+}
+
+impl Next {
+    fn from_ethertype(ethertype: u16) -> Next {
+        match ethertype {
+            ETHERTYPE_IPV4 => Next::Ipv4,
+            ETHERTYPE_IPV6 => Next::Ipv6,
+            ETHERTYPE_ARP => Next::Arp,
+            _ => Next::Other,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -193,12 +216,7 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
     let (link, network, link_len) = match link_type {
         LinkType::Ethernet => {
             let eth = EthernetHeader::parse(bytes)?;
-            let network = match eth.ethertype {
-                ETHERTYPE_IPV4 => Next::Ipv4,
-                ETHERTYPE_IPV6 => Next::Ipv6,
-                ETHERTYPE_ARP => Next::Arp,
-                _ => Next::Other,
-            };
+            let network = Next::from_ethertype(eth.ethertype);
             let len = eth.header_len;
             (Link::Ethernet(eth), network, len)
         }
@@ -216,6 +234,8 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
             (Link::Loopback, network, LOOPBACK_HEADER_LEN)
         }
         LinkType::Raw => (Link::Raw, ip_by_version(bytes), 0),
+        LinkType::Cooked => cooked(CookedHeader::parse_v1(bytes)?),
+        LinkType::Cooked2 => cooked(CookedHeader::parse_v2(bytes)?),
     };
 
     let after_link = &bytes[link_len..];
@@ -228,7 +248,7 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
                 Ok(arp) => Some(Network::Arp(arp)),
                 Err(err) => {
                     mode.tolerate(err)?;
-                    return Ok(cut_short(link, None, None));
+                    return Ok(cut_short(bytes.len(), link, None, None));
                 }
             };
             return Ok(Packet {
@@ -237,6 +257,9 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
                 transport: None,
                 payload: &[],
                 cut: false,
+                wire_len: bytes.len(),
+                captured: bytes.len(),
+                absent: 0,
             });
         }
         Next::Other => {
@@ -246,6 +269,9 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
                 transport: None,
                 payload: after_link,
                 cut: false,
+                wire_len: bytes.len(),
+                captured: bytes.len(),
+                absent: 0,
             });
         }
     };
@@ -253,7 +279,7 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
         Ok(ip) => ip,
         Err(err) => {
             mode.tolerate(err)?;
-            return Ok(cut_short(link, None, None));
+            return Ok(cut_short(bytes.len(), link, None, None));
         }
     };
 
@@ -269,6 +295,9 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
             transport: None,
             payload: ip_payload,
             cut: false,
+            wire_len: bytes.len(),
+            captured: bytes.len(),
+            absent: 0,
         });
     }
 
@@ -295,27 +324,58 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
 
     match parsed {
         Ok((transport, payload)) => Ok(Packet {
+            absent: absent(&ip, &transport, payload.len()),
             link,
             network: Some(Network::Ip(ip)),
             transport: Some(transport),
             payload,
             cut: false,
+            wire_len: bytes.len(),
+            captured: bytes.len(),
         }),
         Err(err) => {
             mode.tolerate(err)?;
             let transport = fixed_transport(ip.protocol(), ip_payload);
-            Ok(cut_short(link, Some(Network::Ip(ip)), transport))
+            let absent = transport
+                .as_ref()
+                .map_or(0, |transport| absent(&ip, transport, 0));
+            let packet = cut_short(bytes.len(), link, Some(Network::Ip(ip)), transport);
+            Ok(Packet { absent, ..packet })
         }
     }
 }
 
-fn cut_short<'a>(link: Link, network: Option<Network>, transport: Option<Transport>) -> Packet<'a> {
+// How much of a TCP segment's declared data isn't in the captured bytes.
+fn absent(ip: &IpHeader, transport: &Transport, held: usize) -> usize {
+    match transport {
+        Transport::Tcp(tcp) => ip
+            .datagram_len(usize::MAX)
+            .saturating_sub(ip.header_len() + tcp.header_len + held),
+        _ => 0,
+    }
+}
+
+fn cooked(header: CookedHeader) -> (Link, Next, usize) {
+    let network = header.ethertype().map_or(Next::Other, Next::from_ethertype);
+    let len = header.header_len;
+    (Link::Cooked(header), network, len)
+}
+
+fn cut_short<'a>(
+    captured: usize,
+    link: Link,
+    network: Option<Network>,
+    transport: Option<Transport>,
+) -> Packet<'a> {
     Packet {
         link,
         network,
         transport,
         payload: &[],
         cut: true,
+        wire_len: captured,
+        captured,
+        absent: 0,
     }
 }
 
@@ -336,6 +396,12 @@ impl Packet<'_> {
             Some(Network::Ip(ip)) => Some(ip),
             _ => None,
         }
+    }
+
+    /// TCP payload bytes that were on the wire but not captured, because of the snaplen.
+    pub fn missing(&self) -> usize {
+        // A header can declare any length; only what the capture really cut counts.
+        self.absent.min(self.wire_len.saturating_sub(self.captured))
     }
 
     /// The ARP message, if this is ARP.
@@ -405,7 +471,7 @@ impl IpHeader {
     fn datagram_len(&self, captured: usize) -> usize {
         let declared = match self {
             IpHeader::V4(h) => usize::from(h.total_length),
-            // Zero means a jumbogram (RFC 2675) or an offloaded capture; trust what was captured.
+            // Zero means a jumbogram (RFC 2675) or an offloaded capture; trust `captured`.
             IpHeader::V6(h) if h.payload_length == 0 => captured,
             IpHeader::V6(h) => ipv6::HEADER_LEN + usize::from(h.payload_length),
         };

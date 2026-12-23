@@ -135,6 +135,62 @@ fn http_capture(name: &str) -> std::io::Result<std::path::PathBuf> {
     common::temp_file(name, &bytes)
 }
 
+#[test]
+fn test_linux_any_capture_file_ok() -> Result<(), Box<dyn Error>> {
+    let ip = common::ipv4(17, [10, 0, 0, 1], [10, 0, 0, 2], &common::udp(1, 2, b"x"));
+    for (link, frame) in [
+        (113, common::cooked(0x0800, &ip)),
+        (276, common::cooked2(0x0800, &ip)),
+    ] {
+        let mut bytes = common::pcap_header(link);
+        bytes.extend(common::pcap_record(&frame, frame.len() as u32));
+        let path = common::temp_file(&format!("cli-cooked-{link}"), &bytes)?;
+
+        let out = Command::new(env!("CARGO_BIN_EXE_yeyo"))
+            .arg("-r")
+            .arg(&path)
+            .output()?;
+        std::fs::remove_file(&path)?;
+
+        assert!(out.status.success(), "link type {link}: {out:?}");
+        assert!(stdout_lines(&out)[0].contains("10.0.0.1:1 > 10.0.0.2:2 UDP"));
+    }
+    Ok(())
+}
+
+#[test]
+fn test_json_filter_and_broken_packets_ok() -> Result<(), Box<dyn Error>> {
+    let path = http_capture("cli-json")?;
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_yeyo"))
+            .arg("--json")
+            .arg("-r")
+            .arg(&path)
+            .args(extra)
+            .output()
+    };
+    let all = run(&[])?;
+    let posts = run(&["-Y", "http.request.method == POST"])?;
+    std::fs::remove_file(&path)?;
+
+    let (all, posts) = (stdout_lines(&all), stdout_lines(&posts));
+    assert_eq!(all.len(), 4);
+    assert!(
+        all[3].contains(r#""error":"truncated IPv4 header"#),
+        "{all:?}"
+    );
+    assert_eq!(posts.len(), 1);
+    // Hidden packets are counted, so numbers match an unfiltered run.
+    assert!(posts[0].starts_with(r#"{"number":2,"#), "{posts:?}");
+    assert!(posts[0].contains(r#""uri":"/login""#));
+    Ok(())
+}
+
+#[test]
+fn test_json_conflicts_with_list_err() -> Result<(), Box<dyn Error>> {
+    rejected(&["-D", "--json"], "cannot be used with")
+}
+
 fn stdout_lines(out: &Output) -> Vec<String> {
     String::from_utf8_lossy(&out.stdout)
         .lines()
@@ -217,7 +273,7 @@ fn test_read_snaplen_cut_frames_marked_ok() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-const FLAGS: [&str; 13] = [
+const FLAGS: [&str; 14] = [
     "--interface <NAME>",
     "--read <FILE>",
     "--write <FILE>",
@@ -228,12 +284,15 @@ const FLAGS: [&str; 13] = [
     "--snaplen <BYTES>",
     "--no-promiscuous-mode",
     "--buffer-size <KiB>",
+    // Indented as in the option list, since the examples mention it too.
+    "      --json",
     "--list-interfaces",
     "--help",
     "--version",
 ];
 
-const FILTER_FIELDS: [&str; 28] = [
+const FILTER_FIELDS: [&str; 36] = [
+    "frame.len",
     "ip",
     "ip.src",
     "ip.dst",
@@ -243,6 +302,11 @@ const FILTER_FIELDS: [&str; 28] = [
     "tcp.port",
     "tcp.srcport",
     "tcp.dstport",
+    "tcp.flags.syn",
+    "tcp.flags.ack",
+    "tcp.flags.fin",
+    "tcp.flags.reset",
+    "tcp.flags.push",
     "udp",
     "udp.port",
     "udp.srcport",
@@ -254,6 +318,8 @@ const FILTER_FIELDS: [&str; 28] = [
     "icmpv6.type",
     "http",
     "http.request.method",
+    "http.request.uri",
+    "http.response.code",
     "http.host",
     "dns",
     "dns.qry.name",
@@ -333,10 +399,21 @@ fn test_long_help_lists_every_filter_field_ok() -> Result<(), Box<dyn Error>> {
         .find("Display filter (-Y):")
         .ok_or("no filter section")?;
     let end = text.find("Keys (live view):").ok_or("no keys section")?;
-    let words: Vec<&str> = text[start..end].split_whitespace().collect();
+    let mut words: Vec<String> = Vec::new();
+    for word in text[start..end].split_whitespace() {
+        // `tcp.flags.syn  .ack` is short for `tcp.flags.syn  tcp.flags.ack`.
+        let prefix = words.last().and_then(|last| last.rsplit_once('.'));
+        words.push(match prefix {
+            Some((prefix, _)) if word.starts_with('.') => format!("{prefix}{word}"),
+            _ => word.to_string(),
+        });
+    }
 
     for field in FILTER_FIELDS {
-        assert!(words.contains(&field), "--help is missing field {field}");
+        assert!(
+            words.iter().any(|word| word == field),
+            "--help is missing field {field}"
+        );
     }
     Ok(())
 }

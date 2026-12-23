@@ -14,12 +14,15 @@ sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
 
 ## Features
 
-- **Live view.** The newest packet, its payload as text, and a scrolling
-  stream of TCP and UDP payloads, with client and server in different colours.
+- **Live view.** A packet list to browse, with every header field and a hex
+  dump of any packet, and a scrolling stream of TCP and UDP payloads, with client and server in different colours.
+- **TCP streams in order.** Out-of-order segments are put right, repeats are
+  dropped and missing bytes are marked.
 - **Follow a conversation.** Pick one connection, or every connection to a
   server, and see only its traffic.
 - **Display filters.** `ip.addr == 10.0.0.0/8 && tcp.port == 443`, with HTTP,
-  DNS and TLS fields such as `http.host`, `dns.qry.name` and `tls.sni`.
+  DNS and TLS fields such as `http.host`, `dns.qry.name` and `tls.sni`. Press
+  `/` to change the filter while capturing.
 - **Names behind encrypted traffic.** DNS lookups and the server name of each
   TLS connection are shown on the packet line, even when a ClientHello spans
   several TCP segments.
@@ -28,7 +31,8 @@ sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
 - **Keywords.** Credential-like words are highlighted wherever they appear,
   and the values of matching form fields are underlined. Add your own with
   `-k`, or a wordlist file with `-K`.
-- **Scriptable.** Piped into another program, yeyo prints one line per packet.
+- **Scriptable.** Piped into another program, yeyo prints one line per packet;
+  with `--json`, one JSON object.
 - **Files.** Read `.pcap` files with `-r`; save captures with `-w`.
 - **Safe with hostile traffic.** Every parser checks lengths before reading,
   malformed packets are reported instead of crashing yeyo, and payload text is
@@ -38,10 +42,10 @@ sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
 
 | Layer       | Protocols                                         |
 |-------------|---------------------------------------------------|
-| Link        | Ethernet (with VLAN tags), BSD loopback, raw IP   |
+| Link        | Ethernet (with VLAN tags), BSD loopback, raw IP, Linux `any` |
 | Network     | IPv4, IPv6 (with extension headers), ARP          |
 | Transport   | TCP, UDP, ICMP, ICMPv6                            |
-| Application | HTTP/1.x requests and responses, URL-encoded forms |
+| Application | HTTP/1.x requests and responses, URL-encoded forms, DNS, TLS server names |
 
 ## Platforms
 

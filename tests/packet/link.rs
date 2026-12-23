@@ -21,6 +21,12 @@ fn test_try_from_raw_ok() {
 }
 
 #[test]
+fn test_try_from_cooked_ok() {
+    assert_eq!(LinkType::try_from(113), Ok(LinkType::Cooked));
+    assert_eq!(LinkType::try_from(276), Ok(LinkType::Cooked2));
+}
+
+#[test]
 fn test_try_from_unknown_err() {
     assert_eq!(
         LinkType::try_from(147),

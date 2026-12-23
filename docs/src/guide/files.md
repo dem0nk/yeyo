@@ -41,7 +41,8 @@ The options that only make sense for a live interface (`-i`, `-s`, `-p` and
 `-B`) can't be combined with `-r`.
 
 In the live view, the status changes to `ended` when the whole file has been
-read. The view stays open so you can scroll, follow conversations and read;
+read. The view stays open so you can browse packets, change the filter, scroll and
+follow conversations;
 press `q` to quit.
 
 ## Re-filter a capture into a new file
@@ -88,7 +89,15 @@ yeyo -r capture.pcap -Y 'dns.flags.response == 0 || tls.sni' \
 When the reading program stops early, as `head` does, yeyo exits quietly.
 Capture statistics go to stderr, so they don't end up in your output file.
 
-The line format is described in [Output format](../reference/output.md).
+For anything more precise than text matching, `--json` prints one JSON object per
+packet, which tools such as [jq](https://jqlang.org) can read:
+
+```bash
+# every URL requested over plain HTTP
+yeyo -r capture.pcap --json -Y http.request.uri | jq -r '.http.host + .http.uri'
+```
+
+Both formats are described in [Output format](../reference/output.md).
 
 ## Compatibility
 
@@ -97,8 +106,9 @@ The line format is described in [Output format](../reference/output.md).
 | pcap (`.pcap`, `.cap`)  | Yes            | Yes             |
 | pcapng (`.pcapng`)      | Yes, when libpcap supports it (all release builds do) | No |
 
-yeyo understands these link layers: Ethernet (with VLAN tags), BSD loopback
-and raw IP. A file recorded on another link layer, such as Linux's `any`
-pseudo-interface or a Wi-Fi monitor-mode capture, is rejected with
+yeyo understands these link layers: Ethernet (with VLAN tags), BSD loopback,
+raw IP, and the "cooked" format of Linux's `any` pseudo-interface. A file
+recorded on another link layer, such as a Wi-Fi monitor-mode capture, is
+rejected with
 `unsupported link type`; see
 [Troubleshooting](../troubleshooting.md#unsupported-link-type-n).

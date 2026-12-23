@@ -1,11 +1,12 @@
 use super::{Expr, Field, Filter, Op, Value};
 use crate::dissect::{App, Data, dissect};
+use crate::packet::tcp::TcpFlags;
 use crate::packet::{Packet, Transport};
 use std::net::IpAddr;
 
 enum Got<'a> {
     Ip(IpAddr),
-    Num(u16),
+    Num(u32),
     Text(&'a str),
 }
 
@@ -65,9 +66,13 @@ fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>> {
     let packet = context.packet;
     let ip = packet.ip();
     let ports = |want_tcp: bool| match (&packet.transport, want_tcp) {
-        (Some(Transport::Tcp(tcp)), true) => Some((tcp.src_port, tcp.dst_port)),
-        (Some(Transport::Udp(udp)), false) => Some((udp.src_port, udp.dst_port)),
+        (Some(Transport::Tcp(tcp)), true) => Some((tcp.src_port.into(), tcp.dst_port.into())),
+        (Some(Transport::Udp(udp)), false) => Some((udp.src_port.into(), udp.dst_port.into())),
         _ => None,
+    };
+    let flag = |flag: TcpFlags| match &packet.transport {
+        Some(Transport::Tcp(tcp)) => vec![Got::Num(tcp.flags.contains(flag).into())],
+        _ => Vec::new(),
     };
     let app = context.app;
     let http = match app {
@@ -79,13 +84,20 @@ fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>> {
         _ => None,
     };
     match field {
+        // A length past u32 can't come from a capture; saturate rather than wrap.
+        Field::FrameLen => vec![Got::Num(u32::try_from(packet.wire_len).unwrap_or(u32::MAX))],
+        Field::TcpSyn => flag(TcpFlags::SYN),
+        Field::TcpAck => flag(TcpFlags::ACK),
+        Field::TcpFin => flag(TcpFlags::FIN),
+        Field::TcpReset => flag(TcpFlags::RST),
+        Field::TcpPush => flag(TcpFlags::PSH),
         Field::IpSrc => ip.map(|ip| Got::Ip(ip.src())).into_iter().collect(),
         Field::IpDst => ip.map(|ip| Got::Ip(ip.dst())).into_iter().collect(),
         Field::IpAddr => ip
             .map(|ip| vec![Got::Ip(ip.src()), Got::Ip(ip.dst())])
             .unwrap_or_default(),
         Field::IpProto => ip
-            .map(|ip| Got::Num(u16::from(ip.protocol())))
+            .map(|ip| Got::Num(ip.protocol().into()))
             .into_iter()
             .collect(),
         Field::TcpPort | Field::UdpPort => ports(field == Field::TcpPort)
@@ -100,16 +112,26 @@ fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>> {
             .into_iter()
             .collect(),
         Field::IcmpType => match &packet.transport {
-            Some(Transport::Icmp(icmp)) => vec![Got::Num(u16::from(icmp.kind))],
+            Some(Transport::Icmp(icmp)) => vec![Got::Num(icmp.kind.into())],
             _ => Vec::new(),
         },
         Field::Icmpv6Type => match &packet.transport {
-            Some(Transport::Icmpv6(icmp)) => vec![Got::Num(u16::from(icmp.kind))],
+            Some(Transport::Icmpv6(icmp)) => vec![Got::Num(icmp.kind.into())],
             _ => Vec::new(),
         },
         Field::HttpMethod => http
             .and_then(|http| http.method())
             .map(Got::Text)
+            .into_iter()
+            .collect(),
+        Field::HttpUri => http
+            .and_then(|http| http.path())
+            .map(Got::Text)
+            .into_iter()
+            .collect(),
+        Field::HttpCode => http
+            .and_then(|http| http.status())
+            .map(|status| Got::Num(status.into()))
             .into_iter()
             .collect(),
         Field::HttpHost => http
@@ -126,7 +148,7 @@ fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>> {
             })
             .unwrap_or_default(),
         Field::DnsResponse => dns
-            .map(|dns| Got::Num(u16::from(dns.response)))
+            .map(|dns| Got::Num(dns.response.into()))
             .into_iter()
             .collect(),
         Field::DnsA | Field::DnsAaaa => dns
@@ -174,14 +196,21 @@ fn test(field: Field, op: Op, want: &Value, got: &Got) -> bool {
         (Value::Net(net), Got::Ip(ip)) => net.contains(*ip),
         (Value::Num(want), Got::Num(got)) => match op {
             Op::Eq | Op::Ne => got == want,
+            Op::Contains => false,
             Op::Gt => got > want,
             Op::Lt => got < want,
             Op::Ge => got >= want,
             Op::Le => got <= want,
         },
-        // Host names are case-insensitive; methods are not.
-        (Value::Text(want), Got::Text(got)) if field.is_name() => got.eq_ignore_ascii_case(want),
-        (Value::Text(want), Got::Text(got)) => got == want,
+        // Host names are case-insensitive; methods and URIs are not.
+        (Value::Text(want), Got::Text(got)) => match (op, field.is_name()) {
+            (Op::Contains, true) => got
+                .to_ascii_lowercase()
+                .contains(&want.to_ascii_lowercase()),
+            (Op::Contains, false) => got.contains(want.as_str()),
+            (_, true) => got.eq_ignore_ascii_case(want),
+            (_, false) => got == want,
+        },
         _ => false,
     }
 }

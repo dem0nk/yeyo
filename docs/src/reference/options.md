@@ -21,6 +21,7 @@ and shows the live view.
 | [`--snaplen`](#-s---snaplen-bytes) | `-s` | BYTES   | 262144             |
 | [`--no-promiscuous-mode`](#-p---no-promiscuous-mode) | `-p` | | promiscuous on |
 | [`--buffer-size`](#-b---buffer-size-kib) | `-B` | KiB | the system's default |
+| [`--json`](#--json)              |       |         | text lines or the live view |
 | [`--list-interfaces`](#-d---list-interfaces) | `-D` |  |                  |
 | `--help`                         | `-h`  |         |                    |
 | `--version`                      | `-V`  |         |                    |
@@ -38,6 +39,9 @@ The interface to capture on, such as `en0`, `eth0` or, on Windows,
 Without `-i`, yeyo uses the first interface that is up, running, connected
 and not loopback. On Windows it also skips the internal "WAN Miniport"
 adapters. `yeyo -D` marks the one it will pick.
+
+On Linux, `-i any` captures on every interface at once. It has no promiscuous
+mode, so you only see traffic to and from this machine.
 
 ### `-r, --read <FILE>`
 
@@ -58,7 +62,7 @@ sees a packet. See [Capture filters](../guide/capture-filters.md).
 ### `-Y, --display-filter <EXPR>`
 
 A display filter in yeyo's language, such as `tcp.port == 443`, applied after
-parsing. Checked before capture starts. See
+parsing. Checked before capture starts. In the live view, `/` changes it. See
 [Display filters](../guide/display-filters.md).
 
 ### `-k, --keywords <LIST>`
@@ -105,6 +109,12 @@ exit report packets `dropped by kernel`, raise it:
 sudo yeyo -B 65536      # 64 MiB
 ```
 
+### `--json`
+
+Print one JSON object per packet, one per line, instead of text lines or the live
+view. It applies even when the output is a terminal. The fields are listed in
+[Output format](output.md#json).
+
 ### `-D, --list-interfaces`
 
 List capture interfaces with their descriptions and states, mark the default,
@@ -122,7 +132,7 @@ $ yeyo -D
 |-------------------------------|------------------------------------------------|
 | `-r` with `-i`, `-s`, `-p` or `-B` | Error: those only apply to live capture   |
 | `-D` with anything            | Error: `-D` lists and exits                    |
-| `-k` or `-K` when piped       | Checked, but has no effect: plain lines aren't highlighted |
+| `-k` or `-K` when piped or with `--json` | Checked, but has no effect: only the live view highlights |
 | `-r FILE -w FILE` (same file) | Error: yeyo won't overwrite its input          |
 | `-r` with `-w`                | Copies the packets that pass `-f` to a new file |
 
@@ -130,6 +140,7 @@ $ yeyo -D
 
 - **Terminal:** the [live view](../guide/live-view.md).
 - **Pipe or file:** one [line per packet](output.md).
+- **With `--json`:** one [JSON object per packet](output.md#json), wherever it goes.
 - **On exit:** capture statistics are printed to stderr.
 
 | Status | Meaning                                                    |

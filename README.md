@@ -23,24 +23,24 @@
 yeyo captures live traffic or reads a `.pcap` file, shows it in a full-screen
 terminal view, and narrows it down with display filters such as
 `ip.addr == 10.0.0.0/8 && tcp.port == 443`. Piped into another program, it
-prints one line per packet instead.
+prints one line per packet instead, or a JSON object with `--json`.
 
 ## Features
 
-- **Live view:** the newest packet, its payload as text, and a scrolling
-  stream of TCP and UDP payloads, with client and server in different colours.
+- **Live view:** a packet list to browse, with every header field and a hex
+  dump of any packet, and a scrolling stream of TCP and UDP payloads, with client and server in different colours.
 - **Follow a conversation:** isolate one connection, or every connection
-  between a client and a server.
-- **Display filters:** addresses, networks, ports, protocols and HTTP fields,
-  combined with `&&`, `||` and `!`.
+  between a client and a server, with TCP segments put back in order.
+- **Display filters:** addresses, networks, ports, protocols, and HTTP, DNS and
+  TLS fields, combined with `&&`, `||` and `!`. Press `/` to change the filter live.
 - **Capture filters:** standard BPF (`tcp port 80`), applied in the kernel.
 - **Keywords:** credential-like words are highlighted wherever they appear and
   the values of matching form fields underlined; add your own with `-k` or a
   wordlist file with `-K`.
-- **Files and pipes:** read and write pcap files; plain lines for `grep`,
-  `less` and scripts.
-- **Protocols:** Ethernet, VLAN, IPv4, IPv6, ARP, TCP, UDP, ICMP, ICMPv6 and
-  HTTP/1.x.
+- **Files and pipes:** read and write pcap files; plain lines for `grep`
+  and `less`, or `--json` for scripts.
+- **Protocols:** Ethernet, VLAN, IPv4, IPv6, ARP, TCP, UDP, ICMP, ICMPv6,
+  HTTP/1.x, DNS and TLS server names.
 - **Robust:** written in safe Rust; malformed packets are reported, never
   crash it, and payload text is cleaned before it reaches your terminal.
 
@@ -81,13 +81,15 @@ sudo yeyo -Y 'http.request.method == POST'       # only HTTP form posts
 sudo yeyo -w capture.pcap -Y 'udp.port == 53'    # save everything, show only DNS
 sudo yeyo -k pin,otp -K words.txt                # highlight more keywords
 yeyo -r capture.pcap | grep 'TCP \[S\]'          # new connections in a saved capture
+yeyo -r capture.pcap --json -Y http | jq .http   # HTTP messages as JSON
 ```
 
 Live capture needs root or capture permission; reading a file doesn't. See
 [Permissions](https://dem0nk.github.io/yeyo/getting-started/permissions.html)
 to capture without `sudo`.
 
-In the live view, press `f` to follow a conversation, `w` to list the
+In the live view, press `Tab` to browse packets, `Enter` for a packet's details,
+`/` to change the display filter, `f` to follow a conversation, `w` to list the
 keywords, `space` to pause, and `q` to quit. `yeyo --help` lists every option, filter field and key.
 
 ## Documentation

@@ -1,18 +1,22 @@
+use super::clock::Clock;
 use super::conversations::{Conversation, Conversations, Key, Target, protocol_name};
+use super::detail::Detail;
 use super::highlight::{Mark, marks};
+use super::history::{Entry, History};
 use super::keywords::Keywords;
+use super::packets::Packets;
 use super::picker::Picker;
+use super::prompt::{Outcome, Prompt};
 use super::stream::{Side, Stream};
-use super::summary::summary;
 use super::text::{printable, wrap_tagged};
 use super::theme::{self, panel};
 use super::wordlist::WordList;
-use crate::capture::Feed;
-use crate::dissect::{App, Dissector};
+use crate::capture::{Feed, Frame as CapturedFrame};
+use crate::dissect::{Chunk, Dissected, Dissector, Message, Piece};
 use crate::error::YeyoError;
 use crate::filter::Filter;
 use crate::packet::link::LinkType;
-use crate::packet::{Packet, Transport};
+use crate::packet::{Endpoints, Packet};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
@@ -27,14 +31,39 @@ use std::time::Duration;
 const TICK: Duration = Duration::from_millis(100);
 // Caps work between redraws so a flood can't freeze the screen or key handling.
 const MAX_FRAMES_PER_TICK: usize = 10_000;
-const KEYS: [(&str, &str); 6] = [
+// Rows of each box, borders included.
+const FILTER_HEIGHT: u16 = 4;
+const PAYLOAD_HEIGHT: u16 = 5;
+const FOOTER_HEIGHT: u16 = 1;
+const MIN_BOX_HEIGHT: u16 = 3;
+// The stream grows by this much before an unfocused packet list grows with it.
+const STREAM_FIRST_ROWS: u16 = 6;
+const KEYS: [(&str, &str); 9] = [
     ("q", "quit"),
     ("space", "pause"),
+    ("/", "filter"),
+    ("tab", "packets"),
+    ("enter", "details"),
     ("c", "clear"),
     ("f", "follow"),
     ("w", "keywords"),
     ("↑↓", "scroll"),
 ];
+const LIST_KEYS: [(&str, &str); 6] = [
+    ("↑↓", "select"),
+    ("enter", "details"),
+    ("End", "live"),
+    ("tab", "stream"),
+    ("/", "filter"),
+    ("esc", "back"),
+];
+const DETAIL_KEYS: [(&str, &str); 4] = [
+    ("↑↓", "scroll"),
+    ("←→", "packet"),
+    ("esc", "close"),
+    ("q", "quit"),
+];
+const PROMPT_KEYS: [(&str, &str); 3] = [("enter", "apply"), ("ctrl+u", "clear"), ("esc", "cancel")];
 const WORD_LIST_KEYS: [(&str, &str); 4] = [
     ("↑↓", "move"),
     ("PgUp PgDn", "page"),
@@ -79,15 +108,19 @@ struct Following {
     stream: Stream,
 }
 
-/// State of the live view: latest packet, streams, conversations and scrolling.
+/// State of the live view: packets, streams, conversations and scrolling.
 #[derive(Debug, Default)]
 pub struct View {
     capture_filter: Option<String>,
-    display_filter: Option<String>,
+    display_filter: Option<Filter>,
+    link_type: LinkType,
+    dissector: Dissector,
     keywords: Keywords,
-    latest: Option<Line<'static>>,
-    latest_key: Option<Key>,
-    payload: String,
+    clock: Clock,
+    history: History,
+    list: Packets,
+    detail: Option<Detail>,
+    prompt: Option<Prompt>,
     live: Stream,
     conversations: Conversations,
     mode: Mode,
@@ -96,23 +129,31 @@ pub struct View {
     // Set while drawing, which only borrows the view, and read by the scroll keys.
     page: Cell<usize>,
     max_top: Cell<usize>,
-    packets: u64,
+    /// Packets captured, and how many of them passed the display filter.
+    seen: u64,
+    matched: u64,
     ended: bool,
     paused: bool,
 }
 
 impl View {
-    /// A view that shows this capture filter in the filter bar.
-    pub fn new(capture_filter: Option<&str>) -> Self {
+    /// A view of frames with this link type.
+    pub fn new(link_type: LinkType) -> Self {
         Self {
-            capture_filter: capture_filter.map(one_line),
+            link_type,
             ..Self::default()
         }
     }
 
-    /// Also shows this display filter in the filter bar.
-    pub fn with_display_filter(mut self, expr: Option<&str>) -> Self {
-        self.display_filter = expr.map(one_line);
+    /// Shows this capture filter in the filter bar; it was already applied.
+    pub fn with_capture_filter(mut self, expr: Option<&str>) -> Self {
+        self.capture_filter = expr.map(one_line);
+        self
+    }
+
+    /// Only shows packets that match this display filter.
+    pub fn with_display_filter(mut self, filter: Option<Filter>) -> Self {
+        self.display_filter = filter;
         self
     }
 
@@ -122,58 +163,150 @@ impl View {
         self
     }
 
-    /// Shows a packet and records it into its conversation; ignored while paused.
+    /// Reads one captured frame, and shows it if it passes the display filter.
     ///
-    /// `app` is what was dissected from the packet; a DNS or TLS name is added to
-    /// its summary line.
-    pub fn packet(&mut self, len: u32, packet: &Packet<'_>, app: Option<&App<'_>>) {
-        self.packets += 1;
+    /// Every frame must be passed, in order, for TCP streams to be reassembled. While
+    /// paused, frames are only counted. A frame that can't be parsed is shown as an
+    /// error, or hidden when there is a filter.
+    pub fn frame(&mut self, frame: CapturedFrame) {
+        self.seen += 1;
+        self.clock.note(frame.time);
+        let parsed = super::parse(self.link_type, &frame);
+        let dissected = match &parsed {
+            Ok(packet) => self.dissector.dissect(packet),
+            Err(_) => Dissected::default(),
+        };
+        let fits = self.fits(&parsed, &dissected.message);
+        self.matched += u64::from(fits);
         if self.paused {
             return;
         }
-        let payload = printable(packet.payload);
-        let recorded = self.conversations.record(packet, len, &payload);
-        let key = recorded.map(|(key, _)| key);
-        // Only TCP/UDP belong in the stream; ping or ARP bytes would bury the conversation text.
-        if let Some((_, side)) = recorded {
-            self.live.push(Some(side), payload.clone());
-        }
-        if let Mode::Following(following) = &mut self.mode {
-            let (Some(key), Some(endpoints)) = (key, packet.endpoints()) else {
-                return;
-            };
-            if !following.target.matches(&key) {
-                return;
+        let mut key = None;
+        if let Ok(packet) = &parsed {
+            key = packet.endpoints().map(Key::new);
+            if fits {
+                self.record(packet, frame.len, &dissected.message, &dissected.chunks);
             }
-            let side = following.target.side(&endpoints);
-            following.stream.push(Some(side), payload.clone());
         }
-        let style = match packet.transport {
-            Some(Transport::Tcp(_)) => theme::TCP,
-            Some(Transport::Udp(_)) => theme::UDP,
-            _ if packet.arp().is_some() => theme::ARP,
-            _ => theme::OTHER,
-        };
-        self.latest = Some(Line::from(vec![
-            Span::styled(summary(packet, app), style),
-            Span::styled(format!(" len {len}"), theme::MUTED),
-        ]));
-        self.latest_key = key;
-        self.payload = payload;
+        let message = dissected.message;
+        let id = self.history.push(Entry {
+            number: self.seen,
+            frame,
+            message,
+            key,
+            fits,
+        });
+        if fits && self.is_followed(key) {
+            self.list.push(id);
+        }
+        self.list.drop_before(self.history.first());
     }
 
-    /// Shows a frame that couldn't be parsed; ignored while paused or following.
-    pub fn bad(&mut self, len: u32, err: &YeyoError) {
-        self.packets += 1;
-        if self.paused || matches!(self.mode, Mode::Following(_)) {
-            return;
+    fn fits(&self, parsed: &Result<Packet<'_>, YeyoError>, message: &Message) -> bool {
+        match (&self.display_filter, parsed) {
+            (None, _) => true,
+            (Some(filter), Ok(packet)) => filter.matches_app(packet, message.app(packet).as_ref()),
+            // A packet that couldn't be parsed can't match a filter.
+            (Some(_), Err(_)) => false,
         }
-        self.latest = Some(Line::from(vec![
-            Span::styled(format!("bad packet: {err}"), theme::BAD),
-            Span::styled(format!(", len {len}"), theme::MUTED),
-        ]));
-        self.latest_key = None;
-        self.payload.clear();
+    }
+
+    // Whether packets of this conversation are listed: all of them unless following.
+    fn is_followed(&self, key: Option<Key>) -> bool {
+        match &self.mode {
+            Mode::Following(following) => key.is_some_and(|key| following.target.matches(&key)),
+            Mode::Live | Mode::Picking(_) => true,
+        }
+    }
+
+    /// Adds a packet that passed the filter to its conversation and the streams.
+    fn record(&mut self, packet: &Packet<'_>, len: u32, message: &Message, chunks: &[Chunk<'_>]) {
+        self.conversations.record(packet, len);
+        // When only the finished message matches the filter, the packets that brought
+        // its start didn't, so their text comes with this one.
+        if let (Message::Joined { bytes, earlier }, Some(filter), Some(sender)) =
+            (message, &self.display_filter, packet.endpoints())
+            && !filter.matches_app(packet, None)
+        {
+            self.append(sender, printable(&bytes[..*earlier]));
+        }
+        for chunk in chunks {
+            self.chunk(chunk);
+        }
+    }
+
+    /// Replaces the display filter and shows the packets kept so far through it.
+    fn refilter(&mut self, filter: Option<Filter>) {
+        self.display_filter = filter;
+        self.conversations = Conversations::default();
+        self.live.clear();
+        if let Mode::Following(following) = &mut self.mode {
+            following.stream.clear();
+        }
+        self.scroll_top = None;
+        self.matched = 0;
+
+        let mut history = std::mem::take(&mut self.history);
+        // The view's own dissector goes on with the capture; this one replays its past.
+        let mut dissector = Dissector::new();
+        for entry in history.iter_mut() {
+            let parsed = super::parse(self.link_type, &entry.frame);
+            entry.fits = self.fits(&parsed, &entry.message);
+            let Ok(packet) = &parsed else {
+                continue;
+            };
+            let chunks = dissector.dissect(packet).chunks;
+            if entry.fits {
+                self.record(packet, entry.frame.len, &entry.message, &chunks);
+            }
+        }
+        if self.ended {
+            for chunk in &dissector.finish() {
+                self.chunk(chunk);
+            }
+        }
+        self.matched += history.iter().filter(|(_, entry)| entry.fits).count() as u64;
+        self.history = history;
+        self.relist();
+    }
+
+    /// Rebuilds the packet list after the filter or what is followed changed.
+    fn relist(&mut self) {
+        let ids = self
+            .history
+            .iter()
+            .filter(|(_, entry)| entry.fits && self.is_followed(entry.key))
+            .map(|(id, _)| id)
+            .collect();
+        self.list.replace(ids);
+    }
+
+    fn current(&self) -> Option<&Entry> {
+        self.list.current().and_then(|id| self.history.get(id))
+    }
+
+    fn chunk(&mut self, chunk: &Chunk<'_>) {
+        let text = match &chunk.piece {
+            Piece::Data(bytes) => printable(bytes),
+            Piece::Gap(len) => format!("\n[{len} bytes missing]\n"),
+        };
+        self.append(chunk.sender, text);
+    }
+
+    // Adds text to the sender's conversation and to the streams it belongs in.
+    fn append(&mut self, sender: Endpoints, text: String) {
+        // Late text can belong to a conversation the table has already dropped.
+        let side = self
+            .conversations
+            .append(sender, &text)
+            .map(|(_, side)| side);
+        if let Mode::Following(following) = &mut self.mode
+            && following.target.matches(&Key::new(sender))
+        {
+            let side = following.target.side(&sender);
+            following.stream.push(Some(side), text.clone());
+        }
+        self.live.push(side, text);
     }
 
     /// Text of the stream box as shown now: live or followed.
@@ -181,9 +314,18 @@ impl View {
         self.shown_stream().text()
     }
 
-    /// Marks the capture as ended.
+    /// Marks the capture as ended and shows stream text that was waiting for more.
     pub fn end(&mut self) {
+        if self.ended {
+            return;
+        }
         self.ended = true;
+        let chunks = self.dissector.finish();
+        if !self.paused {
+            for chunk in &chunks {
+                self.chunk(chunk);
+            }
+        }
     }
 
     /// Handles a key press.
@@ -194,6 +336,20 @@ impl View {
         }
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             return Flow::Quit;
+        }
+        if let Some(prompt) = &mut self.prompt {
+            match prompt.key(key) {
+                Outcome::Editing => {}
+                Outcome::Cancelled => self.prompt = None,
+                Outcome::Applied(filter) => {
+                    self.prompt = None;
+                    self.refilter(filter);
+                }
+            }
+            return Flow::Continue;
+        }
+        if self.detail.is_some() {
+            return self.detail_key(key.code);
         }
         if let Some(list) = &mut self.word_list {
             let count = self.keywords.len();
@@ -223,11 +379,22 @@ impl View {
             return Flow::Continue;
         }
         match key.code {
+            KeyCode::Esc if self.list.focused || self.list.selected().is_some() => {
+                self.list.focused = false;
+                self.list.go_live();
+            }
             KeyCode::Char('q') | KeyCode::Esc => return Flow::Quit,
+            KeyCode::Char('/') => self.prompt = Some(Prompt::open(self.display_filter.as_ref())),
+            KeyCode::Tab => self.list.focused = !self.list.focused,
+            KeyCode::Enter if self.list.hold().is_some() => {
+                self.list.focused = true;
+                self.detail = Some(Detail::default());
+            }
             KeyCode::Char(' ') => self.paused = !self.paused,
             KeyCode::Char('w') => self.word_list = Some(WordList::default()),
             KeyCode::Char('c') => self.clear_stream(),
             KeyCode::Char('f') => self.toggle_follow(),
+            code if self.list.focused => self.list_key(code),
             KeyCode::Up | KeyCode::Char('k') => self.scroll_up(1),
             KeyCode::Down | KeyCode::Char('j') => self.scroll_down(1),
             KeyCode::PageUp => self.scroll_up(self.page.get()),
@@ -239,27 +406,64 @@ impl View {
         Flow::Continue
     }
 
+    fn list_key(&mut self, code: KeyCode) {
+        let page = self.list.page();
+        match code {
+            KeyCode::Up | KeyCode::Char('k') => self.list.up(1),
+            KeyCode::Down | KeyCode::Char('j') => self.list.down(1),
+            KeyCode::PageUp => self.list.up(page),
+            KeyCode::PageDown => self.list.down(page),
+            KeyCode::Home | KeyCode::Char('g') => self.list.first(),
+            KeyCode::End | KeyCode::Char('G') => self.list.go_live(),
+            _ => {}
+        }
+    }
+
+    fn detail_key(&mut self, code: KeyCode) -> Flow {
+        let Some(detail) = &mut self.detail else {
+            return Flow::Continue;
+        };
+        match code {
+            KeyCode::Char('q') => return Flow::Quit,
+            KeyCode::Esc | KeyCode::Enter => self.detail = None,
+            KeyCode::Up | KeyCode::Char('k') => detail.up(1),
+            KeyCode::Down | KeyCode::Char('j') => detail.down(1),
+            KeyCode::PageUp => detail.up(detail.page()),
+            KeyCode::PageDown => detail.down(detail.page()),
+            KeyCode::Home | KeyCode::Char('g') => detail.up(usize::MAX),
+            KeyCode::End | KeyCode::Char('G') => detail.down(usize::MAX),
+            KeyCode::Left | KeyCode::Char('h') => {
+                self.list.up(1);
+                self.detail = Some(Detail::default());
+            }
+            KeyCode::Right | KeyCode::Char('l') => {
+                self.list.next();
+                self.detail = Some(Detail::default());
+            }
+            _ => {}
+        }
+        Flow::Continue
+    }
+
     /// Draws the whole view into `frame`.
     pub fn draw(&self, frame: &mut Frame) {
-        let [filter, packet, payload, stream, footer] = Layout::vertical([
-            Constraint::Length(4),
-            Constraint::Length(3),
-            Constraint::Length(5),
-            Constraint::Min(3),
-            Constraint::Length(1),
+        let [filter, packets, payload, stream, footer] = Layout::vertical([
+            Constraint::Length(FILTER_HEIGHT),
+            Constraint::Length(self.list_height(frame.area().height)),
+            Constraint::Length(PAYLOAD_HEIGHT),
+            Constraint::Min(MIN_BOX_HEIGHT),
+            Constraint::Length(FOOTER_HEIGHT),
         ])
         .areas(frame.area());
 
         self.draw_filter(frame, filter);
-        let latest = match &self.latest {
-            Some(line) => line.clone(),
-            None => Line::styled("waiting for packets...", theme::MUTED),
-        };
-        frame.render_widget(Paragraph::new(latest).block(panel("packet")), packet);
+        self.list
+            .draw(frame, packets, &self.history, self.link_type, &self.clock);
         let block = panel("payload");
         let inner = block.inner(payload);
+        let text = self.payload_text(inner);
         let rows = wrap_tagged(
-            &marked(&[(None, &self.payload)], &self.keywords),
+            &marked(&[(None, &text)], &self.keywords),
             usize::from(inner.width),
         );
         let shown: Vec<Line> = rows
@@ -283,9 +487,54 @@ impl View {
         if let Some(list) = &self.word_list {
             list.draw(frame, &self.keywords);
         }
+        if let Some(detail) = &self.detail {
+            let [area, _] =
+                Layout::vertical([Constraint::Min(0), Constraint::Length(FOOTER_HEIGHT)])
+                    .areas(frame.area());
+            detail.draw(frame, area, self.current(), self.link_type, &self.clock);
+        }
+    }
+
+    // The list and the stream share the rows the other boxes leave; the focused one
+    // gets more.
+    fn list_height(&self, screen: u16) -> u16 {
+        let fixed = FILTER_HEIGHT + PAYLOAD_HEIGHT + FOOTER_HEIGHT;
+        let spare = screen.saturating_sub(fixed + 2 * MIN_BOX_HEIGHT);
+        MIN_BOX_HEIGHT
+            + if self.list.focused {
+                spare
+            } else {
+                spare.saturating_sub(STREAM_FIRST_ROWS) / 2
+            }
+    }
+
+    // The start of the current packet's payload, as much as could fit in `area`.
+    fn payload_text(&self, area: Rect) -> String {
+        let Some(entry) = self.current() else {
+            return String::new();
+        };
+        let Ok(packet) = super::parse(self.link_type, &entry.frame) else {
+            return String::new();
+        };
+        // One character takes at most four bytes.
+        let most = usize::from(area.width) * usize::from(area.height) * 4;
+        printable(&packet.payload[..packet.payload.len().min(most)])
     }
 
     fn draw_filter(&self, frame: &mut Frame, area: Rect) {
+        if let Some(prompt) = &self.prompt {
+            let block = panel("filter").border_style(theme::FOCUS);
+            let inner = block.inner(area);
+            let (lines, column) = prompt.lines(usize::from(inner.width));
+            frame.render_widget(Paragraph::new(lines).block(block), area);
+            if let Ok(column) = u16::try_from(column)
+                && column < inner.width
+                && inner.height > 0
+            {
+                frame.set_cursor_position((inner.x + column, inner.y));
+            }
+            return;
+        }
         let filter = Paragraph::new(self.filter_lines()).block(panel("filter"));
         if area.width < MIN_WIDTH_FOR_KEYWORDS {
             frame.render_widget(filter, area);
@@ -320,8 +569,11 @@ impl View {
     fn keys_line(&self) -> Line<'static> {
         let mut spans = vec![Span::raw(" ")];
         let keys: &[(&str, &str)] = match self.mode {
+            _ if self.prompt.is_some() => &PROMPT_KEYS,
+            _ if self.detail.is_some() => &DETAIL_KEYS,
             _ if self.word_list.is_some() => &WORD_LIST_KEYS,
             Mode::Picking(_) => &PICKER_KEYS,
+            _ if self.list.focused => &LIST_KEYS,
             _ => &KEYS,
         };
         for (key, label) in keys {
@@ -332,9 +584,10 @@ impl View {
     }
 
     fn status_line(&self) -> Line<'static> {
-        let count = match self.packets {
-            1 => "1 packet".to_string(),
-            n => format!("{n} packets"),
+        let count = match (self.seen, &self.display_filter) {
+            (seen, Some(_)) => format!("{} of {seen} packets", self.matched),
+            (1, None) => "1 packet".to_string(),
+            (seen, None) => format!("{seen} packets"),
         };
         let (state, style) = if self.ended {
             ("ended", theme::ENDED)
@@ -359,7 +612,7 @@ impl View {
         spans.push(Span::styled("  │  ", theme::BORDER));
         spans.push(Span::styled("display ", theme::HINT));
         spans.push(match &self.display_filter {
-            Some(expr) => Span::styled(expr.clone(), theme::FILTER),
+            Some(filter) => Span::styled(one_line(filter.text()), theme::FILTER),
             None => Span::styled("none", theme::MUTED),
         });
         vec![Line::from(spans), Line::from(self.follow_spans())]
@@ -463,8 +716,12 @@ impl View {
         self.scroll_top = None;
         self.mode = match self.mode {
             Mode::Following(_) => Mode::Live,
-            _ => Mode::Picking(Picker::open(&self.conversations, self.latest_key)),
+            _ => {
+                let key = self.current().and_then(|entry| entry.key);
+                Mode::Picking(Picker::open(&self.conversations, key))
+            }
         };
+        self.relist();
     }
 
     fn follow_selected(&mut self, target: fn(Key, &Conversation) -> Target) {
@@ -487,6 +744,9 @@ impl View {
         }
         self.mode = Mode::Following(Following { target, stream });
         self.scroll_top = None;
+        self.list.focused = false;
+        self.list.go_live();
+        self.relist();
     }
 }
 
@@ -610,7 +870,7 @@ pub fn show_tui(
     feed: &Feed,
     link_type: LinkType,
     capture_filter: Option<&str>,
-    display_filter: Option<&Filter>,
+    display_filter: Option<Filter>,
     keywords: Keywords,
 ) -> Result<(), YeyoError> {
     let mut terminal = match ratatui::try_init() {
@@ -620,67 +880,48 @@ pub fn show_tui(
             return Err(output(e));
         }
     };
-    let view = View::new(capture_filter)
-        .with_display_filter(display_filter.map(Filter::text))
+    let view = View::new(link_type)
+        .with_capture_filter(capture_filter)
+        .with_display_filter(display_filter)
         .with_keywords(keywords);
-    let shown = run(&mut terminal, feed, link_type, display_filter, view);
+    let shown = run(&mut terminal, feed, view);
     // Restore the terminal even when the loop failed, then report the first error.
     let restored = ratatui::try_restore().map_err(output);
     shown?;
     restored
 }
 
-fn run(
-    terminal: &mut DefaultTerminal,
-    feed: &Feed,
-    link_type: LinkType,
-    filter: Option<&Filter>,
-    mut view: View,
-) -> Result<(), YeyoError> {
-    let mut dissector = Dissector::new();
+fn run(terminal: &mut DefaultTerminal, feed: &Feed, mut view: View) -> Result<(), YeyoError> {
     loop {
-        drain(feed, link_type, filter, &mut dissector, &mut view);
+        let more = drain(feed, &mut view);
         terminal.draw(|frame| view.draw(frame)).map_err(output)?;
-        if event::poll(TICK).map_err(output)?
-            && let Event::Key(key) = event::read().map_err(output)?
-            && view.key(key) == Flow::Quit
-        {
-            return Ok(());
+        // With packets still waiting, only check for keys.
+        let mut wait = if more { Duration::ZERO } else { TICK };
+        // Take every key that is ready, so typing and pasting don't wait for redraws.
+        while event::poll(wait).map_err(output)? {
+            if let Event::Key(key) = event::read().map_err(output)?
+                && view.key(key) == Flow::Quit
+            {
+                return Ok(());
+            }
+            wait = Duration::ZERO;
         }
     }
 }
 
-fn drain(
-    feed: &Feed,
-    link_type: LinkType,
-    filter: Option<&Filter>,
-    dissector: &mut Dissector,
-    view: &mut View,
-) {
+/// Shows the frames that are ready, up to a cap; true if it stopped at the cap.
+fn drain(feed: &Feed, view: &mut View) -> bool {
     for _ in 0..MAX_FRAMES_PER_TICK {
         match feed.try_recv() {
-            Ok(frame) => {
-                let parsed = super::parse(link_type, &frame);
-                // Every packet goes through the dissector, shown or not, so hellos
-                // split across segments are joined.
-                let app = parsed
-                    .as_ref()
-                    .ok()
-                    .and_then(|packet| dissector.dissect(packet));
-                match (parsed, filter) {
-                    (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => {}
-                    (Ok(packet), _) => view.packet(frame.len, &packet, app.as_ref()),
-                    (Err(_), Some(_)) => {}
-                    (Err(e), None) => view.bad(frame.len, &e),
-                }
-            }
-            Err(TryRecvError::Empty) => return,
+            Ok(frame) => view.frame(frame),
+            Err(TryRecvError::Empty) => return false,
             Err(TryRecvError::Disconnected) => {
                 view.end();
-                return;
+                return false;
             }
         }
     }
+    true
 }
 
 fn output(e: io::Error) -> YeyoError {

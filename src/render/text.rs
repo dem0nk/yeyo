@@ -84,7 +84,7 @@ pub fn wrap_tagged<T: Copy + PartialEq>(
 
 // Control and bidi-override characters let payloads rewrite the terminal or disguise
 // text (CVE-2021-42574), so they are shown as dots.
-fn is_hidden(c: char) -> bool {
+pub(super) fn is_hidden(c: char) -> bool {
     c.is_control()
         || c == char::REPLACEMENT_CHARACTER
         || matches!(

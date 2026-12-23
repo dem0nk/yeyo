@@ -22,7 +22,11 @@ fn record(
     text: &str,
 ) -> Result<Option<(Key, Side)>, Box<dyn Error>> {
     let packet = Packet::parse(LinkType::Raw, bytes)?;
-    Ok(table.record(&packet, 100, text))
+    let recorded = table.record(&packet, 100);
+    if let Some(sender) = packet.endpoints() {
+        assert_eq!(table.append(sender, text), recorded);
+    }
+    Ok(recorded)
 }
 
 fn key_of(protocol: u8, src: ([u8; 4], u16), dst: ([u8; 4], u16)) -> Key {
@@ -128,7 +132,7 @@ fn test_record_without_ports_none_ok() -> Result<(), Box<dyn Error>> {
     let arp = common::ethernet(0x0806, &common::arp(1, [10, 0, 0, 1], [10, 0, 0, 2]));
 
     let from_icmp = record(&mut table, &icmp, "")?;
-    let from_arp = table.record(&Packet::parse(LinkType::Ethernet, &arp)?, 42, "");
+    let from_arp = table.record(&Packet::parse(LinkType::Ethernet, &arp)?, 42);
 
     assert_eq!(from_icmp, None);
     assert_eq!(from_arp, None);

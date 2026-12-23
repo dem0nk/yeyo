@@ -1,3 +1,5 @@
+use super::head::Scan;
+
 /// Request methods recognized at the start of an HTTP/1.x request.
 pub const METHODS: [&str; 9] = [
     "GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS", "PATCH", "CONNECT", "TRACE",
@@ -17,10 +19,10 @@ pub struct Header<'a> {
     pub value: &'a str,
 }
 
-/// An HTTP/1.x message read from a single packet's payload.
+/// The start of an HTTP/1.x message: its headers and the body bytes seen with them.
 ///
-/// It borrows from the payload. There is no TCP reassembly, so headers or a body
-/// that continue in later packets are cut off.
+/// It borrows from the bytes it was read from, which may end inside the headers or
+/// the body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Http<'a> {
     /// A request such as `GET /index.html HTTP/1.1`.
@@ -33,7 +35,7 @@ pub enum Http<'a> {
         version: &'a str,
         /// Headers in order, at most 64; malformed lines are skipped.
         headers: Vec<Header<'a>>,
-        /// Bytes after the blank line, as far as this packet goes.
+        /// Bytes after the blank line, as far as they were given.
         body: &'a [u8],
     },
     /// A response such as `HTTP/1.1 200 OK`.
@@ -46,7 +48,7 @@ pub enum Http<'a> {
         reason: &'a str,
         /// Headers in order, at most 64; malformed lines are skipped.
         headers: Vec<Header<'a>>,
-        /// Bytes after the blank line, as far as this packet goes.
+        /// Bytes after the blank line, as far as they were given.
         body: &'a [u8],
     },
 }
@@ -137,6 +139,22 @@ impl<'a> Http<'a> {
         }
     }
 
+    /// The request target, including any query string; `None` for a response.
+    pub fn path(&self) -> Option<&'a str> {
+        match self {
+            Http::Request { path, .. } => Some(path),
+            Http::Response { .. } => None,
+        }
+    }
+
+    /// The status code; `None` for a request.
+    pub fn status(&self) -> Option<u16> {
+        match self {
+            Http::Request { .. } => None,
+            Http::Response { status, .. } => Some(*status),
+        }
+    }
+
     /// All parsed headers, in order.
     pub fn headers(&self) -> &[Header<'a>] {
         match self {
@@ -144,7 +162,7 @@ impl<'a> Http<'a> {
         }
     }
 
-    /// The body bytes captured in this packet.
+    /// The body bytes that came with the headers.
     pub fn body(&self) -> &'a [u8] {
         match self {
             Http::Request { body, .. } | Http::Response { body, .. } => body,
@@ -168,6 +186,46 @@ impl<'a> Http<'a> {
     pub fn content_type(&self) -> Option<&'a str> {
         self.header("Content-Type")
     }
+}
+
+/// Whether `stream` starts with an HTTP/1.x message, and has all its headers.
+pub(super) fn scan(stream: &[u8]) -> Scan<()> {
+    let Some((first, mut rest)) = next_line(stream) else {
+        return if could_start(stream) {
+            Scan::More
+        } else {
+            Scan::Not
+        };
+    };
+    if std::str::from_utf8(first)
+        .ok()
+        .and_then(start_line)
+        .is_none()
+    {
+        return Scan::Not;
+    }
+    while let Some((line, after)) = next_line(rest) {
+        if line.is_empty() {
+            return Scan::Done(());
+        }
+        if std::str::from_utf8(line).is_err() {
+            return Scan::Not;
+        }
+        rest = after;
+    }
+    Scan::More
+}
+
+// Whether a first line that isn't complete yet begins like a request or a response.
+fn could_start(line: &[u8]) -> bool {
+    let begins = |word: &[u8]| {
+        let shared = word.len().min(line.len());
+        line[..shared] == word[..shared]
+    };
+    begins(VERSION_PREFIX.as_bytes())
+        || METHODS.iter().any(|method| {
+            begins(method.as_bytes()) && line.get(method.len()).is_none_or(|&byte| byte == b' ')
+        })
 }
 
 // A line without a trailing newline was cut off by the segment boundary, so it is

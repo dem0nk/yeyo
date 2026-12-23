@@ -10,7 +10,8 @@
 //! - [`capture`]: libpcap handles for live interfaces and savefiles, run on a
 //!   worker thread.
 //! - [`packet`]: raw bytes into typed link, network and transport headers.
-//! - [`dissect`]: application payloads (HTTP/1.x, urlencoded forms).
+//! - [`dissect`]: application payloads (HTTP/1.x, urlencoded forms, DNS,
+//!   TLS server names), with TCP streams put back in order.
 //! - [`filter`]: the `-Y` display-filter language.
 //! - [`render`]: the live view and the plain line output.
 //! - [`error`]: [`YeyoError`](error::YeyoError), shared by every stage.

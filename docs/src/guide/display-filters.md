@@ -11,6 +11,9 @@ Unlike a [capture filter](capture-filters.md), a display filter runs inside
 yeyo, after each packet has been parsed. It's slower, but it can match on
 anything yeyo understands, including HTTP methods and hostnames.
 
+In the live view you can change it at any time: press `/`, edit, and press
+`Enter`.
+
 Every field and operator is listed in the
 [field reference](../reference/filter-fields.md). This page explains how
 expressions are built and how they match.
@@ -63,6 +66,12 @@ means `udp || (tcp && tcp.port == 80)`. When in doubt, add parentheses.
 | Protocol  | `icmp`, `tcp`, `udp` or `icmpv6`, for `ip.proto` | `ip.proto == udp`         |
 | Text      | A bare word, or a `"quoted string"`          | `http.host == example.com`    |
 
+To match part of a text field, use `contains` instead of `==`:
+
+```
+http.request.uri contains "/api/"
+```
+
 In quoted strings, write `\"` for a quote and `\\` for a backslash.
 
 ## How matching works
@@ -114,13 +123,18 @@ payload:
 http.request.method == POST && http.host == example.com
 ```
 
-yeyo reads HTTP from one packet at a time; it doesn't reassemble TCP streams.
-A request whose first line and headers fit in a single packet, which is the
-usual case, matches. The packets that carry the rest of a large request
-don't.
+When a request's headers are split across TCP segments, yeyo joins them. The
+packet that completes the headers matches, whichever order the segments came in
+and however often they were repeated. If the headers never complete, because the
+connection closed or bytes are missing from the capture, the packet that shows it
+matches on the headers that did arrive. The packets that carry the rest of a
+large body don't match.
 
-Methods are case-sensitive (`POST`, not `post`), as in HTTP itself. Hosts are
-compared case-insensitively.
+`http.request.uri` is the path with its query string, and `http.response.code`
+the status of a response, so `http.response.code >= 400` finds errors.
+
+Methods and URIs are case-sensitive (`POST`, not `post`), as in HTTP itself.
+Hosts are compared case-insensitively.
 
 Only unencrypted HTTP can match. HTTPS hides these fields.
 
@@ -148,9 +162,10 @@ dns.a == 142.250.1.1
 ```
 
 A ClientHello can be larger than one TCP segment; current browsers' usually
-are, because of the post-quantum keys they include. yeyo joins the segments, so `tls.sni` matches the
-packet that completes the server name. It keeps the start of at most 256
-connections at once, so very busy captures may still miss a few.
+are, because of the post-quantum keys they include. yeyo joins the segments,
+so `tls.sni` matches the packet that completes the server name. It tracks at
+most 1024 stream directions at once, so very busy captures may still miss a
+few.
 
 HTTP/3 uses QUIC over UDP, which encrypts even its first packet, so its server
 name can't be read. The DNS lookup before it usually gives the name away.
@@ -183,6 +198,9 @@ deep.
 | Form submissions to one site                 | `http.request.method == POST && http.host == example.com`    |
 | Pings (echo request and reply)               | `icmp.type == 8 \|\| icmp.type == 0`                         |
 | IPv6 neighbour discovery                     | `icmpv6.type >= 133 && icmpv6.type <= 137`                   |
+| New connections                              | `tcp.flags.syn == 1 && tcp.flags.ack == 0`                   |
+| Failed web requests                          | `http.response.code >= 400`                                  |
+| Every subdomain of a site                    | `tls.sni contains .example.com`                              |
 | Connections to high ports                    | `tcp.dstport > 1023`                                         |
 | Everything except SSH and ARP                | `!(tcp.port == 22) && !arp`                                  |
 | DNS or HTTP, without one noisy host          | `(udp.port == 53 \|\| tcp.port == 80) && !(ip.src == 10.0.0.1)` |

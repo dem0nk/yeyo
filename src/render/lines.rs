@@ -1,3 +1,5 @@
+use super::clock::Clock;
+use super::json::{Json, Meta};
 use super::summary::summary;
 use crate::capture::Feed;
 use crate::dissect::{App, Dissector};
@@ -6,18 +8,21 @@ use crate::filter::Filter;
 use crate::packet::Packet;
 use crate::packet::link::LinkType;
 use std::io::{self, ErrorKind, Write};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 /// Writes one summary line per packet, timed in seconds since the first timed packet.
 pub struct Lines<W> {
     out: W,
-    start: Option<SystemTime>,
+    clock: Clock,
 }
 
 impl<W: Write> Lines<W> {
     /// Writes lines to `out`.
     pub fn new(out: W) -> Self {
-        Lines { out, start: None }
+        Lines {
+            out,
+            clock: Clock::default(),
+        }
     }
 
     /// Writes one packet's line: time, summary and wire length.
@@ -50,17 +55,23 @@ impl<W: Write> Lines<W> {
     }
 
     fn elapsed(&mut self, time: Option<SystemTime>) -> String {
-        let time = match time {
-            Some(time) => time,
-            None => return "?".to_string(),
-        };
-        let start = *self.start.get_or_insert(time);
-        match time.duration_since(start) {
-            Ok(ahead) => seconds(ahead),
-            // Savefiles can hold out-of-order timestamps.
-            Err(behind) => format!("-{}", seconds(behind.duration())),
-        }
+        self.clock.note(time);
+        self.clock.since_start(time)
     }
+}
+
+/// How [`print_lines`] writes packets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// A summary for people; see [`Lines`].
+    Text,
+    /// An object for programs; see [`Json`].
+    Json,
+}
+
+enum Writer<W> {
+    Text(Lines<W>),
+    Json(Json<W>),
 }
 
 /// Prints a line for each frame from `feed` to stdout until the capture ends.
@@ -75,23 +86,45 @@ pub fn print_lines(
     feed: &Feed,
     link_type: LinkType,
     filter: Option<&Filter>,
+    format: Format,
 ) -> Result<(), YeyoError> {
-    let mut lines = Lines::new(io::stdout().lock());
+    let out = io::stdout().lock();
+    let mut writer = match format {
+        Format::Text => Writer::Text(Lines::new(out)),
+        Format::Json => Writer::Json(Json::new(out)),
+    };
     let mut dissector = Dissector::new();
+    let mut number = 0;
     while let Some(frame) = feed.recv() {
-        let parsed = super::parse(link_type, &frame);
-        // Every packet goes through the dissector, shown or not, so hellos split
-        // across segments are joined.
-        let app = parsed
-            .as_ref()
-            .ok()
-            .and_then(|packet| dissector.dissect(packet));
-        let written = match (parsed, filter) {
-            (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => continue,
-            (Ok(packet), _) => lines.packet(frame.time, frame.len, &packet, app.as_ref()),
+        number += 1;
+        let meta = Meta {
+            number,
+            time: frame.time,
+            len: frame.len,
+            captured: frame.data.len(),
+        };
+        let written = match super::parse(link_type, &frame) {
+            Ok(packet) => {
+                // Every packet goes through the dissector, shown or not, so messages
+                // split across segments are joined.
+                let message = dissector.dissect(&packet).message;
+                let app = message.app(&packet);
+                if filter.is_some_and(|filter| !filter.matches_app(&packet, app.as_ref())) {
+                    continue;
+                }
+                match &mut writer {
+                    Writer::Text(lines) => {
+                        lines.packet(frame.time, frame.len, &packet, app.as_ref())
+                    }
+                    Writer::Json(json) => json.packet(&meta, &packet, app.as_ref()),
+                }
+            }
             // A packet that couldn't be parsed can't match a filter.
-            (Err(_), Some(_)) => continue,
-            (Err(e), None) => lines.bad(frame.time, frame.len, &e),
+            Err(_) if filter.is_some() => continue,
+            Err(e) => match &mut writer {
+                Writer::Text(lines) => lines.bad(frame.time, frame.len, &e),
+                Writer::Json(json) => json.bad(&meta, &e),
+            },
         };
         match written {
             Ok(()) => {}
@@ -101,8 +134,4 @@ pub fn print_lines(
         }
     }
     Ok(())
-}
-
-fn seconds(d: Duration) -> String {
-    format!("{}.{:06}", d.as_secs(), d.subsec_micros())
 }

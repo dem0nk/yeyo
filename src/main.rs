@@ -6,7 +6,7 @@ use yeyo::capture::{self, Capture, MAX_SNAPLEN, Options};
 use yeyo::error::YeyoError;
 use yeyo::filter::Filter;
 use yeyo::packet::link::LinkType;
-use yeyo::render::{self, Keywords};
+use yeyo::render::{self, Format, Keywords};
 
 const SHORT_HELP: &str = "\
 Examples:
@@ -23,9 +23,11 @@ Examples:
   yeyo -r dns.pcap -Y 'ip.addr == 10.0.0.0/8' | less
   yeyo -r app.pcap -Y 'dns.flags.response == 0 || tls.sni'
                                        every host looked up or connected to
+  yeyo -r app.pcap --json -Y http | jq -r .http.uri
 
 Output:
   A terminal gets the live view; a pipe or file gets one line per packet.
+  With --json each line is a JSON object, whatever the output is.
   DNS queries and TLS ClientHellos end with the name, then the length.
   Capture statistics are printed to stderr on exit.
 
@@ -33,26 +35,34 @@ Display filter (-Y):
   presence  ip  tcp  udp  icmp  icmpv6  arp  http  dns  tls
   address   ip.src  ip.dst  ip.addr  dns.a  dns.aaaa   == !=
             an IP or a network: 10.0.0.5, fd00::/8
-  number    ip.proto  tcp.port  tcp.srcport  tcp.dstport
+  number    frame.len  ip.proto
+            tcp.port  tcp.srcport  tcp.dstport
+            tcp.flags.syn  .ack  .fin  .reset  .push  (0 or 1)
             udp.port  udp.srcport  udp.dstport
-            icmp.type  icmpv6.type  dns.flags.response
+            icmp.type  icmpv6.type
+            http.response.code  dns.flags.response
                                                        == != > < >= <=
-  text      http.request.method  http.host             == !=
+  text      http.request.method  http.request.uri      == != contains
+            http.host
             dns.qry.name  tls.sni
             a word or a \"quoted string\"
   combine   &&  ||  !  ( )     or the words: and  or  not
 
   A field the packet doesn't have never matches. ip.addr, tcp.port and
   udp.port check both sides: == matches either, != requires neither.
-  Host names (http.host, dns.qry.name, tls.sni) ignore case. tls.sni is
-  found even when a ClientHello is split across TCP segments.
+  Host names (http.host, dns.qry.name, tls.sni) ignore case. Messages
+  split across TCP segments are joined and match on the last one.
 
 Keys (live view):
   q  Esc  Ctrl+C   quit                space   pause
   c                clear the stream    f       follow a conversation
+  /                edit the filter     Tab     packet list or stream
+  Enter            packet details
   ↑↓  j k          scroll              PgUp PgDn  page
   Home  g          oldest              End  G     back to live
   w                list keywords
+  Scroll keys move the selection while the packet list has the focus.
+  In the details, ← and → step through packets.
   In the picker: Enter follows one connection, s follows the server.
 
 Keywords (live view):
@@ -77,7 +87,7 @@ struct Args {
     /// Interface to capture on (e.g. en0)
     ///
     /// Defaults to the first interface that is up and connected;
-    /// -D shows which one that is.
+    /// -D shows which one that is. On Linux, "any" captures on all of them.
     #[arg(short, long, value_name = "NAME", verbatim_doc_comment)]
     interface: Option<String>,
     /// Read packets from a .pcap file
@@ -181,6 +191,12 @@ struct Args {
         verbatim_doc_comment
     )]
     buffer_size: Option<u32>,
+    /// Print one JSON object per packet
+    ///
+    /// For scripts and tools such as jq. Used even when the output is a
+    /// terminal, instead of the live view.
+    #[arg(long, verbatim_doc_comment)]
+    json: bool,
     /// List capture interfaces and exit
     ///
     /// The interface yeyo picks when -i is not given is marked (default).
@@ -190,6 +206,7 @@ struct Args {
         conflicts_with_all = [
             "interface", "read", "write", "capture_filter", "display_filter",
             "keywords", "keywords_file", "snaplen", "no_promisc", "buffer_size",
+            "json",
         ],
         verbatim_doc_comment
     )]
@@ -257,16 +274,21 @@ fn run(args: &Args) -> Result<(), YeyoError> {
     }
 
     let feed = cap.spawn();
-    let shown = if io::stdout().is_terminal() {
+    let shown = if io::stdout().is_terminal() && !args.json {
         render::show_tui(
             &feed,
             link_type,
             args.capture_filter.as_deref(),
-            display_filter.as_ref(),
+            display_filter,
             keywords,
         )
     } else {
-        render::print_lines(&feed, link_type, display_filter.as_ref())
+        let format = if args.json {
+            Format::Json
+        } else {
+            Format::Text
+        };
+        render::print_lines(&feed, link_type, display_filter.as_ref(), format)
     };
     // Stop the capture before reporting a render error so the savefile is flushed.
     let stats = feed.finish()?;
