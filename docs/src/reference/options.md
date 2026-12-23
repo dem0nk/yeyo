@@ -39,6 +39,9 @@ Without `-i`, yeyo uses the first interface that is up, running, connected
 and not loopback. On Windows it also skips the internal "WAN Miniport"
 adapters. `yeyo -D` marks the one it will pick.
 
+On Linux, `-i any` captures on every interface at once. It has no promiscuous
+mode, so you only see traffic to and from this machine.
+
 ### `-r, --read <FILE>`
 
 Read packets from a pcap file instead of a live interface. Needs no special

@@ -38,7 +38,7 @@ sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
 
 | Layer       | Protocols                                         |
 |-------------|---------------------------------------------------|
-| Link        | Ethernet (with VLAN tags), BSD loopback, raw IP   |
+| Link        | Ethernet (with VLAN tags), BSD loopback, raw IP, Linux `any` |
 | Network     | IPv4, IPv6 (with extension headers), ARP          |
 | Transport   | TCP, UDP, ICMP, ICMPv6                            |
 | Application | HTTP/1.x requests and responses, URL-encoded forms |

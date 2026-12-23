@@ -97,8 +97,9 @@ The line format is described in [Output format](../reference/output.md).
 | pcap (`.pcap`, `.cap`)  | Yes            | Yes             |
 | pcapng (`.pcapng`)      | Yes, when libpcap supports it (all release builds do) | No |
 
-yeyo understands these link layers: Ethernet (with VLAN tags), BSD loopback
-and raw IP. A file recorded on another link layer, such as Linux's `any`
-pseudo-interface or a Wi-Fi monitor-mode capture, is rejected with
+yeyo understands these link layers: Ethernet (with VLAN tags), BSD loopback,
+raw IP, and the "cooked" format of Linux's `any` pseudo-interface. A file
+recorded on another link layer, such as a Wi-Fi monitor-mode capture, is
+rejected with
 `unsupported link type`; see
 [Troubleshooting](../troubleshooting.md#unsupported-link-type-n).

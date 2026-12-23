@@ -50,36 +50,46 @@ impl EthernetHeader {
             });
         }
 
-        let mut ethertype = u16::from_be_bytes([bytes[12], bytes[13]]);
-        let mut offset = HEADER_LEN;
-        let mut vlans = Vec::new();
-
-        // Tags can be stacked (Q-in-Q); each one hides the real ethertype behind it.
-        while matches!(ethertype, TPID_8021Q | TPID_8021AD | TPID_QINQ_LEGACY) {
-            if bytes.len() < offset + TAG_LEN {
-                return Err(YeyoError::Truncated {
-                    layer: Layer::Vlan,
-                    needed: offset + TAG_LEN,
-                    got: bytes.len(),
-                });
-            }
-
-            let tci = u16::from_be_bytes([bytes[offset], bytes[offset + 1]]);
-            vlans.push(VlanTag {
-                priority: (tci >> 13) as u8,
-                drop_eligible: tci & 0x1000 != 0,
-                id: tci & 0x0fff,
-            });
-            ethertype = u16::from_be_bytes([bytes[offset + 2], bytes[offset + 3]]);
-            offset += TAG_LEN;
-        }
+        let ethertype = u16::from_be_bytes([bytes[12], bytes[13]]);
+        let (vlans, ethertype, header_len) = vlan_tags(bytes, ethertype, HEADER_LEN)?;
 
         Ok(EthernetHeader {
             dst_mac: [bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]],
             src_mac: [bytes[6], bytes[7], bytes[8], bytes[9], bytes[10], bytes[11]],
             vlans,
             ethertype,
-            header_len: offset,
+            header_len,
         })
     }
+}
+
+/// Reads the VLAN tags at `offset`, if `ethertype` announces one.
+///
+/// Returns the tags, the ethertype after the last one and the offset past it.
+pub(super) fn vlan_tags(
+    bytes: &[u8],
+    mut ethertype: u16,
+    mut offset: usize,
+) -> Result<(Vec<VlanTag>, u16, usize), YeyoError> {
+    let mut vlans = Vec::new();
+    // Tags can be stacked (Q-in-Q); each one hides the real ethertype behind it.
+    while matches!(ethertype, TPID_8021Q | TPID_8021AD | TPID_QINQ_LEGACY) {
+        if bytes.len() < offset + TAG_LEN {
+            return Err(YeyoError::Truncated {
+                layer: Layer::Vlan,
+                needed: offset + TAG_LEN,
+                got: bytes.len(),
+            });
+        }
+
+        let tci = u16::from_be_bytes([bytes[offset], bytes[offset + 1]]);
+        vlans.push(VlanTag {
+            priority: (tci >> 13) as u8,
+            drop_eligible: tci & 0x1000 != 0,
+            id: tci & 0x0fff,
+        });
+        ethertype = u16::from_be_bytes([bytes[offset + 2], bytes[offset + 3]]);
+        offset += TAG_LEN;
+    }
+    Ok((vlans, ethertype, offset))
 }

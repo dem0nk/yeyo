@@ -48,6 +48,10 @@ fn layers(packet: &Packet<'_>) -> String {
         None => {
             return match &packet.link {
                 Link::Ethernet(eth) => format!("ethertype 0x{:04x}", eth.ethertype),
+                Link::Cooked(cooked) => match cooked.ethertype() {
+                    Some(ethertype) => format!("ethertype 0x{ethertype:04x}"),
+                    None => "non-IP".to_string(),
+                },
                 Link::Loopback | Link::Raw => "non-IP".to_string(),
             };
         }

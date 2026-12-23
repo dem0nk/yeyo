@@ -2,6 +2,7 @@
 mod common;
 
 mod arp;
+mod cooked;
 mod ethernet;
 mod fuzz;
 mod icmp;

@@ -135,6 +135,29 @@ fn http_capture(name: &str) -> std::io::Result<std::path::PathBuf> {
     common::temp_file(name, &bytes)
 }
 
+#[test]
+fn test_linux_any_capture_file_ok() -> Result<(), Box<dyn Error>> {
+    let ip = common::ipv4(17, [10, 0, 0, 1], [10, 0, 0, 2], &common::udp(1, 2, b"x"));
+    for (link, frame) in [
+        (113, common::cooked(0x0800, &ip)),
+        (276, common::cooked2(0x0800, &ip)),
+    ] {
+        let mut bytes = common::pcap_header(link);
+        bytes.extend(common::pcap_record(&frame, frame.len() as u32));
+        let path = common::temp_file(&format!("cli-cooked-{link}"), &bytes)?;
+
+        let out = Command::new(env!("CARGO_BIN_EXE_yeyo"))
+            .arg("-r")
+            .arg(&path)
+            .output()?;
+        std::fs::remove_file(&path)?;
+
+        assert!(out.status.success(), "link type {link}: {out:?}");
+        assert!(stdout_lines(&out)[0].contains("10.0.0.1:1 > 10.0.0.2:2 UDP"));
+    }
+    Ok(())
+}
+
 fn stdout_lines(out: &Output) -> Vec<String> {
     String::from_utf8_lossy(&out.stdout)
         .lines()

@@ -7,6 +7,7 @@
 
 use crate::error::{Layer, YeyoError};
 use arp::Arp;
+use cooked::CookedHeader;
 use ethernet::EthernetHeader;
 use icmp::{Icmp, Version};
 use ipv4::Ipv4Header;
@@ -17,6 +18,7 @@ use tcp::TcpHeader;
 use udp::UdpHeader;
 
 pub mod arp;
+pub mod cooked;
 pub mod ethernet;
 pub mod icmp;
 pub mod ipv4;
@@ -43,6 +45,8 @@ pub enum Link {
     Loopback,
     /// Raw IP, with no link header.
     Raw,
+    /// A Linux cooked header.
+    Cooked(CookedHeader),
 }
 
 /// An IPv4 or IPv6 header.
@@ -105,6 +109,17 @@ enum Next {
     Ipv6,
     Arp,
     Other,
+}
+
+impl Next {
+    fn from_ethertype(ethertype: u16) -> Next {
+        match ethertype {
+            ETHERTYPE_IPV4 => Next::Ipv4,
+            ETHERTYPE_IPV6 => Next::Ipv6,
+            ETHERTYPE_ARP => Next::Arp,
+            _ => Next::Other,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -193,12 +208,7 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
     let (link, network, link_len) = match link_type {
         LinkType::Ethernet => {
             let eth = EthernetHeader::parse(bytes)?;
-            let network = match eth.ethertype {
-                ETHERTYPE_IPV4 => Next::Ipv4,
-                ETHERTYPE_IPV6 => Next::Ipv6,
-                ETHERTYPE_ARP => Next::Arp,
-                _ => Next::Other,
-            };
+            let network = Next::from_ethertype(eth.ethertype);
             let len = eth.header_len;
             (Link::Ethernet(eth), network, len)
         }
@@ -216,6 +226,8 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
             (Link::Loopback, network, LOOPBACK_HEADER_LEN)
         }
         LinkType::Raw => (Link::Raw, ip_by_version(bytes), 0),
+        LinkType::Cooked => cooked(CookedHeader::parse_v1(bytes)?),
+        LinkType::Cooked2 => cooked(CookedHeader::parse_v2(bytes)?),
     };
 
     let after_link = &bytes[link_len..];
@@ -307,6 +319,12 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
             Ok(cut_short(link, Some(Network::Ip(ip)), transport))
         }
     }
+}
+
+fn cooked(header: CookedHeader) -> (Link, Next, usize) {
+    let network = header.ethertype().map_or(Next::Other, Next::from_ethertype);
+    let len = header.header_len;
+    (Link::Cooked(header), network, len)
 }
 
 fn cut_short<'a>(link: Link, network: Option<Network>, transport: Option<Transport>) -> Packet<'a> {

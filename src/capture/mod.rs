@@ -24,6 +24,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 // Wakes the read loop often enough to notice a stop request on a quiet interface.
 const READ_TIMEOUT_MS: i32 = 100;
+// Linux's pseudo-device for every interface at once.
+const ANY_DEVICE: &str = "any";
 
 /// An open libpcap handle on a live interface or a savefile.
 pub struct Capture {
@@ -56,7 +58,7 @@ impl Capture {
         let name = device.name.clone();
         let mut inactive = pcap::Capture::from_device(device)?
             .snaplen(options.snaplen_bytes())
-            .promisc(options.promisc)
+            .promisc(options.promisc && !is_any(&name))
             .timeout(READ_TIMEOUT_MS)
             .immediate_mode(true);
         if let Some(bytes) = options.buffer_bytes() {
@@ -190,6 +192,12 @@ impl Capture {
         }
         Ok(())
     }
+}
+
+// `any` has no promiscuous mode; asking for it is only a warning in libpcap, but the
+// pcap crate reports it as a failure to open.
+fn is_any(device: &str) -> bool {
+    cfg!(target_os = "linux") && device == ANY_DEVICE
 }
 
 fn utf8(path: &Path) -> Result<&str, YeyoError> {

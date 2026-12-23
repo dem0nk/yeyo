@@ -77,7 +77,7 @@ struct Args {
     /// Interface to capture on (e.g. en0)
     ///
     /// Defaults to the first interface that is up and connected;
-    /// -D shows which one that is.
+    /// -D shows which one that is. On Linux, "any" captures on all of them.
     #[arg(short, long, value_name = "NAME", verbatim_doc_comment)]
     interface: Option<String>,
     /// Read packets from a .pcap file

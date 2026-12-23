@@ -274,3 +274,20 @@ pub fn client_hello(sni: Option<&str>, padding: usize) -> Vec<u8> {
     }
     tls_record(&client_hello_message(&extensions))
 }
+
+/// A Linux cooked v1 header (hardware type Ethernet) before a payload.
+pub fn cooked(protocol: u16, payload: &[u8]) -> Vec<u8> {
+    let mut bytes = vec![0, 4, 0, 1, 0, 6, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0, 0];
+    bytes.extend_from_slice(&protocol.to_be_bytes());
+    bytes.extend_from_slice(payload);
+    bytes
+}
+
+/// A Linux cooked v2 header on interface 3 before a payload.
+pub fn cooked2(protocol: u16, payload: &[u8]) -> Vec<u8> {
+    let mut bytes = protocol.to_be_bytes().to_vec();
+    bytes.extend_from_slice(&[0, 0, 0, 0, 0, 3, 0, 1, 0, 6]);
+    bytes.extend_from_slice(&[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0, 0]);
+    bytes.extend_from_slice(payload);
+    bytes
+}

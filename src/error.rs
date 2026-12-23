@@ -11,6 +11,8 @@ pub enum Layer {
     Vlan,
     /// BSD loopback header.
     Loopback,
+    /// Linux cooked capture header.
+    Cooked,
     /// ARP message.
     Arp,
     /// IPv4 header.
@@ -35,6 +37,7 @@ impl fmt::Display for Layer {
             Layer::Ethernet => "Ethernet",
             Layer::Vlan => "VLAN",
             Layer::Loopback => "loopback",
+            Layer::Cooked => "Linux cooked",
             Layer::Arp => "ARP",
             Layer::Ipv4 => "IPv4",
             Layer::Ipv6 => "IPv6",

@@ -188,13 +188,12 @@ updates the screen again. Leave SSH out: `-f 'not port 22'`.
 ### `unsupported link type N`
 
 The interface or file uses a link layer yeyo doesn't parse. yeyo supports
-Ethernet (DLT 1), BSD loopback (DLT 0 and 108) and raw IP (DLT 12, 101, 228
-and 229). Common unsupported ones:
+Ethernet (DLT 1), BSD loopback (DLT 0 and 108), raw IP (DLT 12, 101, 228
+and 229) and Linux "cooked" captures (DLT 113 and 276). A common unsupported
+one:
 
 | N     | Link type                          | Instead                               |
 |-------|------------------------------------|---------------------------------------|
-| 113   | Linux "cooked" capture (`-i any`)  | Capture on one interface, e.g. `-i eth0` |
-| 276   | Linux "cooked" v2                  | The same                              |
 | 127   | Wi-Fi monitor mode (radiotap)      | Capture in normal (managed) mode      |
 
 ### `refusing to overwrite the input file`
