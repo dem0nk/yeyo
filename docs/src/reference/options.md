@@ -21,6 +21,7 @@ and shows the live view.
 | [`--snaplen`](#-s---snaplen-bytes) | `-s` | BYTES   | 262144             |
 | [`--no-promiscuous-mode`](#-p---no-promiscuous-mode) | `-p` | | promiscuous on |
 | [`--buffer-size`](#-b---buffer-size-kib) | `-B` | KiB | the system's default |
+| [`--json`](#--json)              |       |         | text lines or the live view |
 | [`--list-interfaces`](#-d---list-interfaces) | `-D` |  |                  |
 | `--help`                         | `-h`  |         |                    |
 | `--version`                      | `-V`  |         |                    |
@@ -61,7 +62,7 @@ sees a packet. See [Capture filters](../guide/capture-filters.md).
 ### `-Y, --display-filter <EXPR>`
 
 A display filter in yeyo's language, such as `tcp.port == 443`, applied after
-parsing. Checked before capture starts. See
+parsing. Checked before capture starts. In the live view, `/` changes it. See
 [Display filters](../guide/display-filters.md).
 
 ### `-k, --keywords <LIST>`
@@ -139,6 +140,7 @@ $ yeyo -D
 
 - **Terminal:** the [live view](../guide/live-view.md).
 - **Pipe or file:** one [line per packet](output.md).
+- **With `--json`:** one [JSON object per packet](output.md#json), wherever it goes.
 - **On exit:** capture statistics are printed to stderr.
 
 | Status | Meaning                                                    |

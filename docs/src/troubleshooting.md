@@ -178,6 +178,20 @@ Packets arrived faster than yeyo read them and the kernel's buffer filled.
 Raise it with `-B` (in KiB), for example `-B 65536`, or reduce the volume
 with a capture filter (`-f`).
 
+### `[1448 bytes missing]` in the stream
+
+The receiver confirmed bytes that yeyo never saw, so they can't be shown. The
+number is how many. Usually the kernel dropped packets (see the entry above) or
+`-s` cut them short; a capture that started in the middle of a connection can miss
+some too. Without `-s`, yeyo keeps whole packets.
+
+### `This packet is no longer kept`
+
+The live view keeps the newest 50,000 packets, up to 64 MiB, and the one you had
+selected has been dropped to make room. Press `Esc` twice to go back to the newest
+traffic. To keep everything, save the capture with `-w`, and narrow it with `-f`
+when you read it back.
+
 ### The screen updates itself over SSH
 
 Over SSH, each screen update is SSH traffic that yeyo captures, which

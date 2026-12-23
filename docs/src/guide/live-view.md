@@ -2,7 +2,8 @@
 
 When yeyo's output is a terminal, it opens a full-screen view that updates
 about ten times a second. (When the output is a pipe or a file, it prints
-[plain lines](../reference/output.md) instead.)
+[plain lines](../reference/output.md) instead, and with `--json` it always prints
+JSON.)
 
 ```text
 ╭ filter ──────────────────────────────────────────────────╮╭ keywords (7) ────────────────────────╮

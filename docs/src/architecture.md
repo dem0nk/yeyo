@@ -40,7 +40,7 @@ stage live in one `YeyoError` type in `src/error.rs`.
    filter  ───────┤  does it match the -Y expression?  yes / no
                   ▼
    render  ───────┤  TUI: packet list, payload, conversation stream
-                  │  or:  one summary line per packet
+                  │  or:  one summary line or JSON object per packet
                   ▼
                 screen
 ```

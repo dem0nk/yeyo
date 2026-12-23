@@ -1,7 +1,8 @@
 # Output format
 
 When yeyo's standard output is not a terminal (a pipe or a file), it prints
-one line per packet. The live view's packet list uses the same summary.
+one line per packet. The live view's packet list uses the same summary. With
+[`--json`](#json), each line is a JSON object instead.
 
 ```
 0.000000 10.0.0.1:51000 > 10.0.0.2:80 TCP [S] len 74

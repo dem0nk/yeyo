@@ -31,6 +31,7 @@ network ──▶ [ -f capture filter ] ──┬──▶ yeyo parses ──▶
 | Cost                       | Very low                 | Higher                         |
 | Can look at HTTP fields    | No                       | Yes                            |
 | Controls what `-w` saves   | Yes                      | No                             |
+| Can change while capturing | No                       | Yes, with `/` in the live view |
 
 Rule of thumb: **use `-f` to reduce volume, `-Y` to search precisely.**
 

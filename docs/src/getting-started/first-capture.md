@@ -39,25 +39,30 @@ start arriving:
 │ capture all packets  │  display none                     ││ pass  pwd  token  secret  apikey     │
 │ follow none (f picks a conversation)                     ││ api_key  auth                        │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────╯
-╭ packet ──────────────────────────────────────────────────────────────────────────────────────────╮
-│ 192.168.1.20:52144 > 142.250.74.3:443 TCP [PA] len 82                                            │
+╭ packets ─────────────────────────────────────────────────────────────────────────────────────────╮
+│     9   0.111060  93.184.215.14:443 > 192.168.1.20:52144 TCP [PA] len 89                         │
+│    10   0.120803  192.168.1.20:52144 > 93.184.215.14:443 TCP [PA] len 87                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭ payload ─────────────────────────────────────────────────────────────────────────────────────────╮
-│ ....7....l.....H.R..x.v.....                                                                     │
+│ .....I.P?E.=y&.G.d........A...`.                                                                 │
 │                                                                                                  │
 │                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭ stream ──────────────────────────────────────────────────────────────────────────────────────────╮
-│ ...........Z...k....Q.                                                                           │
-│ ....z...v........h2                                                                              │
-│ ....7....l.....H.R..x.v.....                                                                     │
+│ .............example.com.....                                                                    │
+│ .............example.com..............,..]...                                                    │
+│ .....I.P?E.=y&.G.d........A...`.                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-  q  quit   space  pause   c  clear   f  follow   w  keywords   ↑↓  scroll  812 packets | capturing
+  q  quit   space  pause   /  filter   tab  packets   enter  details   c  clear   10 packets | capturing
 ```
 
 Most of the web uses HTTPS, so payloads are encrypted and look like noise.
 That's expected: a sniffer sees the bytes, not what they mean once
 decrypted. Press `space` to pause and `space` again to resume.
+
+The **packets** box lists what passed by. Press `Tab` to move into it, `↑` and
+`↓` to pick a packet, and `Enter` to see its header fields and bytes. `Esc`
+closes the details, and `Esc` again takes you back to the newest traffic.
 
 The keywords box in the top right lists the words yeyo highlights; press `w`
 to see them all. Every box is explained in
@@ -65,16 +70,20 @@ to see them all. Every box is explained in
 
 ## 3. Narrow it down
 
-Press `q` to quit. yeyo prints how many packets it saw. Now capture only
-DNS, the lookups your computer makes to turn names into addresses:
+Press `/`, type `dns` and press `Enter`. Only DNS is left: the lookups your
+computer makes to turn names into addresses. Visit a site you haven't opened
+recently, and its name appears in the packet list.
+
+What you typed is a **display filter**: yeyo parses every packet and shows only
+those that match. It applies to the packets already captured too. Press `/`,
+`Ctrl+U` and `Enter` to see everything again.
+
+To start with a filter, pass it with `-Y`. Press `q` to quit (yeyo prints how
+many packets it saw), then run:
 
 ```bash
-sudo yeyo -Y 'udp.port == 53'
+sudo yeyo -Y dns
 ```
-
-`-Y` is a **display filter**: yeyo parses every packet and shows only those
-that match. Visit a site you haven't opened recently, and its name appears
-in the payload box.
 
 Filters combine with `&&` (and), `||` (or) and `!` (not):
 
@@ -127,7 +136,8 @@ Press `w` to see every keyword yeyo is looking for.
 
 On a busy network the stream box mixes many conversations. Press `f` to open
 the picker, move to a connection with `↑` and `↓`, and press `Enter`. The
-stream box now shows only that conversation, from its start. Press `f` again
+stream and the packet list now show only that conversation, starting with what was
+already captured. Press `f` again
 to go back to everything.
 
 ## 7. Save and replay
@@ -155,7 +165,9 @@ $ yeyo -r first.pcap | head -3
 0.012002 192.168.1.20:61002 > 192.168.1.1:53 UDP len 74
 ```
 
-That makes yeyo work with `grep`, `less`, `wc` and the rest of the shell.
+That makes yeyo work with `grep`, `less`, `wc` and the rest of the shell. For
+scripts, `--json` prints one JSON object per packet instead; see
+[Output format](../reference/output.md#json).
 
 <div class="next">
 

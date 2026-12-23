@@ -23,7 +23,7 @@
 yeyo captures live traffic or reads a `.pcap` file, shows it in a full-screen
 terminal view, and narrows it down with display filters such as
 `ip.addr == 10.0.0.0/8 && tcp.port == 443`. Piped into another program, it
-prints one line per packet instead.
+prints one line per packet instead, or a JSON object with `--json`.
 
 ## Features
 
@@ -31,8 +31,8 @@ prints one line per packet instead.
   dump of any packet, and a scrolling stream of TCP and UDP payloads, with client and server in different colours.
 - **Follow a conversation:** isolate one connection, or every connection
   between a client and a server, with TCP segments put back in order.
-- **Display filters:** addresses, networks, ports, protocols and HTTP fields,
-  combined with `&&`, `||` and `!`. Press `/` to change the filter live.
+- **Display filters:** addresses, networks, ports, protocols, and HTTP, DNS and
+  TLS fields, combined with `&&`, `||` and `!`. Press `/` to change the filter live.
 - **Capture filters:** standard BPF (`tcp port 80`), applied in the kernel.
 - **Keywords:** credential-like words are highlighted wherever they appear and
   the values of matching form fields underlined; add your own with `-k` or a
@@ -81,13 +81,15 @@ sudo yeyo -Y 'http.request.method == POST'       # only HTTP form posts
 sudo yeyo -w capture.pcap -Y 'udp.port == 53'    # save everything, show only DNS
 sudo yeyo -k pin,otp -K words.txt                # highlight more keywords
 yeyo -r capture.pcap | grep 'TCP \[S\]'          # new connections in a saved capture
+yeyo -r capture.pcap --json -Y http | jq .http   # HTTP messages as JSON
 ```
 
 Live capture needs root or capture permission; reading a file doesn't. See
 [Permissions](https://dem0nk.github.io/yeyo/getting-started/permissions.html)
 to capture without `sudo`.
 
-In the live view, press `f` to follow a conversation, `w` to list the
+In the live view, press `Tab` to browse packets, `Enter` for a packet's details,
+`/` to change the display filter, `f` to follow a conversation, `w` to list the
 keywords, `space` to pause, and `q` to quit. `yeyo --help` lists every option, filter field and key.
 
 ## Documentation
