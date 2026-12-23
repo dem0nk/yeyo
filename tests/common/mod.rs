@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::net::Ipv6Addr;
 use std::path::Path;
 use std::path::PathBuf;
@@ -290,4 +292,34 @@ pub fn cooked2(protocol: u16, payload: &[u8]) -> Vec<u8> {
     bytes.extend_from_slice(&[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0, 0]);
     bytes.extend_from_slice(payload);
     bytes
+}
+
+/// A captured frame holding all of `bytes`.
+pub fn frame(bytes: &[u8]) -> Frame {
+    Frame {
+        data: bytes.to_vec(),
+        len: bytes.len() as u32,
+        time: None,
+    }
+}
+
+type Address = ([u8; 4], u16);
+
+/// An IPv4 + TCP packet carrying the next bytes from `src` to `dst`.
+///
+/// Sequence and acknowledgment numbers continue from this test's earlier calls.
+pub fn tcp_stream(src: Address, dst: Address, payload: &[u8]) -> Vec<u8> {
+    thread_local! {
+        static NEXT: RefCell<HashMap<(Address, Address), u32>> = RefCell::default();
+    }
+    let (seq, ack) = NEXT.with_borrow_mut(|next| {
+        let ack = *next.entry((dst, src)).or_insert(5000);
+        let seq = next.entry((src, dst)).or_insert(5000);
+        let start = *seq;
+        *seq += payload.len() as u32;
+        (start, ack)
+    });
+    let mut tcp = tcp_seq(src.1, dst.1, 0x18, seq, payload);
+    tcp[8..12].copy_from_slice(&ack.to_be_bytes());
+    ipv4(6, src.0, dst.0, &tcp)
 }

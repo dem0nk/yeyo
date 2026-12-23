@@ -44,8 +44,9 @@ about ten times a second. (When the output is a pipe or a file, it prints
    filters, in the same format as [plain lines](../reference/output.md).
 4. **Payload.** That packet's payload, the data after its headers, shown as
    text. Bytes that aren't printable text appear as `.`.
-5. **Stream.** The payload text of every TCP and UDP packet, in the order it
-   arrived, keeping the last 64 KiB. Text from the client and text from the
+5. **Stream.** The payload text of every TCP and UDP packet, keeping the last
+   64 KiB. Each TCP connection's text is in the order it was sent; see
+   [Missing and repeated data](#missing-and-repeated-data). Text from the client and text from the
    server are drawn in different colours.
 
 ICMP, ARP and other protocols appear in the packet and payload boxes, but not
@@ -103,6 +104,20 @@ the full stream.
 For TCP, the client is the side that sent the opening `SYN`. For UDP, or for
 a TCP connection that was already open when the capture started, it's the
 side yeyo saw first.
+
+## Missing and repeated data
+
+TCP segments can arrive out of order, twice, or not be captured at all. yeyo puts
+each connection back together the way the receiver does:
+
+- **Out of order:** text waits until the text before it has arrived.
+- **Repeated:** retransmitted text is shown once.
+- **Missing:** when the receiver confirms bytes that yeyo never saw, the stream
+  shows `[1448 bytes missing]` in their place and continues. The usual cause is
+  packets dropped by the kernel (see
+  [`-B`](../reference/options.md#-b---buffer-size-kib)) or a small `-s`.
+
+The packet and payload boxes still show every packet as it came.
 
 ## Highlighting
 
@@ -235,7 +250,7 @@ text-direction overrides with `.` before drawing them.
 
 ## Limits
 
-- **No reassembly.** The stream shows payloads in arrival order. If TCP
-  segments arrive out of order or are retransmitted, you see them that way.
+- **IP fragments** aren't put back together, so a UDP datagram split into
+  fragments shows only its first piece in the stream.
 - **HTTPS is encrypted.** You'll see the TLS handshake and then unreadable
   bytes. yeyo doesn't decrypt TLS.

@@ -1,6 +1,6 @@
 use super::summary::summary;
 use crate::capture::Feed;
-use crate::dissect::{App, Dissector};
+use crate::dissect::{App, Dissector, Message};
 use crate::error::YeyoError;
 use crate::filter::Filter;
 use crate::packet::Packet;
@@ -80,12 +80,13 @@ pub fn print_lines(
     let mut dissector = Dissector::new();
     while let Some(frame) = feed.recv() {
         let parsed = super::parse(link_type, &frame);
-        // Every packet goes through the dissector, shown or not, so hellos split
+        // Every packet goes through the dissector, shown or not, so messages split
         // across segments are joined.
-        let app = parsed
-            .as_ref()
-            .ok()
-            .and_then(|packet| dissector.dissect(packet));
+        let message = match &parsed {
+            Ok(packet) => dissector.dissect(packet).message,
+            Err(_) => Message::None,
+        };
+        let app = parsed.as_ref().ok().and_then(|packet| message.app(packet));
         let written = match (parsed, filter) {
             (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => continue,
             (Ok(packet), _) => lines.packet(frame.time, frame.len, &packet, app.as_ref()),

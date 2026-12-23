@@ -48,8 +48,8 @@ Display filter (-Y):
 
   A field the packet doesn't have never matches. ip.addr, tcp.port and
   udp.port check both sides: == matches either, != requires neither.
-  Host names (http.host, dns.qry.name, tls.sni) ignore case. tls.sni is
-  found even when a ClientHello is split across TCP segments.
+  Host names (http.host, dns.qry.name, tls.sni) ignore case. Messages
+  split across TCP segments are joined and match on the last one.
 
 Keys (live view):
   q  Esc  Ctrl+C   quit                space   pause
@@ -266,7 +266,7 @@ fn run(args: &Args) -> Result<(), YeyoError> {
             &feed,
             link_type,
             args.capture_filter.as_deref(),
-            display_filter.as_ref(),
+            display_filter,
             keywords,
         )
     } else {

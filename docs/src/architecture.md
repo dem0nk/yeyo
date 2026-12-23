@@ -34,8 +34,8 @@ stage live in one `YeyoError` type in `src/error.rs`.
                   ▼
    packet  ───────┤  [link][IP / ARP][TCP/UDP/ICMP ..][payload]  → Packet
                   ▼
-   dissect ───────┤  HTTP, DNS or a TLS ClientHello → App; joins hellos
-                  │  split across TCP segments, so it sees every packet
+   dissect ───────┤  puts TCP streams back in order; finds HTTP, DNS or a
+                  │  TLS ClientHello → App. Sees every packet, shown or not
                   ▼
    filter  ───────┤  does it match the -Y expression?  yes / no
                   ▼
@@ -68,6 +68,11 @@ stage live in one `YeyoError` type in `src/error.rs`.
   length (1024) and nesting (32), the stream (64 KiB), the conversation
   table (128) and keywords (100,000, from a file of at most 10 MiB) all have
   caps.
+- **Streams don't trust the capture.** Each direction of a TCP connection is put
+  in sequence order. Repeated bytes are dropped, early segments wait for the ones
+  before them, and a gap is given up on when the receiver acknowledges the
+  missing bytes, when the connection resets, or when 256 KiB are waiting. At
+  most 1024 directions and 16 MiB are held in total.
 - **One pass for every keyword.** All keywords are compiled into a single
   [Aho-Corasick](https://docs.rs/aho-corasick) automaton at startup, so
   highlighting costs one scan of the text however many keywords there are.
@@ -91,7 +96,8 @@ yeyo/
 │   ├── error.rs         # YeyoError and Layer
 │   ├── capture/         # device.rs, feed.rs (thread), frame.rs, options.rs, stats.rs
 │   ├── packet/          # ethernet, cooked, ipv4, ipv6, tcp, udp, icmp, arp, link
-│   ├── dissect/         # http.rs, form.rs, dns.rs, tls.rs, hellos.rs
+│   ├── dissect/         # http.rs, form.rs, dns.rs, tls.rs;
+│   │                    # order.rs, head.rs, streams.rs (TCP reassembly)
 │   ├── filter/          # lexer.rs, parser.rs, eval.rs
 │   └── render/          # tui.rs, lines.rs, summary.rs, stream.rs,
 │                        # conversations.rs, picker.rs, highlight.rs,
@@ -104,8 +110,9 @@ yeyo/
 
 ## Known limits
 
-- No TCP stream reassembly: the stream box is in arrival order, and HTTP is
-  read from single packets.
+- IP fragments aren't reassembled. TCP streams are.
+- HTTP bodies aren't collected: only the part that arrives with the end of the
+  headers belongs to the message.
 - HTTP/1.x only; HTTPS payloads are encrypted and show as unreadable text.
 - ARP is parsed for Ethernet/IPv4 only.
 - Link types: Ethernet, BSD loopback, raw IP, Linux cooked (SLL, SLL2).

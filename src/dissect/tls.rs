@@ -1,4 +1,5 @@
 use super::escape_byte;
+use super::head::Scan;
 
 const RECORD_HEADER_LEN: usize = 5;
 const CONTENT_HANDSHAKE: u8 = 22;
@@ -41,24 +42,15 @@ impl ClientHello {
     }
 }
 
-/// What the bytes of a stream so far say about a ClientHello at its start.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Scan {
-    /// The server name was found, or the whole message has no server name.
-    Done(ClientHello),
-    /// A ClientHello so far; the answer is in bytes not yet seen.
-    More,
-    /// Not a ClientHello, or a malformed one.
-    Not,
-}
-
 enum Stop {
     More,
     Not,
 }
 
 /// Reads a ClientHello from `stream`, which may be only a prefix of what the client sent.
-pub(super) fn scan(stream: &[u8]) -> Scan {
+///
+/// It is done once the server name was found, or the whole message has none.
+pub(super) fn scan(stream: &[u8]) -> Scan<ClientHello> {
     let handshake = match handshake(stream) {
         Ok(handshake) => handshake,
         Err(stop) => return stop.into(),
@@ -248,8 +240,8 @@ impl Reader<'_> {
     }
 }
 
-impl From<Stop> for Scan {
-    fn from(stop: Stop) -> Scan {
+impl From<Stop> for Scan<ClientHello> {
+    fn from(stop: Stop) -> Self {
         match stop {
             Stop::More => Scan::More,
             Stop::Not => Scan::Not,

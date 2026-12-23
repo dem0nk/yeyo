@@ -13,9 +13,10 @@ const DLT_IPV6: i32 = 229;
 const DLT_LINUX_SLL2: i32 = 276;
 
 /// Link layers yeyo can parse, built from a libpcap DLT number with `TryFrom<i32>`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LinkType {
     /// Ethernet II (DLT 1).
+    #[default]
     Ethernet,
     /// BSD loopback with a 4-byte family header (DLT 0 and 108).
     Loopback,

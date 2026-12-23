@@ -31,7 +31,7 @@ A protocol name on its own matches packets that contain that protocol.
 | `icmp`    | ICMP messages (IPv4)                                           |
 | `icmpv6`  | ICMPv6 messages                                                |
 | `arp`     | ARP requests and replies                                       |
-| `http`    | Packets whose payload starts with an HTTP/1.x request or status line |
+| `http`    | Packets that complete the headers of an HTTP/1.x request or response |
 | `dns`     | DNS, mDNS and LLMNR messages, on UDP or TCP ports 53, 5353 and 5355 |
 | `tls`     | TLS ClientHellos: the first message of a TLS connection, sent by the client |
 

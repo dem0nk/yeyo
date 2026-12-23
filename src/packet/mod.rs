@@ -96,6 +96,9 @@ pub struct Packet<'a> {
     /// Parsing sets it to the number of bytes given; for a frame the capture cut
     /// short, set it to the original length.
     pub wire_len: usize,
+    captured: usize,
+    // Payload bytes the headers declare beyond those captured.
+    absent: usize,
 }
 
 /// Protocol and socket addresses of a TCP or UDP packet.
@@ -255,6 +258,8 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
                 payload: &[],
                 cut: false,
                 wire_len: bytes.len(),
+                captured: bytes.len(),
+                absent: 0,
             });
         }
         Next::Other => {
@@ -265,6 +270,8 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
                 payload: after_link,
                 cut: false,
                 wire_len: bytes.len(),
+                captured: bytes.len(),
+                absent: 0,
             });
         }
     };
@@ -289,6 +296,8 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
             payload: ip_payload,
             cut: false,
             wire_len: bytes.len(),
+            captured: bytes.len(),
+            absent: 0,
         });
     }
 
@@ -315,23 +324,34 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
 
     match parsed {
         Ok((transport, payload)) => Ok(Packet {
+            absent: absent(&ip, &transport, payload.len()),
             link,
             network: Some(Network::Ip(ip)),
             transport: Some(transport),
             payload,
             cut: false,
             wire_len: bytes.len(),
+            captured: bytes.len(),
         }),
         Err(err) => {
             mode.tolerate(err)?;
             let transport = fixed_transport(ip.protocol(), ip_payload);
-            Ok(cut_short(
-                bytes.len(),
-                link,
-                Some(Network::Ip(ip)),
-                transport,
-            ))
+            let absent = transport
+                .as_ref()
+                .map_or(0, |transport| absent(&ip, transport, 0));
+            let packet = cut_short(bytes.len(), link, Some(Network::Ip(ip)), transport);
+            Ok(Packet { absent, ..packet })
         }
+    }
+}
+
+// How much of a TCP segment's declared data isn't in the captured bytes.
+fn absent(ip: &IpHeader, transport: &Transport, held: usize) -> usize {
+    match transport {
+        Transport::Tcp(tcp) => ip
+            .datagram_len(usize::MAX)
+            .saturating_sub(ip.header_len() + tcp.header_len + held),
+        _ => 0,
     }
 }
 
@@ -342,7 +362,7 @@ fn cooked(header: CookedHeader) -> (Link, Next, usize) {
 }
 
 fn cut_short<'a>(
-    wire_len: usize,
+    captured: usize,
     link: Link,
     network: Option<Network>,
     transport: Option<Transport>,
@@ -353,7 +373,9 @@ fn cut_short<'a>(
         transport,
         payload: &[],
         cut: true,
-        wire_len,
+        wire_len: captured,
+        captured,
+        absent: 0,
     }
 }
 
@@ -374,6 +396,12 @@ impl Packet<'_> {
             Some(Network::Ip(ip)) => Some(ip),
             _ => None,
         }
+    }
+
+    /// TCP payload bytes that were on the wire but not captured, because of the snaplen.
+    pub fn missing(&self) -> usize {
+        // A header can declare any length; only what the capture really cut counts.
+        self.absent.min(self.wire_len.saturating_sub(self.captured))
     }
 
     /// The ARP message, if this is ARP.
@@ -443,7 +471,7 @@ impl IpHeader {
     fn datagram_len(&self, captured: usize) -> usize {
         let declared = match self {
             IpHeader::V4(h) => usize::from(h.total_length),
-            // Zero means a jumbogram (RFC 2675) or an offloaded capture; trust what was captured.
+            // Zero means a jumbogram (RFC 2675) or an offloaded capture; trust `captured`.
             IpHeader::V6(h) if h.payload_length == 0 => captured,
             IpHeader::V6(h) => ipv6::HEADER_LEN + usize::from(h.payload_length),
         };

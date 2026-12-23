@@ -30,7 +30,7 @@ prints one line per packet instead.
 - **Live view:** the newest packet, its payload as text, and a scrolling
   stream of TCP and UDP payloads, with client and server in different colours.
 - **Follow a conversation:** isolate one connection, or every connection
-  between a client and a server.
+  between a client and a server, with TCP segments put back in order.
 - **Display filters:** addresses, networks, ports, protocols and HTTP fields,
   combined with `&&`, `||` and `!`.
 - **Capture filters:** standard BPF (`tcp port 80`), applied in the kernel.
@@ -39,8 +39,8 @@ prints one line per packet instead.
   wordlist file with `-K`.
 - **Files and pipes:** read and write pcap files; plain lines for `grep`,
   `less` and scripts.
-- **Protocols:** Ethernet, VLAN, IPv4, IPv6, ARP, TCP, UDP, ICMP, ICMPv6 and
-  HTTP/1.x.
+- **Protocols:** Ethernet, VLAN, IPv4, IPv6, ARP, TCP, UDP, ICMP, ICMPv6,
+  HTTP/1.x, DNS and TLS server names.
 - **Robust:** written in safe Rust; malformed packets are reported, never
   crash it, and payload text is cleaned before it reaches your terminal.
 

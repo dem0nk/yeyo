@@ -1,4 +1,5 @@
 use super::escape_byte;
+use super::head::Scan;
 use std::fmt;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
@@ -6,6 +7,9 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 pub const PORTS: [u16; 3] = [53, 5353, 5355];
 
 const HEADER_LEN: usize = 12;
+const TCP_PREFIX_LEN: usize = 2;
+/// The longest message TCP can carry, with its length prefix.
+pub(super) const MAX_TCP_LEN: usize = TCP_PREFIX_LEN + u16::MAX as usize;
 // A name is at most 255 bytes on the wire, including the final zero byte.
 const MAX_NAME_WIRE: usize = 255;
 // Bounds the work and memory a hostile message can cause; real queries ask one
@@ -141,6 +145,26 @@ impl Dns {
     pub fn parse_tcp(payload: &[u8]) -> Option<Dns> {
         let len = usize::from(u16_at(payload, 0)?);
         Dns::parse(payload.get(2..2 + len)?)
+    }
+}
+
+/// Whether `stream` starts with a DNS message as TCP carries it, and has all of it.
+pub(super) fn scan_tcp(stream: &[u8]) -> Scan<()> {
+    let Some(len) = u16_at(stream, 0) else {
+        return Scan::More;
+    };
+    let len = usize::from(len);
+    let message = &stream[TCP_PREFIX_LEN..];
+    let other_opcode = message
+        .get(2)
+        .is_some_and(|flags| u16::from(flags >> 3) & 0xf != OPCODE_QUERY);
+    if len < HEADER_LEN || other_opcode {
+        return Scan::Not;
+    }
+    match message.get(..len).map(Dns::parse) {
+        None => Scan::More,
+        Some(None) => Scan::Not,
+        Some(Some(_)) => Scan::Done(()),
     }
 }
 

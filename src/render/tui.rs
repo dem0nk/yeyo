@@ -7,12 +7,12 @@ use super::summary::summary;
 use super::text::{printable, wrap_tagged};
 use super::theme::{self, panel};
 use super::wordlist::WordList;
-use crate::capture::Feed;
-use crate::dissect::{App, Dissector};
+use crate::capture::{Feed, Frame as CapturedFrame};
+use crate::dissect::{App, Chunk, Dissector, Message, Piece};
 use crate::error::YeyoError;
 use crate::filter::Filter;
 use crate::packet::link::LinkType;
-use crate::packet::{Packet, Transport};
+use crate::packet::{Endpoints, Packet, Transport};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
@@ -83,7 +83,9 @@ struct Following {
 #[derive(Debug, Default)]
 pub struct View {
     capture_filter: Option<String>,
-    display_filter: Option<String>,
+    display_filter: Option<Filter>,
+    link_type: LinkType,
+    dissector: Dissector,
     keywords: Keywords,
     latest: Option<Line<'static>>,
     latest_key: Option<Key>,
@@ -102,17 +104,23 @@ pub struct View {
 }
 
 impl View {
-    /// A view that shows this capture filter in the filter bar.
-    pub fn new(capture_filter: Option<&str>) -> Self {
+    /// A view of frames with this link type.
+    pub fn new(link_type: LinkType) -> Self {
         Self {
-            capture_filter: capture_filter.map(one_line),
+            link_type,
             ..Self::default()
         }
     }
 
-    /// Also shows this display filter in the filter bar.
-    pub fn with_display_filter(mut self, expr: Option<&str>) -> Self {
-        self.display_filter = expr.map(one_line);
+    /// Shows this capture filter in the filter bar; it was already applied.
+    pub fn with_capture_filter(mut self, expr: Option<&str>) -> Self {
+        self.capture_filter = expr.map(one_line);
+        self
+    }
+
+    /// Only shows packets that match this display filter.
+    pub fn with_display_filter(mut self, filter: Option<Filter>) -> Self {
+        self.display_filter = filter;
         self
     }
 
@@ -122,31 +130,65 @@ impl View {
         self
     }
 
-    /// Shows a packet and records it into its conversation; ignored while paused.
+    /// Reads one captured frame and shows it if it passes the display filter.
     ///
-    /// `app` is what was dissected from the packet; a DNS or TLS name is added to
-    /// its summary line.
-    pub fn packet(&mut self, len: u32, packet: &Packet<'_>, app: Option<&App<'_>>) {
+    /// Every frame must be passed, in order, for TCP streams to be reassembled. While
+    /// paused, matching frames are only counted. A frame that can't be parsed is
+    /// shown as an error, or skipped when there is a filter.
+    pub fn frame(&mut self, frame: &CapturedFrame) {
+        let packet = match super::parse(self.link_type, frame) {
+            Ok(packet) => packet,
+            Err(e) => {
+                if self.display_filter.is_none() {
+                    self.bad(frame.len, &e);
+                }
+                return;
+            }
+        };
+        let dissected = self.dissector.dissect(&packet);
+        let app = dissected.message.app(&packet);
+        let Some(filter) = &self.display_filter else {
+            self.packet(frame.len, &packet, app.as_ref(), &dissected.chunks, None);
+            return;
+        };
+        if !filter.matches_app(&packet, app.as_ref()) {
+            return;
+        }
+        // When only the finished message matches, the packets that brought its start
+        // didn't, so their text comes with this one.
+        let earlier = match &dissected.message {
+            Message::Joined { bytes, earlier } if !filter.matches_app(&packet, None) => {
+                Some(&bytes[..*earlier])
+            }
+            _ => None,
+        };
+        self.packet(frame.len, &packet, app.as_ref(), &dissected.chunks, earlier);
+    }
+
+    fn packet(
+        &mut self,
+        len: u32,
+        packet: &Packet<'_>,
+        app: Option<&App<'_>>,
+        chunks: &[Chunk<'_>],
+        earlier: Option<&[u8]>,
+    ) {
         self.packets += 1;
         if self.paused {
             return;
         }
-        let payload = printable(packet.payload);
-        let recorded = self.conversations.record(packet, len, &payload);
-        let key = recorded.map(|(key, _)| key);
-        // Only TCP/UDP belong in the stream; ping or ARP bytes would bury the conversation text.
-        if let Some((_, side)) = recorded {
-            self.live.push(Some(side), payload.clone());
+        let recorded = self.conversations.record(packet, len);
+        if let (Some(sender), Some(bytes)) = (packet.endpoints(), earlier) {
+            self.append(sender, printable(bytes));
         }
-        if let Mode::Following(following) = &mut self.mode {
-            let (Some(key), Some(endpoints)) = (key, packet.endpoints()) else {
-                return;
-            };
-            if !following.target.matches(&key) {
-                return;
-            }
-            let side = following.target.side(&endpoints);
-            following.stream.push(Some(side), payload.clone());
+        for chunk in chunks {
+            self.chunk(chunk);
+        }
+        let key = recorded.map(|(key, _)| key);
+        if let Mode::Following(following) = &self.mode
+            && !key.is_some_and(|key| following.target.matches(&key))
+        {
+            return;
         }
         let style = match packet.transport {
             Some(Transport::Tcp(_)) => theme::TCP,
@@ -159,11 +201,34 @@ impl View {
             Span::styled(format!(" len {len}"), theme::MUTED),
         ]));
         self.latest_key = key;
-        self.payload = payload;
+        self.payload = printable(packet.payload);
     }
 
-    /// Shows a frame that couldn't be parsed; ignored while paused or following.
-    pub fn bad(&mut self, len: u32, err: &YeyoError) {
+    fn chunk(&mut self, chunk: &Chunk<'_>) {
+        let text = match &chunk.piece {
+            Piece::Data(bytes) => printable(bytes),
+            Piece::Gap(len) => format!("\n[{len} bytes missing]\n"),
+        };
+        self.append(chunk.sender, text);
+    }
+
+    // Adds text to the sender's conversation and to the streams it belongs in.
+    fn append(&mut self, sender: Endpoints, text: String) {
+        // Late text can belong to a conversation the table has already dropped.
+        let side = self
+            .conversations
+            .append(sender, &text)
+            .map(|(_, side)| side);
+        if let Mode::Following(following) = &mut self.mode
+            && following.target.matches(&Key::new(sender))
+        {
+            let side = following.target.side(&sender);
+            following.stream.push(Some(side), text.clone());
+        }
+        self.live.push(side, text);
+    }
+
+    fn bad(&mut self, len: u32, err: &YeyoError) {
         self.packets += 1;
         if self.paused || matches!(self.mode, Mode::Following(_)) {
             return;
@@ -181,9 +246,18 @@ impl View {
         self.shown_stream().text()
     }
 
-    /// Marks the capture as ended.
+    /// Marks the capture as ended and shows stream text that was waiting for more.
     pub fn end(&mut self) {
+        if self.ended {
+            return;
+        }
         self.ended = true;
+        let chunks = self.dissector.finish();
+        if !self.paused {
+            for chunk in &chunks {
+                self.chunk(chunk);
+            }
+        }
     }
 
     /// Handles a key press.
@@ -359,7 +433,7 @@ impl View {
         spans.push(Span::styled("  │  ", theme::BORDER));
         spans.push(Span::styled("display ", theme::HINT));
         spans.push(match &self.display_filter {
-            Some(expr) => Span::styled(expr.clone(), theme::FILTER),
+            Some(filter) => Span::styled(one_line(filter.text()), theme::FILTER),
             None => Span::styled("none", theme::MUTED),
         });
         vec![Line::from(spans), Line::from(self.follow_spans())]
@@ -610,7 +684,7 @@ pub fn show_tui(
     feed: &Feed,
     link_type: LinkType,
     capture_filter: Option<&str>,
-    display_filter: Option<&Filter>,
+    display_filter: Option<Filter>,
     keywords: Keywords,
 ) -> Result<(), YeyoError> {
     let mut terminal = match ratatui::try_init() {
@@ -620,26 +694,20 @@ pub fn show_tui(
             return Err(output(e));
         }
     };
-    let view = View::new(capture_filter)
-        .with_display_filter(display_filter.map(Filter::text))
+    let view = View::new(link_type)
+        .with_capture_filter(capture_filter)
+        .with_display_filter(display_filter)
         .with_keywords(keywords);
-    let shown = run(&mut terminal, feed, link_type, display_filter, view);
+    let shown = run(&mut terminal, feed, view);
     // Restore the terminal even when the loop failed, then report the first error.
     let restored = ratatui::try_restore().map_err(output);
     shown?;
     restored
 }
 
-fn run(
-    terminal: &mut DefaultTerminal,
-    feed: &Feed,
-    link_type: LinkType,
-    filter: Option<&Filter>,
-    mut view: View,
-) -> Result<(), YeyoError> {
-    let mut dissector = Dissector::new();
+fn run(terminal: &mut DefaultTerminal, feed: &Feed, mut view: View) -> Result<(), YeyoError> {
     loop {
-        drain(feed, link_type, filter, &mut dissector, &mut view);
+        drain(feed, &mut view);
         terminal.draw(|frame| view.draw(frame)).map_err(output)?;
         if event::poll(TICK).map_err(output)?
             && let Event::Key(key) = event::read().map_err(output)?
@@ -650,30 +718,10 @@ fn run(
     }
 }
 
-fn drain(
-    feed: &Feed,
-    link_type: LinkType,
-    filter: Option<&Filter>,
-    dissector: &mut Dissector,
-    view: &mut View,
-) {
+fn drain(feed: &Feed, view: &mut View) {
     for _ in 0..MAX_FRAMES_PER_TICK {
         match feed.try_recv() {
-            Ok(frame) => {
-                let parsed = super::parse(link_type, &frame);
-                // Every packet goes through the dissector, shown or not, so hellos
-                // split across segments are joined.
-                let app = parsed
-                    .as_ref()
-                    .ok()
-                    .and_then(|packet| dissector.dissect(packet));
-                match (parsed, filter) {
-                    (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => {}
-                    (Ok(packet), _) => view.packet(frame.len, &packet, app.as_ref()),
-                    (Err(_), Some(_)) => {}
-                    (Err(e), None) => view.bad(frame.len, &e),
-                }
-            }
+            Ok(frame) => view.frame(&frame),
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
                 view.end();

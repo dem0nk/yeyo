@@ -120,10 +120,12 @@ payload:
 http.request.method == POST && http.host == example.com
 ```
 
-yeyo reads HTTP from one packet at a time; it doesn't reassemble TCP streams.
-A request whose first line and headers fit in a single packet, which is the
-usual case, matches. The packets that carry the rest of a large request
-don't.
+When a request's headers are split across TCP segments, yeyo joins them. The
+packet that completes the headers matches, whichever order the segments came in
+and however often they were repeated. If the headers never complete, because the
+connection closed or bytes are missing from the capture, the packet that shows it
+matches on the headers that did arrive. The packets that carry the rest of a
+large body don't match.
 
 `http.request.uri` is the path with its query string, and `http.response.code`
 the status of a response, so `http.response.code >= 400` finds errors.
@@ -157,9 +159,10 @@ dns.a == 142.250.1.1
 ```
 
 A ClientHello can be larger than one TCP segment; current browsers' usually
-are, because of the post-quantum keys they include. yeyo joins the segments, so `tls.sni` matches the
-packet that completes the server name. It keeps the start of at most 256
-connections at once, so very busy captures may still miss a few.
+are, because of the post-quantum keys they include. yeyo joins the segments,
+so `tls.sni` matches the packet that completes the server name. It tracks at
+most 1024 stream directions at once, so very busy captures may still miss a
+few.
 
 HTTP/3 uses QUIC over UDP, which encrypts even its first packet, so its server
 name can't be read. The DNS lookup before it usually gives the name away.

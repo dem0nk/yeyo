@@ -174,11 +174,11 @@ pub struct Conversations {
 }
 
 impl Conversations {
-    /// Adds a TCP or UDP packet and its payload text to its conversation.
+    /// Counts a TCP or UDP packet in its conversation; [`append`](Self::append) adds its text.
     ///
     /// Returns the conversation key and the sender's side, or `None` for packets
     /// without ports.
-    pub fn record(&mut self, packet: &Packet<'_>, len: u32, text: &str) -> Option<(Key, Side)> {
+    pub fn record(&mut self, packet: &Packet<'_>, len: u32) -> Option<(Key, Side)> {
         let endpoints = packet.endpoints()?;
         let key = Key::new(endpoints);
         if !self.map.contains_key(&key) && self.map.len() >= MAX_CONVERSATIONS {
@@ -202,6 +202,17 @@ impl Conversations {
         conversation.bytes += u64::from(len);
         conversation.last_active = clock;
         let side = conversation.side(endpoints.src);
+        Some((key, side))
+    }
+
+    /// Appends text a sender's stream released later, without counting a packet.
+    ///
+    /// Returns the conversation key and the sender's side, or `None` if the
+    /// conversation is no longer kept.
+    pub fn append(&mut self, sender: Endpoints, text: &str) -> Option<(Key, Side)> {
+        let key = Key::new(sender);
+        let conversation = self.map.get_mut(&key)?;
+        let side = conversation.side(sender.src);
         conversation.stream.push(Some(side), text.to_string());
         Some((key, side))
     }
