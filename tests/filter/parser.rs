@@ -7,7 +7,7 @@ fn tree(expr: &str) -> Result<Expr, YeyoError> {
     Ok(Filter::parse(expr)?.expr().clone())
 }
 
-fn port(field: Field, n: u16) -> Expr {
+fn port(field: Field, n: u32) -> Expr {
     Expr::Cmp(field, Op::Eq, Value::Num(n))
 }
 
@@ -294,7 +294,11 @@ fn test_parse_bad_address_err() {
 
 #[test]
 fn test_parse_ordering_on_strings_and_addresses_err() {
-    rejected("http.host > \"a\"", 11, "only supports '==' and '!='");
+    rejected(
+        "http.host > \"a\"",
+        11,
+        "only supports '==', '!=' and 'contains'",
+    );
     rejected("ip.src <= 10.0.0.1", 8, "only supports");
 }
 
@@ -433,8 +437,65 @@ fn test_parse_dns_and_tls_fields_ok() -> Result<(), Box<dyn Error>> {
 #[test]
 fn test_parse_dns_and_tls_field_types_err() {
     rejected("dns == 1", 5, "'dns' can't be compared");
-    rejected("tls.sni > a", 9, "only supports '==' and '!='");
+    rejected("tls.sni > a", 9, "only supports '==', '!=' and 'contains'");
     rejected("dns.a == example.com", 10, "not an IP address");
     rejected("dns.flags.response == 256", 23, "not a number (0-255)");
     rejected("dns.qry", 1, "unknown field");
+}
+
+#[test]
+fn test_parse_frame_flag_and_http_fields_ok() -> Result<(), Box<dyn Error>> {
+    for (text, field, value) in [
+        ("frame.len == 4294967295", Field::FrameLen, u32::MAX),
+        ("tcp.flags.syn == 1", Field::TcpSyn, 1),
+        ("tcp.flags.ack == 0", Field::TcpAck, 0),
+        ("tcp.flags.fin == 1", Field::TcpFin, 1),
+        ("tcp.flags.reset == 1", Field::TcpReset, 1),
+        ("tcp.flags.push == 1", Field::TcpPush, 1),
+        ("http.response.code == 404", Field::HttpCode, 404),
+    ] {
+        assert_eq!(tree(text)?, port(field, value), "{text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_parse_contains_ok() -> Result<(), Box<dyn Error>> {
+    assert_eq!(
+        tree("http.request.uri contains \"/api?q=\"")?,
+        Expr::Cmp(
+            Field::HttpUri,
+            Op::Contains,
+            Value::Text("/api?q=".to_string())
+        )
+    );
+    // Only an operator in operator position; elsewhere it is an ordinary word.
+    assert_eq!(
+        tree("http.host == contains")?,
+        Expr::Cmp(Field::HttpHost, Op::Eq, Value::Text("contains".to_string()))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_parse_contains_misused_err() {
+    rejected(
+        "ip.addr contains 10",
+        9,
+        "only works on text, not 'ip.addr'",
+    );
+    rejected("tcp.port contains 80", 10, "only works on text");
+    rejected("frame.len contains 1", 11, "only works on text");
+    rejected("tcp contains x", 5, "can't be compared");
+    rejected("http.host contains", 19, "expected a value");
+    rejected("contains == 1", 1, "unknown field");
+}
+
+#[test]
+fn test_parse_flag_and_number_range_err() {
+    rejected("tcp.flags.syn == 2", 18, "not 0 or 1");
+    rejected("tcp.flags.syn == yes", 18, "not 0 or 1");
+    rejected("frame.len == 4294967296", 14, "not a number (0-4294967295)");
+    rejected("http.response.code == ok", 23, "not a number");
+    rejected("http.request.uri > a", 18, "'contains'");
 }

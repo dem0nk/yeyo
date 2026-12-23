@@ -5,7 +5,9 @@ use std::net::IpAddr;
 // The parser recurses per '(' and '!'; the cap keeps deep input from overflowing the stack.
 pub(super) const MAX_DEPTH: usize = 32;
 
-const PROTOCOLS: [(&str, u16); 4] = [("icmp", 1), ("tcp", 6), ("udp", 17), ("icmpv6", 58)];
+// An operator only after a field, so it can still be a value: `http.host == contains`.
+const CONTAINS: &str = "contains";
+const PROTOCOLS: [(&str, u32); 4] = [("icmp", 1), ("tcp", 6), ("udp", 17), ("icmpv6", 58)];
 
 enum Type {
     Presence,
@@ -13,6 +15,8 @@ enum Type {
     Port,
     Protocol,
     Byte,
+    Flag,
+    Number,
     Text,
 }
 
@@ -115,12 +119,11 @@ impl Parser<'_> {
         let field = field(name).ok_or_else(|| (column, format!("unknown field '{name}'")))?;
         self.pos += 1;
 
-        let Some(&Token {
-            kind: Kind::Op(op),
-            column: op_column,
-        }) = self.peek()
-        else {
-            return Ok(Expr::Has(field));
+        let op_column = self.column();
+        let op = match self.peek().map(|token| &token.kind) {
+            Some(Kind::Op(op)) => *op,
+            Some(Kind::Word(word)) if word == CONTAINS => Op::Contains,
+            _ => return Ok(Expr::Has(field)),
         };
         self.pos += 1;
 
@@ -133,10 +136,26 @@ impl Parser<'_> {
                     format!("'{}' can't be compared; use it alone", name_of(field)),
                 ));
             }
-            Type::Address | Type::Text if ordered => {
+            Type::Address if ordered => {
                 return Err((
                     op_column,
                     format!("'{}' only supports '==' and '!='", name_of(field)),
+                ));
+            }
+            Type::Text if ordered => {
+                return Err((
+                    op_column,
+                    format!(
+                        "'{}' only supports '==', '!=' and 'contains'",
+                        name_of(field)
+                    ),
+                ));
+            }
+            Type::Text => {}
+            _ if op == Op::Contains => {
+                return Err((
+                    op_column,
+                    format!("'contains' only works on text, not '{}'", name_of(field)),
                 ));
             }
             _ => {}
@@ -153,7 +172,8 @@ impl Parser<'_> {
     }
 }
 
-const FIELDS: [(&str, Field); 29] = [
+const FIELDS: [(&str, Field); 37] = [
+    ("frame.len", Field::FrameLen),
     ("ip", Field::Ip),
     ("ip.src", Field::IpSrc),
     ("ip.dst", Field::IpDst),
@@ -163,6 +183,11 @@ const FIELDS: [(&str, Field); 29] = [
     ("tcp.port", Field::TcpPort),
     ("tcp.srcport", Field::TcpSrcPort),
     ("tcp.dstport", Field::TcpDstPort),
+    ("tcp.flags.syn", Field::TcpSyn),
+    ("tcp.flags.ack", Field::TcpAck),
+    ("tcp.flags.fin", Field::TcpFin),
+    ("tcp.flags.reset", Field::TcpReset),
+    ("tcp.flags.push", Field::TcpPush),
     ("udp", Field::Udp),
     ("udp.port", Field::UdpPort),
     ("udp.srcport", Field::UdpSrcPort),
@@ -174,6 +199,8 @@ const FIELDS: [(&str, Field); 29] = [
     ("icmpv6.type", Field::Icmpv6Type),
     ("http", Field::Http),
     ("http.request.method", Field::HttpMethod),
+    ("http.request.uri", Field::HttpUri),
+    ("http.response.code", Field::HttpCode),
     ("http.host", Field::HttpHost),
     ("dns", Field::Dns),
     ("dns.qry.name", Field::DnsQryName),
@@ -220,7 +247,15 @@ fn kind(field: Field) -> Type {
         | Field::UdpPort
         | Field::UdpSrcPort
         | Field::UdpDstPort => Type::Port,
-        Field::HttpMethod | Field::HttpHost | Field::DnsQryName | Field::TlsSni => Type::Text,
+        Field::TcpSyn | Field::TcpAck | Field::TcpFin | Field::TcpReset | Field::TcpPush => {
+            Type::Flag
+        }
+        Field::FrameLen | Field::HttpCode => Type::Number,
+        Field::HttpMethod
+        | Field::HttpUri
+        | Field::HttpHost
+        | Field::DnsQryName
+        | Field::TlsSni => Type::Text,
     }
 }
 
@@ -228,7 +263,11 @@ fn value(kind: &Type, text: &str) -> Option<Value> {
     match kind {
         Type::Presence => None,
         Type::Address => net(text).map(Value::Net),
-        Type::Port => number(text).map(Value::Num),
+        Type::Port => number(text)
+            .filter(|&n| n <= u32::from(u16::MAX))
+            .map(Value::Num),
+        Type::Number => number(text).map(Value::Num),
+        Type::Flag => number(text).filter(|&n| n <= 1).map(Value::Num),
         Type::Protocol => PROTOCOLS
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(text))
@@ -245,20 +284,22 @@ fn invalid(kind: &Type, text: &str) -> String {
         Type::Address => format!("'{text}' is not an IP address or network"),
         Type::Port => format!("'{text}' is not a port (0-65535)"),
         Type::Protocol => format!("'{text}' is not a protocol number (0-255) or name"),
+        Type::Number => format!("'{text}' is not a number (0-{})", u32::MAX),
+        Type::Flag => format!("'{text}' is not 0 or 1"),
         Type::Byte => format!("'{text}' is not a number (0-255)"),
         Type::Presence | Type::Text => format!("'{text}' is not a valid value"),
     }
 }
 
-fn number(text: &str) -> Option<u16> {
+fn number(text: &str) -> Option<u32> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     text.parse().ok()
 }
 
-fn byte(text: &str) -> Option<u16> {
-    number(text).filter(|&n| n <= u16::from(u8::MAX))
+fn byte(text: &str) -> Option<u32> {
+    number(text).filter(|&n| n <= u32::from(u8::MAX))
 }
 
 fn net(text: &str) -> Option<Net> {

@@ -34,8 +34,11 @@ use crate::packet::link::LinkType;
 // A frame shorter than the packet on the wire was cut by the snaplen, so a header
 // that runs off its end is shown as far as it goes rather than as an error.
 fn parse(link_type: LinkType, frame: &Frame) -> Result<Packet<'_>, YeyoError> {
-    if (frame.data.len() as u64) < u64::from(frame.len) {
-        Packet::parse_partial(link_type, &frame.data)
+    let wire_len = usize::try_from(frame.len).unwrap_or(usize::MAX);
+    if frame.data.len() < wire_len {
+        let mut packet = Packet::parse_partial(link_type, &frame.data)?;
+        packet.wire_len = wire_len;
+        Ok(packet)
     } else {
         Packet::parse(link_type, &frame.data)
     }

@@ -137,6 +137,22 @@ impl<'a> Http<'a> {
         }
     }
 
+    /// The request target, including any query string; `None` for a response.
+    pub fn path(&self) -> Option<&'a str> {
+        match self {
+            Http::Request { path, .. } => Some(path),
+            Http::Response { .. } => None,
+        }
+    }
+
+    /// The status code; `None` for a request.
+    pub fn status(&self) -> Option<u16> {
+        match self {
+            Http::Request { .. } => None,
+            Http::Response { status, .. } => Some(*status),
+        }
+    }
+
     /// All parsed headers, in order.
     pub fn headers(&self) -> &[Header<'a>] {
         match self {

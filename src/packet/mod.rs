@@ -91,6 +91,11 @@ pub struct Packet<'a> {
     pub payload: &'a [u8],
     /// Whether a header was cut off by the capture; only [`Packet::parse_partial`] sets it.
     pub cut: bool,
+    /// Length of the whole frame on the wire.
+    ///
+    /// Parsing sets it to the number of bytes given; for a frame the capture cut
+    /// short, set it to the original length.
+    pub wire_len: usize,
 }
 
 /// Protocol and socket addresses of a TCP or UDP packet.
@@ -240,7 +245,7 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
                 Ok(arp) => Some(Network::Arp(arp)),
                 Err(err) => {
                     mode.tolerate(err)?;
-                    return Ok(cut_short(link, None, None));
+                    return Ok(cut_short(bytes.len(), link, None, None));
                 }
             };
             return Ok(Packet {
@@ -249,6 +254,7 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
                 transport: None,
                 payload: &[],
                 cut: false,
+                wire_len: bytes.len(),
             });
         }
         Next::Other => {
@@ -258,6 +264,7 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
                 transport: None,
                 payload: after_link,
                 cut: false,
+                wire_len: bytes.len(),
             });
         }
     };
@@ -265,7 +272,7 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
         Ok(ip) => ip,
         Err(err) => {
             mode.tolerate(err)?;
-            return Ok(cut_short(link, None, None));
+            return Ok(cut_short(bytes.len(), link, None, None));
         }
     };
 
@@ -281,6 +288,7 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
             transport: None,
             payload: ip_payload,
             cut: false,
+            wire_len: bytes.len(),
         });
     }
 
@@ -312,11 +320,17 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
             transport: Some(transport),
             payload,
             cut: false,
+            wire_len: bytes.len(),
         }),
         Err(err) => {
             mode.tolerate(err)?;
             let transport = fixed_transport(ip.protocol(), ip_payload);
-            Ok(cut_short(link, Some(Network::Ip(ip)), transport))
+            Ok(cut_short(
+                bytes.len(),
+                link,
+                Some(Network::Ip(ip)),
+                transport,
+            ))
         }
     }
 }
@@ -327,13 +341,19 @@ fn cooked(header: CookedHeader) -> (Link, Next, usize) {
     (Link::Cooked(header), network, len)
 }
 
-fn cut_short<'a>(link: Link, network: Option<Network>, transport: Option<Transport>) -> Packet<'a> {
+fn cut_short<'a>(
+    wire_len: usize,
+    link: Link,
+    network: Option<Network>,
+    transport: Option<Transport>,
+) -> Packet<'a> {
     Packet {
         link,
         network,
         transport,
         payload: &[],
         cut: true,
+        wire_len,
     }
 }
 

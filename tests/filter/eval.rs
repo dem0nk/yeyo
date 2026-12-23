@@ -396,3 +396,63 @@ fn test_eval_matches_app_uses_given_dissection_ok() -> Result<(), Box<dyn Error>
     assert!(!filter.matches_app(&packet, None));
     Ok(())
 }
+
+#[test]
+fn test_eval_tcp_flags_ok() -> Result<(), Box<dyn Error>> {
+    let flags = |bits| common::ipv4(PROTO_TCP, CLIENT, SERVER, &common::tcp(5000, 80, bits, &[]));
+    let opening = "tcp.flags.syn == 1 && tcp.flags.ack == 0";
+
+    check(opening, &flags(0x02), true)?;
+    check(opening, &flags(0x12), false)?;
+    check("tcp.flags.fin == 1", &flags(0x11), true)?;
+    check("tcp.flags.reset == 1", &flags(0x04), true)?;
+    check("tcp.flags.reset == 1", &flags(0x10), false)?;
+    check("tcp.flags.push != 1", &flags(0x10), true)?;
+    // Present on every TCP packet, like Wireshark; absent elsewhere.
+    check("tcp.flags.syn", &flags(0), true)?;
+    check("tcp.flags.syn == 0", &udp(1, 2), false)
+}
+
+#[test]
+fn test_eval_frame_len_ok() -> Result<(), Box<dyn Error>> {
+    let packet = udp(1, 2);
+
+    check("frame.len == 28", &packet, true)?;
+    check("frame.len > 28", &packet, false)?;
+    check("frame.len <= 28", &packet, true)
+}
+
+#[test]
+fn test_eval_frame_len_uses_wire_length_ok() -> Result<(), Box<dyn Error>> {
+    let bytes = udp(1, 2);
+    let mut packet = Packet::parse(LinkType::Raw, &bytes)?;
+    packet.wire_len = 100_000;
+
+    assert!(Filter::parse("frame.len == 100000")?.matches(&packet));
+    Ok(())
+}
+
+#[test]
+fn test_eval_http_uri_and_code_ok() -> Result<(), Box<dyn Error>> {
+    let request = tcp(51000, 80, b"GET /Search?q=a HTTP/1.1\r\n\r\n");
+    let response = tcp(80, 51000, b"HTTP/1.1 404 Not Found\r\n\r\n");
+
+    check("http.request.uri == \"/Search?q=a\"", &request, true)?;
+    check("http.request.uri contains Search", &request, true)?;
+    check("http.request.uri contains search", &request, false)?;
+    check("http.request.uri", &response, false)?;
+    check("http.response.code >= 400", &response, true)?;
+    check("http.response.code == 200", &response, false)?;
+    check("http.response.code", &request, false)
+}
+
+#[test]
+fn test_eval_contains_names_ignore_case_ok() -> Result<(), Box<dyn Error>> {
+    let packet = tcp(51000, 80, LOGIN);
+
+    check("http.host contains EXAMPLE", &packet, true)?;
+    check("http.host contains example.org", &packet, false)?;
+    check("http.host contains \"\"", &packet, true)?;
+    check("!(http.host contains example)", &packet, false)?;
+    check("http.host contains x", &udp(1, 2), false)
+}

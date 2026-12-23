@@ -37,6 +37,8 @@ pub enum Expr {
 /// A field a filter can test, named as in the filter text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
+    /// `frame.len`: length of the whole frame on the wire.
+    FrameLen,
     /// `ip`: an IPv4 or IPv6 packet.
     Ip,
     /// `ip.src`: source address.
@@ -55,6 +57,16 @@ pub enum Field {
     TcpSrcPort,
     /// `tcp.dstport`: destination port.
     TcpDstPort,
+    /// `tcp.flags.syn`: 1 if the SYN flag is set, else 0.
+    TcpSyn,
+    /// `tcp.flags.ack`: 1 if the ACK flag is set, else 0.
+    TcpAck,
+    /// `tcp.flags.fin`: 1 if the FIN flag is set, else 0.
+    TcpFin,
+    /// `tcp.flags.reset`: 1 if the RST flag is set, else 0.
+    TcpReset,
+    /// `tcp.flags.push`: 1 if the PSH flag is set, else 0.
+    TcpPush,
     /// `udp`: a UDP datagram.
     Udp,
     /// `udp.port`: source or destination port.
@@ -77,6 +89,10 @@ pub enum Field {
     Http,
     /// `http.request.method`: request method, case-sensitive.
     HttpMethod,
+    /// `http.request.uri`: request target with its query string, case-sensitive.
+    HttpUri,
+    /// `http.response.code`: status code of a response.
+    HttpCode,
     /// `http.host`: `Host` header, case-insensitive.
     HttpHost,
     /// `dns`: a DNS, mDNS or LLMNR message.
@@ -110,6 +126,8 @@ pub enum Op {
     Ge,
     /// `<=`
     Le,
+    /// `contains`: the text has the value somewhere in it.
+    Contains,
 }
 
 /// The right-hand side of a comparison, already checked against the field's type.
@@ -117,9 +135,9 @@ pub enum Op {
 pub enum Value {
     /// An address or CIDR network.
     Net(Net),
-    /// A port, protocol number or ICMP type.
-    Num(u16),
-    /// An HTTP method, host name, DNS name or server name.
+    /// A port, length, flag or other number.
+    Num(u32),
+    /// An HTTP method or URI, host name, DNS name or server name.
     Text(String),
 }
 
@@ -203,6 +221,8 @@ impl Field {
             self,
             Field::Http
                 | Field::HttpMethod
+                | Field::HttpUri
+                | Field::HttpCode
                 | Field::HttpHost
                 | Field::Dns
                 | Field::DnsQryName

@@ -33,11 +33,15 @@ Display filter (-Y):
   presence  ip  tcp  udp  icmp  icmpv6  arp  http  dns  tls
   address   ip.src  ip.dst  ip.addr  dns.a  dns.aaaa   == !=
             an IP or a network: 10.0.0.5, fd00::/8
-  number    ip.proto  tcp.port  tcp.srcport  tcp.dstport
+  number    frame.len  ip.proto
+            tcp.port  tcp.srcport  tcp.dstport
+            tcp.flags.syn  .ack  .fin  .reset  .push  (0 or 1)
             udp.port  udp.srcport  udp.dstport
-            icmp.type  icmpv6.type  dns.flags.response
+            icmp.type  icmpv6.type
+            http.response.code  dns.flags.response
                                                        == != > < >= <=
-  text      http.request.method  http.host             == !=
+  text      http.request.method  http.request.uri      == != contains
+            http.host
             dns.qry.name  tls.sni
             a word or a \"quoted string\"
   combine   &&  ||  !  ( )     or the words: and  or  not
