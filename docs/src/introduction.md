@@ -31,7 +31,8 @@ sudo yeyo -f 'tcp port 80' -Y 'http.request.method == POST'
 - **Keywords.** Credential-like words are highlighted wherever they appear,
   and the values of matching form fields are underlined. Add your own with
   `-k`, or a wordlist file with `-K`.
-- **Scriptable.** Piped into another program, yeyo prints one line per packet.
+- **Scriptable.** Piped into another program, yeyo prints one line per packet;
+  with `--json`, one JSON object.
 - **Files.** Read `.pcap` files with `-r`; save captures with `-w`.
 - **Safe with hostile traffic.** Every parser checks lengths before reading,
   malformed packets are reported instead of crashing yeyo, and payload text is

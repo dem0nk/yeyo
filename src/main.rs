@@ -6,7 +6,7 @@ use yeyo::capture::{self, Capture, MAX_SNAPLEN, Options};
 use yeyo::error::YeyoError;
 use yeyo::filter::Filter;
 use yeyo::packet::link::LinkType;
-use yeyo::render::{self, Keywords};
+use yeyo::render::{self, Format, Keywords};
 
 const SHORT_HELP: &str = "\
 Examples:
@@ -23,9 +23,11 @@ Examples:
   yeyo -r dns.pcap -Y 'ip.addr == 10.0.0.0/8' | less
   yeyo -r app.pcap -Y 'dns.flags.response == 0 || tls.sni'
                                        every host looked up or connected to
+  yeyo -r app.pcap --json -Y http | jq -r .http.uri
 
 Output:
   A terminal gets the live view; a pipe or file gets one line per packet.
+  With --json each line is a JSON object, whatever the output is.
   DNS queries and TLS ClientHellos end with the name, then the length.
   Capture statistics are printed to stderr on exit.
 
@@ -189,6 +191,12 @@ struct Args {
         verbatim_doc_comment
     )]
     buffer_size: Option<u32>,
+    /// Print one JSON object per packet
+    ///
+    /// For scripts and tools such as jq. Used even when the output is a
+    /// terminal, instead of the live view.
+    #[arg(long, verbatim_doc_comment)]
+    json: bool,
     /// List capture interfaces and exit
     ///
     /// The interface yeyo picks when -i is not given is marked (default).
@@ -198,6 +206,7 @@ struct Args {
         conflicts_with_all = [
             "interface", "read", "write", "capture_filter", "display_filter",
             "keywords", "keywords_file", "snaplen", "no_promisc", "buffer_size",
+            "json",
         ],
         verbatim_doc_comment
     )]
@@ -265,7 +274,7 @@ fn run(args: &Args) -> Result<(), YeyoError> {
     }
 
     let feed = cap.spawn();
-    let shown = if io::stdout().is_terminal() {
+    let shown = if io::stdout().is_terminal() && !args.json {
         render::show_tui(
             &feed,
             link_type,
@@ -274,7 +283,12 @@ fn run(args: &Args) -> Result<(), YeyoError> {
             keywords,
         )
     } else {
-        render::print_lines(&feed, link_type, display_filter.as_ref())
+        let format = if args.json {
+            Format::Json
+        } else {
+            Format::Text
+        };
+        render::print_lines(&feed, link_type, display_filter.as_ref(), format)
     };
     // Stop the capture before reporting a render error so the savefile is flushed.
     let stats = feed.finish()?;

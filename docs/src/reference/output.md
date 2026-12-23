@@ -102,6 +102,46 @@ says which layer and why:
 
 With a display filter set, broken packets are skipped instead.
 
+## JSON
+
+With `--json`, each line is one JSON object:
+
+```json
+{"number":3,"time":1700000001.204113,"len":122,"captured":122,"src":"10.0.0.1","src_port":51000,"dst":"10.0.0.2","dst_port":80,"protocol":"TCP","ip_protocol":6,"tcp":{"flags":["PSH","ACK"],"seq":5031,"ack":5038,"window":65535},"payload_len":68,"http":{"method":"POST","uri":"/login","version":"HTTP/1.1","host":"example.com","headers":[{"name":"Host","value":"example.com"}]}}
+```
+
+That makes it easy to pick fields out with a tool such as `jq`:
+
+```bash
+yeyo -r app.pcap --json -Y 'http.request.uri' | jq -r '.http.host + .http.uri'
+```
+
+| Field                   | Present                | Meaning                                       |
+|-------------------------|------------------------|-----------------------------------------------|
+| `number`                | Always                 | Position in the capture, from 1, counting hidden packets |
+| `time`                  | Always                 | Seconds since 1970 (UTC), or `null` if unknown |
+| `len`, `captured`       | Always                 | Bytes on the wire, and bytes captured         |
+| `error`                 | Broken packets         | What is wrong; the fields below are left out  |
+| `protocol`              | Unless broken          | `TCP`, `UDP`, `ICMP`, `ICMPv6`, `ARP` or `other` |
+| `payload_len`           | Unless broken          | Payload bytes captured                        |
+| `src`, `dst`            | IP and ARP             | Addresses                                     |
+| `src_port`, `dst_port`  | TCP and UDP            | Ports                                         |
+| `ip_protocol`           | IP                     | Protocol number                               |
+| `fragment`              | Later IP fragments     | `true`                                        |
+| `vlans`                 | Tagged frames          | VLAN ids, outermost first                     |
+| `ethertype`             | Neither IP nor ARP     | Ethertype as a number, if the frame has one   |
+| `cut`                   | Headers cut by `-s`    | `true`                                        |
+| `tcp`                   | TCP                    | `flags`, `seq`, `ack`, `window`               |
+| `icmp`, `icmpv6`        | ICMP, ICMPv6           | `type`, `code`, and `name`, `id`, `seq` when known |
+| `arp`                   | ARP                    | `operation` (1 request, 2 reply), `sender_mac`, `target_mac` |
+| `http`                  | HTTP requests          | `method`, `uri`, `version`, `host`, `headers` |
+| `http`                  | HTTP responses         | `code`, `reason`, `version`, `headers`        |
+| `dns`                   | DNS                    | `id`, `response`, `rcode`, `questions`, `answers` |
+| `tls`                   | TLS ClientHellos       | `sni`, if there is one                        |
+
+`http`, `dns` and `tls` are on the packet that completes the message. Control
+characters and text-direction overrides from the network are written as `\uXXXX`.
+
 ## Statistics
 
 On exit, yeyo prints capture statistics to **stderr**, so they don't mix with

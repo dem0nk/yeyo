@@ -158,6 +158,39 @@ fn test_linux_any_capture_file_ok() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[test]
+fn test_json_filter_and_broken_packets_ok() -> Result<(), Box<dyn Error>> {
+    let path = http_capture("cli-json")?;
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_yeyo"))
+            .arg("--json")
+            .arg("-r")
+            .arg(&path)
+            .args(extra)
+            .output()
+    };
+    let all = run(&[])?;
+    let posts = run(&["-Y", "http.request.method == POST"])?;
+    std::fs::remove_file(&path)?;
+
+    let (all, posts) = (stdout_lines(&all), stdout_lines(&posts));
+    assert_eq!(all.len(), 4);
+    assert!(
+        all[3].contains(r#""error":"truncated IPv4 header"#),
+        "{all:?}"
+    );
+    assert_eq!(posts.len(), 1);
+    // Hidden packets are counted, so numbers match an unfiltered run.
+    assert!(posts[0].starts_with(r#"{"number":2,"#), "{posts:?}");
+    assert!(posts[0].contains(r#""uri":"/login""#));
+    Ok(())
+}
+
+#[test]
+fn test_json_conflicts_with_list_err() -> Result<(), Box<dyn Error>> {
+    rejected(&["-D", "--json"], "cannot be used with")
+}
+
 fn stdout_lines(out: &Output) -> Vec<String> {
     String::from_utf8_lossy(&out.stdout)
         .lines()

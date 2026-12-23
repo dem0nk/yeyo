@@ -108,6 +108,12 @@ exit report packets `dropped by kernel`, raise it:
 sudo yeyo -B 65536      # 64 MiB
 ```
 
+### `--json`
+
+Print one JSON object per packet, one per line, instead of text lines or the live
+view. It applies even when the output is a terminal. The fields are listed in
+[Output format](output.md#json).
+
 ### `-D, --list-interfaces`
 
 List capture interfaces with their descriptions and states, mark the default,
@@ -125,7 +131,7 @@ $ yeyo -D
 |-------------------------------|------------------------------------------------|
 | `-r` with `-i`, `-s`, `-p` or `-B` | Error: those only apply to live capture   |
 | `-D` with anything            | Error: `-D` lists and exits                    |
-| `-k` or `-K` when piped       | Checked, but has no effect: plain lines aren't highlighted |
+| `-k` or `-K` when piped or with `--json` | Checked, but has no effect: only the live view highlights |
 | `-r FILE -w FILE` (same file) | Error: yeyo won't overwrite its input          |
 | `-r` with `-w`                | Copies the packets that pass `-f` to a new file |
 

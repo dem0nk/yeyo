@@ -1,5 +1,5 @@
 //! Showing packets: a live full-screen view when stdout is a terminal
-//! ([`show_tui`]), one line per packet otherwise ([`print_lines`]).
+//! ([`show_tui`]), one line of text or JSON per packet otherwise ([`print_lines`]).
 //!
 //! Payload text goes through [`printable`] first, so captured bytes can't control
 //! the terminal.
@@ -9,6 +9,7 @@ mod conversations;
 mod detail;
 mod highlight;
 mod history;
+mod json;
 mod keywords;
 mod lines;
 mod packets;
@@ -23,10 +24,11 @@ mod wordlist;
 
 pub use conversations::{Conversation, Conversations, Key, Target};
 pub use highlight::{Mark, marks};
+pub use json::{Json, Meta};
 pub use keywords::{
     BUILTIN_KEYWORDS, Keywords, MAX_KEYWORD_LEN, MAX_KEYWORDS, MAX_KEYWORDS_FILE_BYTES,
 };
-pub use lines::{Lines, print_lines};
+pub use lines::{Format, Lines, print_lines};
 pub use stream::{Side, Stream};
 pub use text::{human_bytes, printable, wrap, wrap_tagged};
 pub use tui::{Flow, View, show_tui};

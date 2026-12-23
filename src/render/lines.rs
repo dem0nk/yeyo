@@ -1,7 +1,8 @@
 use super::clock::Clock;
+use super::json::{Json, Meta};
 use super::summary::summary;
 use crate::capture::Feed;
-use crate::dissect::{App, Dissector, Message};
+use crate::dissect::{App, Dissector};
 use crate::error::YeyoError;
 use crate::filter::Filter;
 use crate::packet::Packet;
@@ -59,6 +60,20 @@ impl<W: Write> Lines<W> {
     }
 }
 
+/// How [`print_lines`] writes packets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// A summary for people; see [`Lines`].
+    Text,
+    /// An object for programs; see [`Json`].
+    Json,
+}
+
+enum Writer<W> {
+    Text(Lines<W>),
+    Json(Json<W>),
+}
+
 /// Prints a line for each frame from `feed` to stdout until the capture ends.
 ///
 /// With a filter, only matching packets are printed and unparseable frames are
@@ -71,24 +86,45 @@ pub fn print_lines(
     feed: &Feed,
     link_type: LinkType,
     filter: Option<&Filter>,
+    format: Format,
 ) -> Result<(), YeyoError> {
-    let mut lines = Lines::new(io::stdout().lock());
+    let out = io::stdout().lock();
+    let mut writer = match format {
+        Format::Text => Writer::Text(Lines::new(out)),
+        Format::Json => Writer::Json(Json::new(out)),
+    };
     let mut dissector = Dissector::new();
+    let mut number = 0;
     while let Some(frame) = feed.recv() {
-        let parsed = super::parse(link_type, &frame);
-        // Every packet goes through the dissector, shown or not, so messages split
-        // across segments are joined.
-        let message = match &parsed {
-            Ok(packet) => dissector.dissect(packet).message,
-            Err(_) => Message::None,
+        number += 1;
+        let meta = Meta {
+            number,
+            time: frame.time,
+            len: frame.len,
+            captured: frame.data.len(),
         };
-        let app = parsed.as_ref().ok().and_then(|packet| message.app(packet));
-        let written = match (parsed, filter) {
-            (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => continue,
-            (Ok(packet), _) => lines.packet(frame.time, frame.len, &packet, app.as_ref()),
+        let written = match super::parse(link_type, &frame) {
+            Ok(packet) => {
+                // Every packet goes through the dissector, shown or not, so messages
+                // split across segments are joined.
+                let message = dissector.dissect(&packet).message;
+                let app = message.app(&packet);
+                if filter.is_some_and(|filter| !filter.matches_app(&packet, app.as_ref())) {
+                    continue;
+                }
+                match &mut writer {
+                    Writer::Text(lines) => {
+                        lines.packet(frame.time, frame.len, &packet, app.as_ref())
+                    }
+                    Writer::Json(json) => json.packet(&meta, &packet, app.as_ref()),
+                }
+            }
             // A packet that couldn't be parsed can't match a filter.
-            (Err(_), Some(_)) => continue,
-            (Err(e), None) => lines.bad(frame.time, frame.len, &e),
+            Err(_) if filter.is_some() => continue,
+            Err(e) => match &mut writer {
+                Writer::Text(lines) => lines.bad(frame.time, frame.len, &e),
+                Writer::Json(json) => json.bad(&meta, &e),
+            },
         };
         match written {
             Ok(()) => {}

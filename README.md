@@ -37,8 +37,8 @@ prints one line per packet instead.
 - **Keywords:** credential-like words are highlighted wherever they appear and
   the values of matching form fields underlined; add your own with `-k` or a
   wordlist file with `-K`.
-- **Files and pipes:** read and write pcap files; plain lines for `grep`,
-  `less` and scripts.
+- **Files and pipes:** read and write pcap files; plain lines for `grep`
+  and `less`, or `--json` for scripts.
 - **Protocols:** Ethernet, VLAN, IPv4, IPv6, ARP, TCP, UDP, ICMP, ICMPv6,
   HTTP/1.x, DNS and TLS server names.
 - **Robust:** written in safe Rust; malformed packets are reported, never

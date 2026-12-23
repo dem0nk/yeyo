@@ -20,7 +20,7 @@ capture  →  packet  →  dissect  →  filter  →  render
 | packet  | `src/packet`   | Parse raw bytes: Ethernet/VLAN, loopback, raw IP, Linux cooked, IPv4, IPv6, TCP, UDP, ICMP, ICMPv6, ARP |
 | dissect | `src/dissect`  | Parse payloads: HTTP/1.x requests and responses, urlencoded forms, DNS, the TLS ClientHello's server name |
 | filter  | `src/filter`   | Lex, parse and evaluate `-Y` display-filter expressions            |
-| render  | `src/render`   | The live TUI (ratatui) with keyword highlighting, or one line per packet when piped |
+| render  | `src/render`   | The live TUI (ratatui) with keyword highlighting, or one line of text or JSON per packet |
 
 `main.rs` parses the arguments and wires the stages together. Errors for every
 stage live in one `YeyoError` type in `src/error.rs`.
@@ -101,7 +101,7 @@ yeyo/
 │   ├── dissect/         # http.rs, form.rs, dns.rs, tls.rs;
 │   │                    # order.rs, head.rs, streams.rs (TCP reassembly)
 │   ├── filter/          # lexer.rs, parser.rs, eval.rs
-│   └── render/          # tui.rs, lines.rs, summary.rs, stream.rs,
+│   └── render/          # tui.rs, lines.rs, json.rs, summary.rs, stream.rs,
 │                        # history.rs, packets.rs, detail.rs, prompt.rs, clock.rs,
 │                        # conversations.rs, picker.rs, highlight.rs,
 │                        # keywords.rs, wordlist.rs, text.rs, theme.rs
