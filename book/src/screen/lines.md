@@ -5,11 +5,12 @@ person can read. yeyo has two renderers:
 
 - a **live view**, a full-screen TUI (terminal user interface) that redraws
   ten times a second and reacts to keys (chapters 23 to 24);
-- **plain lines**, one line of text per packet, for when the output goes into
-  a file or another program.
+- **plain lines**, one line per packet, for when the output goes into a file or
+  another program. A line is either text a person can skim or, with `--json`,
+  an object a program can read.
 
-This chapter covers how yeyo chooses between them, the plain-line renderer,
-the one-line summary of a packet that both renderers share, and the text
+This chapter covers how yeyo chooses between them, the plain-line renderer in
+both its forms, the one-line summary of a packet that both renderers share, and the text
 helpers that make captured bytes safe to show on a terminal.
 
 Printing a line of text sounds like the easy part, and mostly it is. The
@@ -20,22 +21,28 @@ each is the difference between a demo and a tool.
 
 ## Choosing a renderer
 
-Chapter 4 showed the end of `run` in `main.rs`. The choice is one `if`:
+Chapter 4 showed the end of `run` in `main.rs`. The choice is one
+`if`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L259-L270"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/main.rs#L276-L292"><code>src/main.rs</code></a></p>
 
 ```rust
     let feed = cap.spawn();
-    let shown = if io::stdout().is_terminal() {
+    let shown = if io::stdout().is_terminal() && !args.json {
         render::show_tui(
             &feed,
             link_type,
             args.capture_filter.as_deref(),
-            display_filter.as_ref(),
+            display_filter,
             keywords,
         )
     } else {
-        render::print_lines(&feed, link_type, display_filter.as_ref())
+        let format = if args.json {
+            Format::Json
+        } else {
+            Format::Text
+        };
+        render::print_lines(&feed, link_type, display_filter.as_ref(), format)
     };
 ```
 
@@ -50,17 +57,22 @@ for its mode. The answer decides the output:
 | `sudo yeyo > capture.txt`        | a file              | plain lines   |
 | `sudo yeyo \| grep 443`          | a pipe              | plain lines   |
 | `yeyo -r x.pcap \| head -5`      | a pipe              | plain lines   |
+| `yeyo -r x.pcap --json`          | anything            | JSON lines    |
 
 A full-screen view in a file would be useless: it's made of cursor movements
 and colour codes, not lines. And a program reading yeyo's output with `grep`
-wants one packet per line, with nothing else. Checking stdout, and not a
-command-line flag, means both cases work without the user asking.
+wants one packet per line, with nothing else. Checking stdout means both cases work
+without the user asking. JSON is the exception: nothing about a pipe says
+whether a person or a program is at the other end, so that one needs a flag,
+`--json`, and the flag wins even on a terminal.
 
 ### Two functions, no trait
 
 `show_tui` and `print_lines` take different arguments and do different
 things. The live view needs the capture filter text, to show it in its filter
-bar, and the keywords, to highlight them. The plain lines need neither. A
+bar, and the keywords, to highlight them. The plain lines need neither, and
+take a `Format` instead. The live view also takes the display filter by value,
+not by reference, because the user can replace it while it runs (chapter 23). A
 shared trait, such as `trait Renderer { fn run(...) }`, would force both into
 one signature, and one side would ignore half of it. Since `main` is the only
 caller, and calls each in exactly one place, a plain `if` is simpler and
@@ -72,19 +84,22 @@ showed (`src/render/mod.rs`), the one-line `summary` of a packet, and
 
 ## `Lines`: one line per packet
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/lines.rs#L11-L64"><code>src/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/lines.rs#L13-L61"><code>src/render/lines.rs</code></a></p>
 
 ```rust
 /// Writes one summary line per packet, timed in seconds since the first timed packet.
 pub struct Lines<W> {
     out: W,
-    start: Option<SystemTime>,
+    clock: Clock,
 }
 
 impl<W: Write> Lines<W> {
     /// Writes lines to `out`.
     pub fn new(out: W) -> Self {
-        Lines { out, start: None }
+        Lines {
+            out,
+            clock: Clock::default(),
+        }
     }
 
     /// Writes one packet's line: time, summary and wire length.
@@ -117,16 +132,8 @@ impl<W: Write> Lines<W> {
     }
 
     fn elapsed(&mut self, time: Option<SystemTime>) -> String {
-        let time = match time {
-            Some(time) => time,
-            None => return "?".to_string(),
-        };
-        let start = *self.start.get_or_insert(time);
-        match time.duration_since(start) {
-            Ok(ahead) => seconds(ahead),
-            // Savefiles can hold out-of-order timestamps.
-            Err(behind) => format!("-{}", seconds(behind.duration())),
-        }
+        self.clock.note(time);
+        self.clock.since_start(time)
     }
 }
 ```
@@ -167,11 +174,37 @@ quietly when a pipe closes (below).
 ### Time since the first packet
 
 `elapsed` prints how long after the first packet each packet arrived, in
-seconds with six decimal places:
+seconds with six decimal places. The live view's packet list shows the same
+times, so the work is done by a small type both use, `Clock`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/lines.rs#L106-L108"><code>src/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/clock.rs#L3-L30"><code>src/render/clock.rs</code></a></p>
 
 ```rust
+/// Shows capture times as seconds since the first timed packet.
+#[derive(Debug, Default)]
+pub(super) struct Clock {
+    start: Option<SystemTime>,
+}
+
+impl Clock {
+    /// Starts the clock at the first packet that has a time.
+    pub(super) fn note(&mut self, time: Option<SystemTime>) {
+        self.start = self.start.or(time);
+    }
+
+    /// The time since the start, e.g. `0.000213`, or `?` if it isn't known.
+    pub(super) fn since_start(&self, time: Option<SystemTime>) -> String {
+        let (Some(start), Some(time)) = (self.start, time) else {
+            return "?".to_string();
+        };
+        match time.duration_since(start) {
+            Ok(ahead) => seconds(ahead),
+            // Savefiles can hold out-of-order timestamps.
+            Err(behind) => format!("-{}", seconds(behind.duration())),
+        }
+    }
+}
+
 fn seconds(d: Duration) -> String {
     format!("{}.{:06}", d.as_secs(), d.subsec_micros())
 }
@@ -182,18 +215,19 @@ come out as `1.500000` and `0.000002`. A `Duration` that is 1,500,001 µs long
 has `as_secs() == 1` and `subsec_micros() == 500001`, printed
 `1.500001`.
 
-Three details in `elapsed` handle the cases a simpler version would get
+`elapsed` calls `note`, which may start the clock, then `since_start`, which
+reads it. Three details handle the cases a simpler version would get
 wrong:
 
 1. **No timestamp.** `Frame::time` is an `Option<SystemTime>` (chapter 5): a
    timestamp libpcap gives that can't be represented becomes `None`. That
-   frame prints `?`, and it is **not** used as the start time. The `match`
-   returns early before `start` is touched.
-2. **The first timed packet sets the start.** `self.start.get_or_insert(time)`
-   returns the value inside the `Option` if there is one, or stores `time`
-   and returns that. It gives back a `&mut SystemTime`; the `*` copies the
-   value out (`SystemTime` is `Copy`), so `start` is a plain value and the
-   borrow of `self.start` ends on that line.
+   frame prints `?`, and it is **not** used as the start time. The `let … else`
+   needs both a start and a time; with either missing it returns `?`.
+2. **The first timed packet sets the start.** `self.start.or(time)` gives
+   `self.start` if it holds a value, and `time` otherwise. So the first `Some`
+   that arrives is kept, every later one is ignored, and a `None` before it
+   leaves the clock unstarted. `Option<SystemTime>` is `Copy`, so `or` can take
+   both by value.
 3. **Time going backwards.** In a savefile, packets aren't always in time
    order: two capture threads writing to one file, or a file merged from two
    captures, can hold a packet stamped earlier than the one before it.
@@ -217,19 +251,50 @@ a frame that couldn't be parsed still shows up, in order, with its size.
 
 ## `print_lines`
 
-Chapter 21 quoted the whole of `print_lines` and its four-way `match` on
-`(parse result, filter)`. Two things remain: where the output goes, and the
-end of the loop.
+Chapter 21 quoted the loop of `print_lines` and its `match` on whether the
+packet parsed and whether there is a filter. Two things remain: where the
+output goes, and the end of the loop.
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/lines.rs#L63-L75"><code>src/render/lines.rs</code></a></p>
 
 ```rust
-    let mut lines = Lines::new(io::stdout().lock());
+/// How [`print_lines`] writes packets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// A summary for people; see [`Lines`].
+    Text,
+    /// An object for programs; see [`Json`].
+    Json,
+}
+
+enum Writer<W> {
+    Text(Lines<W>),
+    Json(Json<W>),
+}
 ```
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/lines.rs#L91-L95"><code>src/render/lines.rs</code></a></p>
+
+```rust
+    let out = io::stdout().lock();
+    let mut writer = match format {
+        Format::Text => Writer::Text(Lines::new(out)),
+        Format::Json => Writer::Json(Json::new(out)),
+    };
+```
+
+`Format` is what the caller asks for; `Writer` is the same choice with the
+state each kind needs. `main` picks a `Format`, and `print_lines` turns it into
+a `Writer` once. After that, each packet goes through a `match` on the writer:
+`Lines` writes text and `Json`, below, writes an object. An enum fits because
+there are exactly two kinds and both are known here; a third would be a compile
+error at every `match` until it was handled.
 
 **`io::stdout().lock()`** takes the lock on stdout once, for the whole
 capture. Rust's stdout is shared by all threads, so every `println!` normally
 takes and releases a lock. Holding it avoids doing that tens of thousands of
 times a second. The lock also gives a `StdoutLock`, which implements `Write`,
-and that's the `W` for this `Lines`.
+and that's the `W` for this `Writer`.
 
 Rust's stdout is **line-buffered**: bytes are kept in memory until a `\n` is
 written, then passed to the operating system in one call. That's the right
@@ -237,7 +302,7 @@ choice here even when stdout is a pipe: `sudo yeyo | grep 443` shows each
 matching packet as soon as it's captured, rather than in blocks of several
 kilobytes.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/lines.rs#L96-L101"><code>src/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/lines.rs#L129-L134"><code>src/render/lines.rs</code></a></p>
 
 ```rust
         match written {
@@ -277,10 +342,10 @@ errors with `assert_eq!`, and `io::Error` doesn't implement it.
 ## The summary line
 
 Both renderers describe a packet in one line. The plain-line renderer prints
-it with a time; the live view shows it in its "packet" box. The text comes
+it with a time; the live view shows it as a row of its packet list. The text comes
 from `summary`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/summary.rs#L19-L76"><code>src/render/summary.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/summary.rs#L19-L80"><code>src/render/summary.rs</code></a></p>
 
 ```rust
 pub(super) fn summary(packet: &Packet<'_>, app: Option<&App<'_>>) -> String {
@@ -315,6 +380,10 @@ fn layers(packet: &Packet<'_>) -> String {
         None => {
             return match &packet.link {
                 Link::Ethernet(eth) => format!("ethertype 0x{:04x}", eth.ethertype),
+                Link::Cooked(cooked) => match cooked.ethertype() {
+                    Some(ethertype) => format!("ethertype 0x{ethertype:04x}"),
+                    None => "non-IP".to_string(),
+                },
                 Link::Loopback | Link::Raw => "non-IP".to_string(),
             };
         }
@@ -351,7 +420,8 @@ new version.
 headers. Then, if the dissector found a DNS message or a TLS ClientHello in
 it (`app`, chapter 17), a description is appended: the DNS questions, and
 for a response its answers, or `TLS ClientHello` and the server name. An
-HTTP message adds nothing, since the payload box already shows it.
+HTTP message adds nothing here; the live view shows it in the payload box, and
+JSON output, below, writes out its fields.
 `Lines::packet` writes ` len N` after the summary, so on a DNS query or a
 ClientHello line the name is the third field from the end, where a script
 can find it.
@@ -362,8 +432,8 @@ it can describe:
 ```text
 ARP?  ── yes ─▶ "ARP who-has 10.0.0.1 tell 10.0.0.9"
   │ no
-IP?   ── no ──▶ Ethernet: "ethertype 0x88cc"   (e.g. LLDP)
-  │ yes         loopback or raw: "non-IP"
+IP?   ── no ──▶ Ethernet, cooked: "ethertype 0x88cc"   (e.g. LLDP)
+  │ yes         no ethertype: "non-IP"
   ▼
 transport:
   TCP      ─▶ "10.0.0.1:51000 > 10.0.0.2:80 TCP [S]"
@@ -396,7 +466,7 @@ the whole packet.
 
 ### TCP flags as letters
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/summary.rs#L8-L17"><code>src/render/summary.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/summary.rs#L8-L17"><code>src/render/summary.rs</code></a></p>
 
 ```rust
 const FLAG_LETTERS: [(TcpFlags, char); 8] = [
@@ -411,10 +481,10 @@ const FLAG_LETTERS: [(TcpFlags, char); 8] = [
 ];
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/summary.rs#L141-L152"><code>src/render/summary.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/summary.rs#L145-L156"><code>src/render/summary.rs</code></a></p>
 
 ```rust
-fn flags(flags: TcpFlags) -> String {
+pub(super) fn flags(flags: TcpFlags) -> String {
     let letters: String = FLAG_LETTERS
         .iter()
         .filter(|(flag, _)| flags.contains(*flag))
@@ -451,10 +521,10 @@ scanners) prints `none`, so the brackets are never empty.
 
 ### ICMP, ARP and MAC addresses
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/summary.rs#L112-L139"><code>src/render/summary.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/summary.rs#L116-L143"><code>src/render/summary.rs</code></a></p>
 
 ```rust
-fn icmp_text(icmp: &Icmp) -> String {
+pub(super) fn icmp_text(icmp: &Icmp) -> String {
     let mut text = match icmp.name() {
         Some(name) => name.to_string(),
         None => format!("type {}", icmp.kind),
@@ -468,14 +538,14 @@ fn icmp_text(icmp: &Icmp) -> String {
 fn arp_line(arp: &Arp) -> String {
     match arp.operation {
         Operation::Request => format!("ARP who-has {} tell {}", arp.target_ip, arp.sender_ip),
-        Operation::Reply => format!("ARP {} is-at {}", arp.sender_ip, mac(arp.sender_mac)),
+        Operation::Reply => format!("ARP {} is-at {}", arp.sender_ip, mac(&arp.sender_mac)),
         Operation::Other(code) => {
             format!("ARP operation {code} {} > {}", arp.sender_ip, arp.target_ip)
         }
     }
 }
 
-fn mac(bytes: [u8; 6]) -> String {
+pub(super) fn mac(bytes: &[u8]) -> String {
     bytes
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -491,11 +561,195 @@ fn mac(bytes: [u8; 6]) -> String {
 - **`arp_line`** uses the wording of tcpdump, which people reading network
   traffic already know: a request asks "who has this address? tell me", a
   reply says "this address is at this MAC address".
-- **`mac`** formats each byte as two lowercase hex digits (`{byte:02x}`) and
+- **`mac`** takes a slice, because a Linux cooked header (chapter 9) can hold
+  an address of another length. It formats each byte as two lowercase hex digits (`{byte:02x}`) and
   joins them with colons: `[0x00, 0x1a, 0x2b, 0x3c, 0x4d, 0x5e]` becomes
   `00:1a:2b:3c:4d:5e`. `collect::<Vec<_>>()` gathers the six strings first,
   because `join` is a method on slices of strings, not on iterators. The
   `_` lets the compiler fill in `String`.
+
+## JSON, for programs
+
+A summary line is easy to read and awkward to take apart. To list every host
+and status code from a capture, a script would have to split text at spaces and
+guess which piece is which. **JSON** (JavaScript Object Notation) names every
+value instead, and nearly every language can read it. With `--json`, yeyo writes
+one object per packet, each on its own line. This is a ClientHello (split over
+several lines here to fit the page):
+
+```text
+{"number":6,"time":1700000000.063623,"len":126,"captured":126,
+ "src":"192.168.1.20","src_port":52144,"dst":"93.184.215.14","dst_port":443,
+ "protocol":"TCP","ip_protocol":6,
+ "tcp":{"flags":["PSH","ACK"],"seq":1001,"ack":9001,"window":65535},
+ "payload_len":72,"tls":{"sni":"example.com"}}
+```
+
+One object per line, rather than one long array, matters for a live capture. An
+array isn't valid JSON until its closing `]`, which never comes while packets
+keep arriving. A line is complete as soon as it's written, so a tool such as
+`jq` can act on each packet at once.
+
+`time` is in seconds since 1970, not since the first packet. A program can
+subtract; it can't recover a date that was never written.
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/json.rs#L30-L41"><code>src/render/json.rs</code></a></p>
+
+```rust
+/// What the capture says about a packet, whatever its contents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Meta {
+    /// Position in the capture, counting from 1.
+    pub number: u64,
+    /// Capture time, if known.
+    pub time: Option<SystemTime>,
+    /// Length on the wire.
+    pub len: u32,
+    /// Bytes captured.
+    pub captured: usize,
+}
+```
+
+`Meta` holds what is known about a packet even if none of its bytes make sense.
+Every object starts with those fields. A frame that can't be parsed gets them
+too, followed by an `error` field with the message, so a script never loses
+count.
+
+### Building an object
+
+yeyo writes its JSON by hand. The objects are small and only written, never
+read, so a type of a few short methods does it without another dependency:
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/json.rs#L251-L296"><code>src/render/json.rs</code></a></p>
+
+```rust
+/// A JSON object being written, one field at a time.
+struct Object {
+    text: String,
+}
+
+impl Object {
+    fn new() -> Self {
+        Object {
+            text: "{".to_string(),
+        }
+    }
+
+    fn finish(mut self) -> String {
+        self.text.push('}');
+        self.text
+    }
+
+    /// Adds a value whose text is already JSON, such as a number.
+    fn raw(&mut self, key: &str, value: impl Display) {
+        if self.text.len() > 1 {
+            self.text.push(',');
+        }
+        self.text.push_str(&format!("\"{key}\":{value}"));
+    }
+
+    fn text(&mut self, key: &str, value: &str) {
+        self.raw(key, quote(value));
+    }
+
+    fn optional(&mut self, key: &str, value: Option<&str>) {
+        if let Some(value) = value {
+            self.text(key, value);
+        }
+    }
+
+    fn array(&mut self, key: &str, values: impl Iterator<Item = String>) {
+        let values: Vec<String> = values.collect();
+        self.raw(key, format!("[{}]", values.join(",")));
+    }
+
+    fn object(&mut self, key: &str, fill: impl FnOnce(&mut Object)) {
+        let mut inner = Object::new();
+        fill(&mut inner);
+        self.raw(key, inner.finish());
+    }
+}
+```
+
+Everything goes through `raw`, which adds a comma if the object already holds a
+field, then the key and the value. The check is `len() > 1` because the text
+starts as `{`. Trace of two fields:
+
+```text
+call                       text
+─────────────────────────  ──────────────────────────────
+Object::new()              {
+raw("number", 6)           {"number":6
+text("src", "10.0.0.1")    {"number":6,"src":"10.0.0.1"
+finish()                   {"number":6,"src":"10.0.0.1"}
+```
+
+**`impl Display`** as a parameter type accepts any value that can be printed:
+numbers, `true`, or text that is already JSON. That last one is how nesting
+works. `object` makes an inner `Object`, passes it to the closure `fill`, and
+adds the finished text as a raw value. **`FnOnce(&mut Object)`** means a closure
+that will be called at most once, which is the least a caller can promise.
+
+`finish` takes `mut self`, by value, so a finished object can't be added to: the
+compiler rejects any use of it afterwards.
+
+### Quoting hostile text
+
+A header value can contain a `"`. Written as it is, it would end the string
+early, and the rest of the value would be read as JSON. An attacker could add
+fields of their own. So every piece of text goes through `quote`:
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/json.rs#L298-L315"><code>src/render/json.rs</code></a></p>
+
+```rust
+/// A JSON string; characters that could affect a terminal are escaped too.
+fn quote(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            // Line separators end a line in some readers, which would split the object.
+            c if is_hidden(c) || matches!(c, '\u{2028}' | '\u{2029}') => {
+                out.push_str(&format!("\\u{:04x}", u32::from(c)));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+```
+
+JSON needs `"`, `\` and the control characters escaped. `quote` escapes
+everything `is_hidden` hides (see `printable` below) for the reason given there:
+JSON is often printed to a terminal. Nothing is lost, because `\u001b` says
+exactly which character was there; `printable` turns it into a dot. The two
+Unicode line separators, U+2028 and U+2029, are escaped as well, since some
+programs split lines at them and would cut the object in half.
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/json.rs#L137-L148"><code>tests/render/json.rs</code></a></p>
+
+```rust
+#[test]
+fn test_json_hostile_text_escaped_ok() -> Result<(), Box<dyn Error>> {
+    let request = "GET / HTTP/1.1\r\nX: \\\u{1b}[2J\t\u{9b}\u{202e}\u{2028}é\r\n\r\n";
+
+    let got = object(LinkType::Raw, &over_tcp(request.as_bytes()))?;
+
+    assert!(
+        got.contains(r#""value":"\\\u001b[2J\u0009\u009b\u202e\u2028é""#),
+        "{got}"
+    );
+    Ok(())
+}
+```
+
+The header value holds a backslash, a "clear screen" sequence, a tab, a C1
+control, a direction override, a line separator and an `é`. Only the `é` comes
+through as itself. **`r#"…"#`** is a **raw string**: backslashes and quotes
+inside it are plain characters, which keeps expected JSON readable.
 
 ## Safe text: `printable`
 
@@ -510,17 +764,17 @@ that prints payloads would run them on your terminal.
 So every payload goes through `printable` before it's shown. The module's
 documentation says so at the top:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/mod.rs#L1-L5"><code>src/render/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/mod.rs#L1-L5"><code>src/render/mod.rs</code></a></p>
 
 ```rust
 //! Showing packets: a live full-screen view when stdout is a terminal
-//! ([`show_tui`]), one line per packet otherwise ([`print_lines`]).
+//! ([`show_tui`]), one line of text or JSON per packet otherwise ([`print_lines`]).
 //!
 //! Payload text goes through [`printable`] first, so captured bytes can't control
 //! the terminal.
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/text.rs#L3-L25"><code>src/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/text.rs#L3-L25"><code>src/render/text.rs</code></a></p>
 
 ```rust
 const TAB: &str = "    ";
@@ -548,12 +802,12 @@ pub fn printable(bytes: &[u8]) -> String {
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/text.rs#L85-L94"><code>src/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/text.rs#L85-L94"><code>src/render/text.rs</code></a></p>
 
 ```rust
 // Control and bidi-override characters let payloads rewrite the terminal or disguise
 // text (CVE-2021-42574), so they are shown as dots.
-fn is_hidden(c: char) -> bool {
+pub(super) fn is_hidden(c: char) -> bool {
     c.is_control()
         || c == char::REPLACEMENT_CHARACTER
         || matches!(
@@ -635,7 +889,7 @@ string growing and copying itself as characters are added.
 The conversation picker (chapter 25) shows how much each conversation
 carried:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/text.rs#L27-L41"><code>src/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/text.rs#L27-L41"><code>src/render/text.rs</code></a></p>
 
 ```rust
 /// Formats a byte count for people, e.g. `512 B` or `1.5 KiB`.
@@ -690,7 +944,7 @@ next character won't fit, then start a new one. That's all `wrap` and
 `wrap_tagged` do; the code is longer only because it keeps colours attached
 and measures width the way a terminal does:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/text.rs#L43-L83"><code>src/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/text.rs#L43-L83"><code>src/render/text.rs</code></a></p>
 
 ```rust
 /// Splits text into rows at most `width` columns wide, also breaking at newlines.
@@ -799,7 +1053,7 @@ file. A width of 0 returns no rows at all: there's nowhere to draw.
 The plain-line tests build a packet with the helpers from chapter 14,
 render it into a `Vec<u8>`, and compare the exact text:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/lines.rs#L11-L58"><code>tests/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/lines.rs#L11-L58"><code>tests/render/lines.rs</code></a></p>
 
 ```rust
 fn at(micros: u64) -> Option<SystemTime> {
@@ -858,7 +1112,7 @@ eight flags and checks the whole table in one line, in order.
 
 The time trace above is a real test, and so is the write failure:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/lines.rs#L184-L249"><code>tests/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/lines.rs#L184-L249"><code>tests/render/lines.rs</code></a></p>
 
 ```rust
 #[test]
@@ -947,7 +1201,7 @@ on four kinds of cut packet.
 
 The text helpers are tested directly:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/text.rs#L16-L59"><code>tests/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/text.rs#L16-L59"><code>tests/render/text.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1006,7 +1260,7 @@ fn test_printable_bidi_override_hidden_ok() {
 - The Unicode test is the other half of the promise: hiding too much would
   make yeyo useless for non-English traffic.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/text.rs#L121-L164"><code>tests/render/text.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/text.rs#L121-L164"><code>tests/render/text.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1063,14 +1317,16 @@ the 1023.95 threshold exists for.
 
 ## What to take away
 
-- yeyo picks the renderer by asking whether stdout is a terminal. No flag,
-  no trait: one `if`.
+- yeyo picks the renderer by asking whether stdout is a terminal; `--json` is
+  the one thing it has to be told. No trait: one `if`.
 - `Lines<W: Write>` writes anywhere, so tests render into a `Vec<u8>` and
   check the exact text.
 - Edges make it a tool: an untimed packet prints `?`, time going backwards
   prints a minus sign, and a closed pipe ends quietly.
 - One `summary` line per packet, shared by both renderers, built by walking
   the layers outside in.
+- JSON output is one complete object per line, and every string in it is quoted
+  so captured text can't break out of its field.
 - Every payload goes through `printable`, which hides control characters,
   lone CRs and bidirectional overrides, and keeps every real letter.
 - `wrap_tagged` wraps by terminal columns and keeps each piece's tag, so
@@ -1085,7 +1341,9 @@ the 1023.95 threshold exists for.
    savefile still get flushed?
 5. Three packets arrive stamped 10 s, (no timestamp), 9 s. What does
    `elapsed` print for each?
-6. Why are `show_tui` and `print_lines` two functions instead of two
+6. A server sends the header `X: a","src":"1.2.3.4`. What does `quote` write
+   for its value, and what would happen without it?
+7. Why are `show_tui` and `print_lines` two functions instead of two
    implementations of one `Renderer` trait?
 
 <details>
@@ -1101,7 +1359,9 @@ the 1023.95 threshold exists for.
    reader saying "enough" and returns `Ok(())`. `main` then runs
    `feed.finish()` as usual, which flushes the savefile.
 5. `0.000000`, `?` (and the start stays at 10 s), `-1.000000`.
-6. They need different arguments, and `main` calls each in one place. A
+6. `"a\",\"src\":\"1.2.3.4"`: one string. Without the escapes, the object
+   would hold a second `src` field that the sender chose.
+7. They need different arguments, and `main` calls each in one place. A
    trait would force one signature, and one side would ignore half of it.
 
 </details>

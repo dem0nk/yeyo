@@ -183,7 +183,7 @@ is just the usual first choice, like `T` for a type.
 
 Here is the real struct:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L78-L90"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/mod.rs#L82-L102"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 /// One parsed frame, borrowing its payload from the captured bytes.
@@ -198,6 +198,14 @@ pub struct Packet<'a> {
     pub payload: &'a [u8],
     /// Whether a header was cut off by the capture; only [`Packet::parse_partial`] sets it.
     pub cut: bool,
+    /// Length of the whole frame on the wire.
+    ///
+    /// Parsing sets it to the number of bytes given; for a frame the capture cut
+    /// short, set it to the original length.
+    pub wire_len: usize,
+    captured: usize,
+    // Payload bytes the headers declare beyond those captured.
+    absent: usize,
 }
 ```
 
@@ -212,11 +220,16 @@ points into.** That's all the annotation says. Notice that `link`, `network`
 and `transport` have no `'a`. They're copies, so they don't care what
 happens to the frame.
 
+The last two fields have no `pub`: `captured` and `absent` are notes the parser
+leaves for the packet's own methods, and chapter 12 uses them. They also mean
+that code outside this module can't write a `Packet { … }` by hand. Every
+`Packet` that exists came out of a parser.
+
 ### Connecting the input to the output
 
 The struct says a packet borrows *something*. The parse function says *what*:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L126-L153"><code>src/packet/mod.rs</code></a> (documentation left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/mod.rs#L149-L176"><code>src/packet/mod.rs</code></a> (documentation left out)</p>
 
 ```rust
 impl<'a> Packet<'a> {
@@ -240,9 +253,9 @@ Now go back to the broken example. `parse` was called with `&frame.data`, so
 after its `'a` has ended, and stops. It didn't need to run anything. The
 signature told it everything.
 
-In yeyo this never comes up in practice: the renderer parses each frame as
-it arrives, copies out what it'll show, and drops both together (Part VI).
-But the guarantee is there for every caller, including ones not written yet.
+The live view (Part VI) leans on this guarantee. It keeps the raw frames, not
+the packets, and parses a frame again whenever it needs to show one, so no
+`Packet` ever has to live longer than the bytes under it.
 
 ### Most of the time, you write nothing
 
@@ -286,7 +299,7 @@ meets the same pattern again with HTTP text, and it'll look familiar.
 A frame has up to four layers, and each layer can be one of several
 protocols. Each choice is an enum:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L38-L76"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/mod.rs#L40-L80"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 /// The link layer a packet arrived on.
@@ -297,6 +310,8 @@ pub enum Link {
     Loopback,
     /// Raw IP, with no link header.
     Raw,
+    /// A Linux cooked header.
+    Cooked(CookedHeader),
 }
 
 /// An IPv4 or IPv6 header.
@@ -335,12 +350,13 @@ tree of possibilities:
 
 ```text
 Packet
-├── link        Ethernet(EthernetHeader) | Loopback | Raw
+├── link        Ethernet(EthernetHeader) | Loopback | Raw | Cooked(CookedHeader)
 ├── network     None | Some( Ip( V4(Ipv4Header) | V6(Ipv6Header) )
 │                          | Arp(Arp) )
 ├── transport   None | Some( Tcp | Udp | Icmp | Icmpv6 | Other(protocol) )
 ├── payload     &[u8]
-└── cut         bool
+├── cut         bool
+└── wire_len    usize
 ```
 
 The types rule out impossible combinations. An `Ipv4Header` can only appear
@@ -378,19 +394,14 @@ bytes ─▶ 1. link layer ──▶ which network protocol? (Next) ─▶ after
 
 ### Stage 1: the link layer
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L192-L221"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/mod.rs#L215-L241"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, YeyoError> {
     let (link, network, link_len) = match link_type {
         LinkType::Ethernet => {
             let eth = EthernetHeader::parse(bytes)?;
-            let network = match eth.ethertype {
-                ETHERTYPE_IPV4 => Next::Ipv4,
-                ETHERTYPE_IPV6 => Next::Ipv6,
-                ETHERTYPE_ARP => Next::Arp,
-                _ => Next::Other,
-            };
+            let network = Next::from_ethertype(eth.ethertype);
             let len = eth.header_len;
             (Link::Ethernet(eth), network, len)
         }
@@ -408,6 +419,8 @@ fn layers(link_type: LinkType, bytes: &[u8], mode: Mode) -> Result<Packet<'_>, Y
             (Link::Loopback, network, LOOPBACK_HEADER_LEN)
         }
         LinkType::Raw => (Link::Raw, ip_by_version(bytes), 0),
+        LinkType::Cooked => cooked(CookedHeader::parse_v1(bytes)?),
+        LinkType::Cooked2 => cooked(CookedHeader::parse_v2(bytes)?),
     };
 
     let after_link = &bytes[link_len..];
@@ -426,7 +439,7 @@ be used, so its length is read out first.
 
 The choice of next parser is a private enum:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L103-L108"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/mod.rs#L115-L120"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 enum Next {
@@ -440,16 +453,16 @@ enum Next {
 It exists only inside this module, so it needs no documentation and no
 derives. It turns "the EtherType was `0x0800`" (Ethernet) and "the first
 nibble was 4" (loopback, raw) into the same answer, so stage 2 doesn't need
-to know which link layer the frame had. Chapter 9 covers the three link
-types in detail.
+to know which link layer the frame had. Chapter 9 covers each link type in
+detail, with the helpers `from_ethertype`, `ip_by_version` and `cooked`.
 
 `&bytes[link_len..]` can't panic: every arm has made sure `link_len` bytes
-exist. Ethernet's parser checked its own length, loopback checked 4, and raw
-uses 0.
+exist. The Ethernet and cooked parsers checked their own lengths, loopback
+checked 4, and raw uses 0.
 
 ### Stage 2: the network layer
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L223-L262"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/mod.rs#L243-L288"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
     let parsed = match network {
@@ -460,7 +473,7 @@ uses 0.
                 Ok(arp) => Some(Network::Arp(arp)),
                 Err(err) => {
                     mode.tolerate(err)?;
-                    return Ok(cut_short(link, None, None));
+                    return Ok(cut_short(bytes.len(), link, None, None));
                 }
             };
             return Ok(Packet {
@@ -469,6 +482,9 @@ uses 0.
                 transport: None,
                 payload: &[],
                 cut: false,
+                wire_len: bytes.len(),
+                captured: bytes.len(),
+                absent: 0,
             });
         }
         Next::Other => {
@@ -478,6 +494,9 @@ uses 0.
                 transport: None,
                 payload: after_link,
                 cut: false,
+                wire_len: bytes.len(),
+                captured: bytes.len(),
+                absent: 0,
             });
         }
     };
@@ -485,7 +504,7 @@ uses 0.
         Ok(ip) => ip,
         Err(err) => {
             mode.tolerate(err)?;
-            return Ok(cut_short(link, None, None));
+            return Ok(cut_short(bytes.len(), link, None, None));
         }
     };
 
@@ -514,7 +533,7 @@ The last two lines cut out the IP payload. Chapter 10 explains
 
 ### Stage 3: the transport layer
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L264-L310"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/mod.rs#L290-L356"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
     // Only the first fragment carries the transport header.
@@ -525,6 +544,9 @@ The last two lines cut out the IP payload. Chapter 10 explains
             transport: None,
             payload: ip_payload,
             cut: false,
+            wire_len: bytes.len(),
+            captured: bytes.len(),
+            absent: 0,
         });
     }
 
@@ -551,17 +573,34 @@ The last two lines cut out the IP payload. Chapter 10 explains
 
     match parsed {
         Ok((transport, payload)) => Ok(Packet {
+            absent: absent(&ip, &transport, payload.len()),
             link,
             network: Some(Network::Ip(ip)),
             transport: Some(transport),
             payload,
             cut: false,
+            wire_len: bytes.len(),
+            captured: bytes.len(),
         }),
         Err(err) => {
             mode.tolerate(err)?;
             let transport = fixed_transport(ip.protocol(), ip_payload);
-            Ok(cut_short(link, Some(Network::Ip(ip)), transport))
+            let absent = transport
+                .as_ref()
+                .map_or(0, |transport| absent(&ip, transport, 0));
+            let packet = cut_short(bytes.len(), link, Some(Network::Ip(ip)), transport);
+            Ok(Packet { absent, ..packet })
         }
+    }
+}
+
+// How much of a TCP segment's declared data isn't in the captured bytes.
+fn absent(ip: &IpHeader, transport: &Transport, held: usize) -> usize {
+    match transport {
+        Transport::Tcp(tcp) => ip
+            .datagram_len(usize::MAX)
+            .saturating_sub(ip.header_len() + tcp.header_len + held),
+        _ => 0,
     }
 }
 ```
@@ -575,6 +614,17 @@ the payload that follows it. Every arm produces the same type,
 `Result<(Transport, &[u8]), YeyoError>`, so the final `match` builds the
 `Packet` once for all of them. Chapters 12 and 13 explain each arm's payload
 slice.
+
+`absent` answers a question that matters later. When the capture keeps only
+the first bytes of a TCP segment, how many data bytes did it lose? The IP
+header still says how long the packet was, so the answer is that length minus
+the headers and the bytes held. Passing `usize::MAX` to `datagram_len` asks for
+the declared length with no cap, and `saturating_sub` stops at 0 if a header
+declares less than was captured. Chapter 17 needs this number to put streams
+together: lost bytes still use up sequence numbers.
+
+`Ok(Packet { absent, ..packet })` is **struct update syntax**: a new `Packet`
+with this `absent`, and every other field moved out of `packet`.
 
 ## Strict and partial parsing
 
@@ -591,7 +641,7 @@ header means something is wrong. But in a frame the capture deliberately
 cut, it's expected, and the first 20 bytes of the TCP header, with both
 ports, are still there and worth showing.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L110-L124"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/mod.rs#L133-L147"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
 #[derive(Clone, Copy)]
@@ -631,22 +681,30 @@ In `layers`, every error passes through the same two lines:
 
 ```rust
                     mode.tolerate(err)?;
-                    return Ok(cut_short(link, None, None));
+                    return Ok(cut_short(bytes.len(), link, None, None));
 ```
 
 The `?` returns the error in strict mode; in partial mode execution continues
 and returns a packet with what was parsed so far:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/mod.rs#L312-L330"><code>src/packet/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/mod.rs#L364-L390"><code>src/packet/mod.rs</code></a></p>
 
 ```rust
-fn cut_short<'a>(link: Link, network: Option<Network>, transport: Option<Transport>) -> Packet<'a> {
+fn cut_short<'a>(
+    captured: usize,
+    link: Link,
+    network: Option<Network>,
+    transport: Option<Transport>,
+) -> Packet<'a> {
     Packet {
         link,
         network,
         transport,
         payload: &[],
         cut: true,
+        wire_len: captured,
+        captured,
+        absent: 0,
     }
 }
 
@@ -696,7 +754,7 @@ it `[cut]`.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/packet/packet.rs#L643-L675"><code>tests/packet/packet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/packet/packet.rs#L643-L674"><code>tests/packet/packet.rs</code></a></p>
 
 ```rust
 fn ethernet_ipv4(protocol: u8, transport: &[u8]) -> Vec<u8> {
@@ -746,7 +804,7 @@ This is the trace above, as a test. Two pieces of syntax are new:
 
 The opposite case matters as much: partial mode must not hide real damage.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/packet/packet.rs#L778-L821"><code>tests/packet/packet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/packet/packet.rs#L778-L821"><code>tests/packet/packet.rs</code></a></p>
 
 ```rust
 #[test]

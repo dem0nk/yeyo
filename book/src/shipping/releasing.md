@@ -106,7 +106,7 @@ never moves. `git tag v0.2.1` names the commit currently checked out;
 `git push origin v0.2.1` sends it to GitHub. Tags aren't pushed with
 `git push` alone, so this second command is what starts the release:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L3-L5"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L3-L5"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
 on:
@@ -116,7 +116,7 @@ on:
 
 `tags: ["v*"]` means a push of any tag whose name starts with `v`. The tag
 also becomes a permanent address for the code: every source link in this
-book points into `blob/v0.3.0/…`, which shows the same file forever.
+book points into `blob/v0.4.0/…`, which shows the same file forever.
 
 The `build` job runs again for the tag, even though it already passed on the
 pull request. That's deliberate: the archives that get published are built
@@ -125,7 +125,7 @@ before it.
 
 ## The `release` job
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L134-L149"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L134-L149"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
   release:
@@ -197,7 +197,7 @@ published. The fix is to delete the wrong tag and tag the right commit.
 
 ### Collecting the archives
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L151-L167"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L151-L167"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -284,7 +284,7 @@ which yeyo doesn't have yet.
 
 The rest of the step writes the release notes into a file, then publishes:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L168-L184"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L168-L184"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
           cat > notes.md <<'EOF'
@@ -323,7 +323,7 @@ download (lines 186 to 211 of the workflow). They're written once, in the
 workflow, so every release gets the same complete instructions without
 anyone writing them.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L212-L216"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L212-L216"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
           EOF

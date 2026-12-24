@@ -62,7 +62,7 @@ into `master`, opened on GitHub. Chapter 31 describes how yeyo uses them.
 
 ## The `lint` workflow
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/lint.yml#L1-L37"><code>.github/workflows/lint.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/lint.yml#L1-L37"><code>.github/workflows/lint.yml</code></a></p>
 
 ```yaml
 name: lint
@@ -175,7 +175,7 @@ packs yeyo for every platform; it runs on every pull request, as a check.
 The `release` job publishes those builds as a GitHub Release; it runs only
 for a version tag (chapter 28). This section covers `build`.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L1-L37"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L1-L37"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
 name: release
@@ -321,7 +321,7 @@ written to be linked statically, does it well. So yeyo's Linux builds target
 `…-linux-musl`, and they're built on Alpine Linux, a distribution built on
 musl, whose packages include static versions of their libraries.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L39-L52"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L39-L52"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       # Alpine uses musl and ships a static libpcap, so the binary needs no
@@ -436,7 +436,7 @@ macOS runners than Linux ones, and every pull request asked for two. Jobs
 sometimes waited 15 minutes for a free machine and were then cancelled. Pull
 request #6 merged them into one job:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L54-L72"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L54-L72"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       # GitHub's macOS runners are scarce, so one job builds both archives:
@@ -521,7 +521,7 @@ To link against `wpcap.dll`, the compiler needs its **import library**,
 the Npcap SDK (Software Development Kit), a zip of headers and import
 libraries for developers:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L74-L93"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L74-L93"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       # Npcap's free installer has no silent mode, so CI can't install the
@@ -592,7 +592,7 @@ start: the only `VCRUNTIME140.dll` there was the x64 one, which an ARM64
 program can't load, and Windows reported the error as `0xc000007b`. v0.1.1 fixed it with
 this file:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.cargo/config.toml#L1-L7"><code>.cargo/config.toml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.cargo/config.toml#L1-L7"><code>.cargo/config.toml</code></a></p>
 
 ```toml
 # Link the C runtime into yeyo.exe, so it doesn't need VCRUNTIME140.dll: that
@@ -618,7 +618,7 @@ Like the Linux static check, a setting like that can stop working without
 any build failing, and a user would find out first. So the next step checks
 the built file:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L95-L106"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L95-L106"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       # yeyo.exe must load only Windows' own DLLs and Npcap's wpcap.dll; a C
@@ -654,7 +654,7 @@ Requiring one name that must be there makes the absent results believable.
 Each job ends by packing its binary with the README and both licence files,
 and handing the archives to GitHub:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L108-L132"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L108-L132"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
       - name: Pack (Linux)
@@ -732,7 +732,7 @@ A commit hash can't be moved: it's computed from the content. So each
 `uses:` names the full 40-character commit, with the version it had when
 pinned as a comment for the reader:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L134-L151"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L134-L151"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
   release:
@@ -753,7 +753,7 @@ A container image's **digest** is the SHA-256 of its manifest, the file
 that lists its layers. Docker accepts it after the name; the tag in front
 is then ignored and kept only for the reader:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/.github/workflows/release.yml#L44-L46"><code>.github/workflows/release.yml</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/.github/workflows/release.yml#L44-L46"><code>.github/workflows/release.yml</code></a></p>
 
 ```yaml
           docker run --rm -v "$PWD":/src -w /src \

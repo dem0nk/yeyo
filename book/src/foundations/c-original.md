@@ -281,7 +281,7 @@ Every piece of `sniffex.c` has a counterpart in yeyo:
 | `pcap_lookupdev`                          | `capture::device`, skips interfaces that are down    | 5       |
 | `pcap_open_live(dev, 1518, 1, 1000, …)`   | `Capture::live` with `Options`                       | 5       |
 | `pcap_compile`, `pcap_setfilter`          | `Capture::filter`, from `-f`                         | 6       |
-| `pcap_datalink(...) != DLT_EN10MB`        | `LinkType::try_from`, three link types               | 1, 9    |
+| `pcap_datalink(...) != DLT_EN10MB`        | `LinkType::try_from`, five link types                | 1, 9    |
 | `pcap_loop` + `got_packet` callback       | a capture thread sending `Frame`s to the renderer    | 5       |
 | `struct sniff_ethernet`, `SIZE_ETHERNET`  | `EthernetHeader::parse`, with VLAN tags              | 9       |
 | `struct sniff_ip`, `IP_HL`                | `Ipv4Header::parse`, plus IPv6                       | 10, 11  |

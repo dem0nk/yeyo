@@ -15,16 +15,16 @@ everything else is encrypted:
   the server the client wants, before any encryption starts.
 
 So the question this chapter answers is: **which hosts did this device talk
-to, when we can't read what it said?** yeyo v0.3.0 answers it with two new
-dissectors and one new piece of machinery:
+to, when we can't read what it said?** yeyo answers it with two more
+dissectors, and a piece of machinery that puts TCP streams back together:
 
 ```text
 0.000000 10.0.0.1:40000 > 8.8.8.8:53 UDP DNS query A drive.google.com len 76
 0.048211 10.0.0.1:51000 > 142.250.1.1:443 TCP [PA] TLS ClientHello drive.google.com len 1514
 ```
 
-This chapter is the longest in Part IV, and its last third, on joining TCP
-segments, is the hardest code in the book so far. It's also the most
+This chapter is the longest in Part IV, and its second half, on putting TCP
+streams back in order, is the hardest code in the book so far. It's also the most
 rewarding: it is where yeyo stops looking at one packet at a time. Each
 section builds on the one before, and every hard step comes with a worked
 example by hand before the code.
@@ -44,7 +44,7 @@ identifies DNS is where it travels: port 53 for ordinary DNS, 5353 for mDNS
 Ports live in the TCP or UDP header, not the payload. So `dissect`, the
 module's entry point, takes the whole packet:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/mod.rs#L22-L43"><code>src/dissect/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/mod.rs#L26-L47"><code>src/dissect/mod.rs</code></a></p>
 
 ```rust
 /// An application-layer message recognized in a packet.
@@ -61,8 +61,8 @@ pub enum App<'a> {
 /// Recognizes the application protocol of one packet, if yeyo knows it.
 ///
 /// HTTP and TLS are recognized by content; DNS only on its ports (53, 5353, 5355),
-/// since its bytes have no signature. A ClientHello that continues in later
-/// segments is `None` here; use [`Dissector`] to join it.
+/// since its bytes have no signature. A message that continues in later segments is
+/// cut off or `None` here; use [`Dissector`] to join it.
 pub fn dissect<'a>(packet: &Packet<'a>) -> Option<App<'a>> {
     single(packet).or_else(|| match packet.transport {
         Some(Transport::Tcp(_)) => ClientHello::parse(packet.payload).map(App::Tls),
@@ -80,10 +80,10 @@ there's nothing to borrow, the same reason Chapter 16's `form` returns
 `dissect` tries the protocols that fit in one packet first, then a TLS
 ClientHello:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/mod.rs#L68-L87"><code>src/dissect/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/mod.rs#L187-L206"><code>src/dissect/mod.rs</code></a></p>
 
 ```rust
-/// The protocols that never span packets here: HTTP (no reassembly) and DNS.
+/// HTTP and DNS, read from one packet.
 fn single<'a>(packet: &Packet<'a>) -> Option<App<'a>> {
     if let Some(http) = Http::parse(packet.payload) {
         return Some(App::Http(http));
@@ -162,7 +162,7 @@ answer record. We'll take it apart after we've seen how names work.
 
 yeyo turns a message into these:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/dns.rs#L22-L35"><code>src/dissect/dns.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/dns.rs#L26-L39"><code>src/dissect/dns.rs</code></a></p>
 
 ```rust
 /// A DNS query or response (also mDNS and LLMNR, which share the format).
@@ -181,7 +181,7 @@ pub struct Dns {
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/dns.rs#L59-L78"><code>src/dissect/dns.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/dns.rs#L63-L82"><code>src/dissect/dns.rs</code></a></p>
 
 ```rust
 /// The data of an answer record.
@@ -214,7 +214,7 @@ into `A` and 65 into `HTTPS`.
 
 ### The parser
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/dns.rs#L80-L145"><code>src/dissect/dns.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/dns.rs#L84-L149"><code>src/dissect/dns.rs</code></a></p>
 
 ```rust
 impl Dns {
@@ -362,7 +362,7 @@ requires each pointer to point before everything it has read so far for this
 name. Every jump then lands strictly earlier than the last, the position
 can't go below zero, and the loop must end.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/dns.rs#L176-L229"><code>src/dissect/dns.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/dns.rs#L200-L253"><code>src/dissect/dns.rs</code></a></p>
 
 ```rust
 /// Reads a possibly compressed name at `start`; returns it and the position after it.
@@ -439,7 +439,7 @@ fn name(message: &[u8], start: usize) -> Option<(String, usize)> {
 The tests try both kinds of loop. This one is the subtler: a pointer that
 points backward, but not far enough.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/dissect/dns.rs#L139-L146"><code>tests/dissect/dns.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/dissect/dns.rs#L139-L146"><code>tests/dissect/dns.rs</code></a></p>
 
 ```rust
 fn test_dns_pointer_loop_through_labels_err() {
@@ -466,7 +466,7 @@ code could repaint the terminal (Chapter 22's `printable` exists for the same
 reason). So every byte that isn't printable ASCII becomes `\` and its decimal
 value, the way DNS tools write it:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/mod.rs#L89-L97"><code>src/dissect/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/mod.rs#L208-L216"><code>src/dissect/mod.rs</code></a></p>
 
 ```rust
 /// Appends `byte` to a name, escaped as `\DDD` unless it's printable ASCII, so a
@@ -490,7 +490,7 @@ This is why `Dns` owns its strings: the escaped text is new text.
 
 ### Answers
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/dns.rs#L147-L174"><code>src/dissect/dns.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/dns.rs#L171-L198"><code>src/dissect/dns.rs</code></a></p>
 
 ```rust
 fn answer(message: &[u8], pos: usize) -> Option<(Answer, usize)> {
@@ -606,22 +606,17 @@ answer is in bytes it hasn't seen yet.
 
 So a ClientHello parser needs three answers, not two:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/tls.rs#L44-L58"><code>src/dissect/tls.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/head.rs#L4-L13"><code>src/dissect/head.rs</code></a></p>
 
 ```rust
-/// What the bytes of a stream so far say about a ClientHello at its start.
+/// What the bytes of a stream so far say about a message at its start.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Scan {
-    /// The server name was found, or the whole message has no server name.
-    Done(ClientHello),
-    /// A ClientHello so far; the answer is in bytes not yet seen.
+pub(super) enum Scan<T> {
+    /// The part yeyo reads is all there.
+    Done(T),
+    /// Such a message so far; the answer is in bytes not yet seen.
     More,
-    /// Not a ClientHello, or a malformed one.
-    Not,
-}
-
-enum Stop {
-    More,
+    /// Not such a message, or a malformed one.
     Not,
 }
 ```
@@ -634,14 +629,17 @@ enum Stop {
   container.
 
 `Option` can't say this: `None` would have to mean both "wait" and "give up".
-Chapter 15 chose `Option` for HTTP because HTTP has no "wait". Here the third
-answer is the whole point, so it gets an enum.
+Chapter 15's `Http::parse` could use `Option` because it answers for the bytes
+it's given and nobody asks whether to wait. Here the third answer is the whole
+point, so it gets an enum. It's generic, `Scan<T>`, because we'll soon ask the
+same question about HTTP and DNS messages too. For a ClientHello, `Done`
+carries the parsed message: `Scan<ClientHello>`.
 
 How does the parser know which kind of "ran out" it hit? Every read is given
 two limits: where the bytes seen so far end, and where the structure it's
 reading ends, as declared by the length around it.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/tls.rs#L216-L249"><code>src/dissect/tls.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/tls.rs#L208-L241"><code>src/dissect/tls.rs</code></a></p>
 
 ```rust
 /// The bytes of a message seen so far.
@@ -690,18 +688,20 @@ impl Reader<'_> {
 The order of the two checks matters. A field that overruns its container is
 malformed however many more bytes arrive, so that's checked first.
 
-`Reader` doesn't handle `Done`; it only stops early. `Stop` is its private
-"why I stopped", and `impl From<Stop> for Scan` (Chapter 4's `From`, used for
+`Reader` doesn't handle `Done`; it only stops early. `Stop`, a private enum with
+the variants `More` and `Not`, is its "why I stopped", and `impl From<Stop> for Scan` (Chapter 4's `From`, used for
 errors there) converts one into the other, so `?` can carry a `Stop` out and
 `stop.into()` turns it into a `Scan`.
 
 ### Peeling the layers
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/tls.rs#L60-L84"><code>src/dissect/tls.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/tls.rs#L50-L76"><code>src/dissect/tls.rs</code></a></p>
 
 ```rust
 /// Reads a ClientHello from `stream`, which may be only a prefix of what the client sent.
-pub(super) fn scan(stream: &[u8]) -> Scan {
+///
+/// It is done once the server name was found, or the whole message has none.
+pub(super) fn scan(stream: &[u8]) -> Scan<ClientHello> {
     let handshake = match handshake(stream) {
         Ok(handshake) => handshake,
         Err(stop) => return stop.into(),
@@ -730,7 +730,7 @@ pub(super) fn scan(stream: &[u8]) -> Scan {
 `scan` peels the record and handshake layers, then hands the body to `hello`.
 `handshake` joins the records first:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/tls.rs#L86-L136"><code>src/dissect/tls.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/tls.rs#L78-L128"><code>src/dissect/tls.rs</code></a></p>
 
 ```rust
 /// Joins the handshake bytes of the records at the start of `stream`, stopping
@@ -802,7 +802,7 @@ each record's contents into `joined` until it holds the whole message (the
 
 ### The body
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/tls.rs#L138-L214"><code>src/dissect/tls.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/tls.rs#L130-L206"><code>src/dissect/tls.rs</code></a></p>
 
 ```rust
 /// Walks the ClientHello body, `len` bytes long, of which `reader` holds a prefix.
@@ -926,17 +926,20 @@ on some connections and the second on others. A dissector that reads one
 segment at a time misses the name on a large share of connections. To find
 it reliably, yeyo has to put the segments back together.
 
-## Placing a segment
+## Putting a stream back in order
 
-A ClientHello that doesn't fit in one segment arrives in pieces, and the
-network doesn't promise to deliver them tidily. A piece can arrive twice. It
-can arrive late, after the piece that follows it. A resent piece can overlap
-bytes we already hold. Before we can read the server name, we have to put the
-pieces back in order, keep each byte once, and wait for any that are missing.
+A message that doesn't fit in one segment arrives in pieces, and the network
+doesn't promise to deliver them tidily. A piece can arrive twice. It can arrive
+late, after the piece that follows it. A resent piece can overlap bytes we
+already hold. ClientHellos aren't the only victims: an HTTP request with a long
+cookie is split the same way, and anyone reading a followed conversation in the
+live view (chapter 25) wants its text once and in order.
 
-This sounds like the kind of code that is full of off-by-one bugs, and it can
-be. But the whole job rests on one fact, and once that fact is clear the rest
-is bookkeeping.
+So yeyo solves the general problem. For each direction of each connection, it
+turns segments, in whatever order they come, into the stream of bytes the
+sender wrote. This sounds like the kind of code that is full of off-by-one
+bugs, and it can be. But the whole job rests on one fact, and once that fact is
+clear the rest is bookkeeping.
 
 ### Every byte has a number
 
@@ -945,34 +948,27 @@ number**: the number of the first byte of its payload. The second byte is that
 number plus 1, the third plus 2, and so on. Chapter 12 read this field into
 `TcpHeader::seq`; here we finally use it.
 
-So if we know the number of the first byte of the ClientHello, we can say
-exactly where any segment's bytes belong. We call that first number the
-**base**, and a segment's distance from it its **offset**:
+So one number is enough to remember where we are: the number of the next byte
+we haven't passed on yet. Call it **`next`**. Every segment is then a matter of
+comparing its start with `next`.
 
-```text
-offset = segment's sequence number − base
-```
+Let's work one connection by hand. The stream starts at byte 5000.
 
-Let's work one connection by hand. The ClientHello starts at byte 5000, so
-the base is 5000, and we hold nothing yet.
+| Segment arrives      | Compared with `next`   | What we do                                       | `next` after |
+|----------------------|------------------------|--------------------------------------------------|-------------:|
+| seq 5000, 1400 bytes | exactly at `next`      | pass on all 1400                                 | 6400         |
+| seq 6300, 300 bytes  | 100 before             | the first 100 are old; pass on the last 200      | 6600         |
+| seq 7000, 500 bytes  | 400 after: a gap       | hold it back                                     | 6600         |
+| seq 6600, 400 bytes  | exactly at `next`      | pass on all 400; the held 500 now fit, so pass them on too | 7500 |
 
-| Segment arrives       | Offset | What we do                                       | Bytes held |
-|-----------------------|--------|--------------------------------------------------|-----------:|
-| seq 5000, 1400 bytes  | 0      | Starts where our bytes end: append all 1400      | 1400       |
-| seq 6300, 300 bytes   | 1300   | First 100 bytes we already have; append last 200 | 1600       |
-| seq 7000, 500 bytes   | 2000   | Starts after our bytes end: a gap. Set it aside  | 1600       |
-| seq 6600, 400 bytes   | 1600   | Fills the gap; append, then the set-aside 500 fits | 2500     |
+Three cases, and that's the entire algorithm:
 
-Every row is the same question: where does this segment start, compared with
-where our bytes end? Three answers are possible:
-
-- **At or before the end:** append whatever part we don't have yet. A pure
-  duplicate adds nothing.
-- **After the end:** there's a gap. Keep the segment aside until the gap fills.
-- **Before the base:** most of it is old; keep only the part from the base on.
-
-That's the entire algorithm. The code below is those three answers, plus
-limits so a hostile stream can't make us hold too much.
+- **At or before `next`:** pass on whatever part is new. A pure duplicate adds
+  nothing.
+- **After `next`:** bytes are missing in between. Hold the segment until they
+  arrive.
+- **When bytes are passed on,** look at what's held: the gap in front of it may
+  have just closed.
 
 ### Sequence numbers wrap
 
@@ -981,42 +977,39 @@ so it runs from 0 to 4,294,967,295. A connection doesn't start at 0. It
 starts at a random number, so it can start near the top and go past it. After
 4,294,967,295 the next byte is numbered 0.
 
-Take a base just below the top: 4,294,967,195, which is `u32::MAX - 100`. The
-byte 1401 places later is numbered 1300, because the count passed the top and
-started again. Now compute its offset with ordinary subtraction:
+Suppose `next` is just below the top: 4,294,967,195, which is `u32::MAX - 100`.
+The byte 1401 places later is numbered 1300, because the count passed the top
+and started again. Now ask how far apart they are, with ordinary subtraction:
 
 ```text
 1300 − 4,294,967,195
 ```
 
-The true answer is negative, and a `u32` can't hold a negative number. Rust
-refuses to guess. In a debug build, which is what `cargo test` uses, the
-program stops:
+The answer is negative, and a `u32` can't hold a negative number. Rust refuses
+to guess. In a debug build, which is what `cargo test` uses, the program stops:
 
 ```text
 attempt to subtract with overflow
 ```
 
 In a release build the check is switched off, and the result silently wraps
-around instead. That gives a debug build and a release build different
-behaviour, which is why Rust gives us a way to say what we mean.
+around instead. That gives the two builds different behaviour, which is why
+Rust gives us a way to say what we mean.
 
 `wrapping_sub` is that way. `a.wrapping_sub(b)` means "subtract, and if the
-result goes below 0, carry on counting down from the top". It never panics,
-in either build:
+result goes below 0, carry on counting down from the top". It never panics, in
+either build:
 
 ```text
 1300.wrapping_sub(4,294,967,195) = 1401
 ```
 
-1401 is the right offset: counting 1401 bytes on from the base passes the top
-and lands on 1300. Wrapping subtraction gives the distance *forward* from the
-base, even across the top.
+1401 is right: counting 1401 bytes on passes the top and lands on 1300.
 
 ### Ahead or behind?
 
 Wrapping answers one question and raises another. A segment that starts 100
-bytes *before* the base also gets a huge offset:
+bytes *before* `next` also gets a huge result:
 
 ```text
 4900.wrapping_sub(5000) = 4,294,967,196
@@ -1024,406 +1017,544 @@ bytes *before* the base also gets a huge offset:
 
 Read forward, that's "4,294,967,196 bytes ahead". Read backward, it's "100
 bytes behind". Both are true of a circle of numbers, so which one do we
-believe?
+believe? The shorter way round. TCP can never have more than about 2³⁰ bytes
+(1 GiB) in flight on a connection, so a real segment is never as much as half
+the circle, 2³¹, away.
 
-We take the shorter way round. TCP can never have more than about 2³⁰ bytes
-(1 GiB) in flight on a connection: the largest window it can advertise is
-65,535 × 2¹⁴ = 1,073,725,440 bytes. So a real segment is never more than half
-the circle, 2³¹, away from the base. An offset of 2³¹ or more can only mean
-"behind". yeyo names that dividing line:
+There's a neat way to ask for the shorter way round: read the same 32 bits as a
+*signed* number, an `i32`. Signed numbers use the top half of the range for
+negatives, so everything past halfway comes out negative:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/hellos.rs#L12-L13"><code>src/dissect/hellos.rs</code></a></p>
-
-```rust
-// Half the sequence space: a segment further ahead than this is really behind.
-const HALF_SEQ: u32 = 1 << 31;
-```
-
-`1 << 31` means "1 shifted left 31 places": a 1 bit followed by 31 zero bits,
-which is 2³¹, or 2,147,483,648.
-
-### The code
-
-`Pending` holds one connection's bytes while they're being joined:
-
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/hellos.rs#L22-L33"><code>src/dissect/hellos.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/order.rs#L228-L231"><code>src/dissect/order.rs</code></a></p>
 
 ```rust
-/// The start of one direction's stream, held until it holds a ClientHello.
-#[derive(Debug)]
-struct Pending {
-    /// Sequence number of `data[0]`.
-    base: u32,
-    /// Bytes from `base` with no gaps.
-    data: Vec<u8>,
-    /// Segments that arrived ahead of a gap, by offset from `base`.
-    ahead: Vec<(usize, Vec<u8>)>,
-    segments: u8,
-    born: u64,
+/// How far `to` is after `from`, negative if before; sequence numbers wrap around.
+pub(super) fn distance(from: u32, to: u32) -> i32 {
+    to.wrapping_sub(from) as i32
 }
 ```
 
-`base` is the sequence number of `data[0]`, `data` holds the bytes from the
-base with no gaps, and `ahead` holds the set-aside segments, each with its
-offset. Here are the three answers in Rust:
+`as i32` keeps the bits and changes how they're read. `distance(5000, 4900)` is
+−100, and `distance(4_294_967_195, 1300)` is 1401. From here on, "is this
+segment ahead of `next`?" is written `distance(self.next, segment.seq) > 0`, and
+nothing else in the file has to think about wrapping. Comparing two sequence
+numbers with `<` would be a bug, so the code never does.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/hellos.rs#L129-L182"><code>src/dissect/hellos.rs</code></a></p>
+### The code
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/order.rs#L20-L45"><code>src/dissect/order.rs</code></a></p>
 
 ```rust
-    /// Places a segment; false once the stream is too long or too scattered to be a hello.
-    fn add(&mut self, seq: u32, payload: &[u8]) -> bool {
-        self.segments += 1;
-        if self.segments > MAX_SEGMENTS {
-            return false;
+/// One segment: its data may hold fewer bytes than its length on the wire.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Segment<'a> {
+    pub(super) seq: u32,
+    pub(super) len: u32,
+    pub(super) bytes: &'a [u8],
+}
+
+#[derive(Debug)]
+struct Held {
+    seq: u32,
+    len: u32,
+    bytes: Vec<u8>,
+}
+
+/// Puts one direction's segments in sequence order, dropping repeated bytes.
+#[derive(Debug)]
+pub(super) struct Order {
+    /// Sequence number of the next byte to deliver.
+    next: u32,
+    /// The latest range skipped as missing; data that shows up for it is still delivered.
+    hole: Option<(u32, u32)>,
+    /// Segments ahead of `next`, nearest first.
+    held: VecDeque<Held>,
+    held_bytes: usize,
+}
+```
+
+`Order` is one direction of one connection. `held` is a `VecDeque`, a queue
+that can remove from the front cheaply, kept sorted so the segment nearest to
+`next` is always first. A `Segment` has a `len` as well as its `bytes`, because
+the capture may have kept only the start of it (`missing()`, chapter 12): the
+lost bytes still have numbers.
+
+Here are the three cases in Rust. A `Run` is what comes out: either `Data`, the
+next bytes, or `Gap(n)`, meaning `n` bytes are missing here.
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/order.rs#L79-L193"><code>src/dissect/order.rs</code></a></p>
+
+```rust
+    /// Adds a segment, appending whatever can now be delivered to `out`.
+    pub(super) fn add<'a>(&mut self, segment: Segment<'a>, out: &mut Vec<Run<'a>>) {
+        if segment.len == 0 {
+            return;
         }
-        let offset = seq.wrapping_sub(self.base);
-        let placed = if offset >= HALF_SEQ {
-            // Starts before `base`: keep only the part from `base` on, if any.
-            let behind = self.base.wrapping_sub(seq) as usize;
-            behind >= payload.len() || self.place(0, &payload[behind..])
+        if distance(self.next, segment.seq) > 0 {
+            self.hold(segment);
+            if self.held_bytes > MAX_HELD_BYTES || self.held.len() > MAX_HELD_SEGMENTS {
+                self.flush(out);
+            }
+            return;
+        }
+        if distance(self.next, segment.seq.wrapping_add(segment.len)) > 0 {
+            let bytes = Cow::Borrowed(segment.bytes);
+            self.deliver(segment.seq, segment.len, bytes, out);
+            self.release(out);
         } else {
-            self.place(offset as usize, payload)
-        };
-        placed
-            && self.data.len()
-                + self
-                    .ahead
-                    .iter()
-                    .map(|(_, bytes)| bytes.len())
-                    .sum::<usize>()
-                <= MAX_BUFFERED
+            self.late(segment, out);
+        }
     }
 
-    /// Places bytes that start `offset` bytes after `base`; false if they're too far
-    /// ahead to ever join.
-    fn place(&mut self, offset: usize, bytes: &[u8]) -> bool {
-        if offset > MAX_BUFFERED {
-            return false;
-        }
-        if offset > self.data.len() {
-            self.ahead.push((offset, bytes.to_vec()));
-            return true;
-        }
-        self.extend(offset, bytes);
-        // Segments that were waiting on this gap may now join, in any order.
-        while let Some(i) = self
-            .ahead
-            .iter()
-            .position(|(offset, _)| *offset <= self.data.len())
+    fn release<'a>(&mut self, out: &mut Vec<Run<'a>>) {
+        while let Some(held) = self
+            .held
+            .pop_front_if(|held| distance(self.next, held.seq) <= 0)
         {
-            let (offset, bytes) = self.ahead.swap_remove(i);
-            self.extend(offset, &bytes);
+            self.held_bytes -= held.bytes.len();
+            if distance(self.next, held.seq.wrapping_add(held.len)) > 0 {
+                self.deliver(held.seq, held.len, Cow::Owned(held.bytes), out);
+            }
         }
-        true
     }
 
-    /// Appends the part of `bytes`, which start at `offset`, beyond what's held.
-    fn extend(&mut self, offset: usize, bytes: &[u8]) {
-        let held = self.data.len() - offset;
-        if held < bytes.len() {
-            self.data.extend_from_slice(&bytes[held..]);
+    /// Delivers the part of a segment from `next` on; it starts at or before `next`.
+    fn deliver<'a>(&mut self, seq: u32, len: u32, bytes: Cow<'a, [u8]>, out: &mut Vec<Run<'a>>) {
+        let skip = self.next.wrapping_sub(seq);
+        let fresh = slice(bytes, skip as usize);
+        let missing = (len - skip).saturating_sub(u32::try_from(fresh.len()).unwrap_or(u32::MAX));
+        let end = seq.wrapping_add(len);
+        if !fresh.is_empty() {
+            out.push(Run::Data {
+                seq: self.next,
+                bytes: fresh,
+            });
         }
+        // The capture kept only the start of this segment.
+        if missing > 0 {
+            self.hole = Some((end.wrapping_sub(missing), end));
+            out.push(Run::Gap(missing));
+        }
+        self.next = end;
     }
 ```
 
-Two pieces of syntax are new here.
+Some syntax is new here:
 
-- `as usize` converts a number to `usize`, the type Rust uses for lengths and
-  indexes. On a 64-bit machine, which all six yeyo builds are, a `usize` holds
-  every `u32`, so nothing is lost.
-- `swap_remove(i)` takes element `i` out of a vector by moving the last
-  element into its slot. It's fast, and it reorders the vector, which is fine
-  for `ahead`: the loop searches it again each time round.
+- **`Cow`** (chapter 16) lets one type hold either kind of bytes. A segment
+  that arrives in order is passed on as a borrow of the packet, with no copy. A
+  held one had to be copied, so it's passed on owned.
+- **`pop_front_if(…)`** removes the first element only if the closure says yes,
+  and returns it. In a `while let`, it means "take held segments for as long as
+  they fit".
+- **`skip as usize`** converts to the type Rust uses for lengths and indexes.
+  On a 64-bit machine, which all six yeyo builds are, a `usize` holds every
+  `u32`, so nothing is lost.
 
 ### What to notice
 
-**`add` is the three answers.** It computes the offset with `wrapping_sub`,
-checks it against `HALF_SEQ`, and either trims a segment that starts behind or
-passes the offset on to `place`. `place` then sorts "after the end" (into
-`ahead`) from "at or before the end" (into `extend`).
+**`add` is the table.** A segment after `next` is held. One that reaches past
+`next` is delivered, and `release` then checks what was waiting. One that ends
+at or before `next` is old, and goes to `late`, which we'll come to.
 
-**`extend` can't underflow, and it's worth seeing why.** `self.data.len() -
-offset` is ordinary subtraction on `usize`, which would panic if `offset` were
-larger. It never is, because `place` only calls `extend` after checking
-`offset > self.data.len()` was false, and the loop only takes segments whose
-offset is `<= self.data.len()`. The check one call up makes the subtraction
-safe.
+**`deliver` can't underflow.** `self.next.wrapping_sub(seq)` is how many of the
+segment's bytes are old, and `len - skip` is an ordinary subtraction that would
+panic if `skip` were larger. It never is: both callers check first that the
+segment ends after `next`.
 
-Run the table from the start of the section through it. The third segment,
-seq 7000, has offset 2000, past our 1600 bytes, so it goes into `ahead`. When
-seq 6600 arrives, `extend` appends its 400 bytes, giving 2000. The loop then
-finds the set-aside segment at offset 2000, which is no longer past the end,
-and appends it: 2500 bytes, no gap.
+Run the table through it. Segment 7000 is 400 ahead, so it's held. When 6600
+arrives, `deliver` passes on its 400 bytes and sets `next` to 7000. `release`
+finds the held segment at distance 0 and passes it on: `next` is 7500.
 
-**The limits end the connection, not the program.** Every `false` means "this
-isn't a ClientHello we should keep buffering", and the caller drops the
-connection's bytes. A segment more than `MAX_BUFFERED` bytes ahead, more than
-`MAX_SEGMENTS` pieces, or more than `MAX_BUFFERED` bytes held: each is a
-stream we stop paying for. It's the rule from every parser in Part III,
-applied to state instead of bytes: when input decides how much work we do,
-the work needs a ceiling.
-
-**What breaks if we change it.** Replace `seq.wrapping_sub(self.base)` with
-`seq - self.base` and the code still works for most connections. The test
-`test_hellos_sequence_wraps_ok`, which starts at `u32::MAX - 100`, then fails:
+**What breaks if we change it.** Replace `to.wrapping_sub(from)` with
+`to - from` and most connections still work. The test
+`test_hello_sequence_wraps_ok`, which starts just below the top, then fails:
 
 ```text
-thread 'hellos::test_hellos_sequence_wraps_ok' panicked at src/dissect/hellos.rs:135:22:
+thread 'streams::test_hello_sequence_wraps_ok' panicked at src/dissect/order.rs:230:5:
 attempt to subtract with overflow
 ```
 
-Run the same test with `cargo test --release` and it passes, because the
-result wraps the same way. Only the debug check tells us the code relied on
-wrapping without saying so.
+A release build would pass, because the result wraps the same way there. Only
+the debug check tells us the code relied on wrapping without saying so.
+
+### When to stop waiting
+
+A held segment waits for the bytes before it. Usually they come. But a capture
+can miss a packet that the receiver got, on a busy machine for instance, and
+then the sender has no reason to send it again. Waiting forever would freeze
+the stream at that point.
+
+The receiver tells us. Every packet it sends back carries an **acknowledgment
+number**, meaning "I have everything before this byte". If it has the bytes and
+we don't, they aren't coming, and the honest thing is to say so and move on:
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/order.rs#L107-L199"><code>src/dissect/order.rs</code></a></p>
+
+```rust
+    /// Notes that the receiver has everything before `ack`: what's missing from the
+    /// capture up to there won't be sent again.
+    pub(super) fn acked<'a>(&mut self, ack: u32, out: &mut Vec<Run<'a>>) {
+        if self.is_far(ack) {
+            return;
+        }
+        while distance(self.next, ack) > 0 {
+            match self.held.front() {
+                Some(first) if distance(first.seq, ack) >= 0 => {
+                    self.skip_to(first.seq, out);
+                    self.release(out);
+                }
+                Some(_) => return,
+                None => {
+                    // A lone extra byte is the FIN of a segment that was delivered late.
+                    if distance(self.next, ack) == 1 {
+                        self.hole = Some((self.next, ack));
+                        self.next = ack;
+                    } else {
+                        self.skip_to(ack, out);
+                    }
+                }
+            }
+        }
+    }
+
+    fn skip_to<'a>(&mut self, seq: u32, out: &mut Vec<Run<'a>>) {
+        self.hole = Some((self.next, seq));
+        out.push(Run::Gap(seq.wrapping_sub(self.next)));
+        self.next = seq;
+    }
+```
+
+Suppose we passed on bytes 100 and 101, and hold a segment at 110. An
+acknowledgment of 102 says nothing new. An acknowledgment of 112 says bytes 102
+to 109 arrived there and not here, so `skip_to` reports `Gap(8)`, and the held
+segment follows. In the live view the reader sees `[8 bytes missing]` at the
+right place, not two halves joined as if nothing were wrong.
+
+yeyo also stops waiting when the connection is reset, when the capture ends,
+and when one direction holds more than 256 KiB or 1024 segments. That last rule
+is the one from every parser in Part III, applied to memory: when input decides
+how much we keep, there must be a ceiling.
+
+**Late after all.** Sometimes the missing bytes do turn up after we gave up on
+them, because the network card delivered packets slightly out of order.
+Dropping them would lose text we have. So `hole` remembers the latest range that
+was skipped, and `late` passes on old data that falls inside it. The text is
+then out of place, but it's there. The details are in
+[`order.rs`](https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/order.rs),
+and nothing later depends on them.
+
+## Finding messages in the stream
+
+Now that bytes come out in order, finding a split message is easy to state:
+look at the bytes where a segment starts. If they begin a message, keep adding
+what follows until it's complete.
+
+"Complete" needs care. An HTTP response can carry a gigabyte of video, and we
+don't want to hold that. What yeyo reads is the start line and the headers, so
+an HTTP message is `Done` at its empty line. A ClientHello is `Done` as soon as
+the server name is found, and a DNS message when all of it is there. Each
+protocol has a `scan` function that answers with the three-way `Scan` from
+earlier, and `Kind` picks the right one along with its limits:
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/head.rs#L22-L54"><code>src/dissect/head.rs</code></a></p>
+
+```rust
+impl Kind {
+    // Bounds how much of a stream that never completes a message is kept.
+    fn max_len(self) -> usize {
+        match self {
+            // More than servers accept: nginx stops at 32 KiB, Apache lower.
+            Kind::Http => 64 * 1024,
+            // The largest hello plus room for its record headers.
+            Kind::Tls => tls::MAX_HELLO_LEN + 2 * 1024,
+            Kind::Dns => dns::MAX_TCP_LEN,
+        }
+    }
+
+    // The message is scanned again for each segment, so tiny ones are limited too.
+    fn max_segments(self) -> u16 {
+        match self {
+            Kind::Http | Kind::Dns => 256,
+            // A hello takes two or three segments; many more means it isn't one.
+            Kind::Tls => 16,
+        }
+    }
+
+    fn scan(self, bytes: &[u8]) -> Scan<()> {
+        match self {
+            Kind::Http => http::scan(bytes),
+            Kind::Dns => dns::scan_tcp(bytes),
+            Kind::Tls => match tls::scan(bytes) {
+                Scan::Done(_) => Scan::Done(()),
+                Scan::More => Scan::More,
+                Scan::Not => Scan::Not,
+            },
+        }
+    }
+}
+```
+
+A message that is still `More` is kept as a `Partial`: its kind, the bytes so
+far, and the sequence number it continues at. This is what happens where a
+segment starts and nothing is pending:
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/head.rs#L145-L174"><code>src/dissect/head.rs</code></a></p>
+
+```rust
+    fn begin(&mut self, seq: u32, bytes: &[u8], whole: bool) -> Option<Message> {
+        let kinds: &[Kind] = if self.is_dns {
+            &[Kind::Http, Kind::Dns, Kind::Tls]
+        } else {
+            &[Kind::Http, Kind::Tls]
+        };
+        for &kind in kinds {
+            match kind.scan(bytes) {
+                Scan::Done(()) if whole => return Some(Message::Payload),
+                Scan::Done(()) => {
+                    return Some(Message::Joined {
+                        bytes: bytes.into(),
+                        earlier: 0,
+                    });
+                }
+                Scan::More => {
+                    self.partial = Some(Partial {
+                        kind,
+                        bytes: bytes.to_vec(),
+                        next: seq.wrapping_add(bytes.len() as u32),
+                        segments: 1,
+                        earlier: 0,
+                    });
+                    return None;
+                }
+                Scan::Not => {}
+            }
+        }
+        None
+    }
+```
+
+- **`for &kind in kinds`** tries each protocol in turn. DNS is only in the list
+  on DNS ports, for the reason at the start of this chapter: its bytes have no
+  signature.
+- **`Message::Payload`** is the common case, a message that fits in the packet
+  being read. It's returned as a note, "it's in the payload", with no bytes
+  copied. `Message::Joined` carries its own bytes.
+- **`Scan::Not`** moves on to the next protocol, and after the last one the
+  answer is `None`: this segment is the middle of something, or a protocol yeyo
+  doesn't know.
+
+`Head::data` handles the segments after that. It appends the new bytes and
+scans again, and each answer has a consequence: `Done` hands over the message,
+`More` keeps waiting up to the limits, and `Not` means the start was a false
+one, so this segment is tried as a start itself.
+
+If the stream ends or has a gap while an HTTP message is pending, `give_up`
+reports it with the headers that did arrive. A request with half its headers
+still says what was asked for. Half a ClientHello without a server name says
+nothing, so it's dropped.
 
 ## Many connections at once
 
-`Pending` joins one connection. A capture holds hundreds, interleaved, so
-yeyo keeps one `Pending` per connection, in a `HashMap` (Chapter 25 used one
-for conversations), keyed by the packet's `Endpoints`: protocol, source and
-destination.
+`Order` and `Head` handle one direction of one connection. A capture holds
+hundreds, interleaved, so `Streams` keeps one `Flow` per direction in a
+`HashMap`:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/hellos.rs#L6-L20"><code>src/dissect/hellos.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/streams.rs#L9-L31"><code>src/dissect/streams.rs</code></a></p>
 
 ```rust
-// Bounds memory when traffic opens many connections at once.
-const MAX_FLOWS: usize = 256;
-// The largest hello plus room for the record headers of a hello split into records.
-const MAX_BUFFERED: usize = MAX_HELLO_LEN + 2 * 1024;
-// A hello of a few KiB takes two or three segments; many more means it isn't one.
-const MAX_SEGMENTS: u8 = 16;
-// Half the sequence space: a segment further ahead than this is really behind.
-const HALF_SEQ: u32 = 1 << 31;
+// Each connection has two directions. Bounds memory when a scan opens thousands.
+const MAX_FLOWS: usize = 1024;
+// Held segments and unfinished messages of all directions together.
+const MAX_BUFFERED: usize = 16 * 1024 * 1024;
 
-/// Joins ClientHellos split across TCP segments, one per client-to-server direction.
+/// Reassembles TCP streams, one [`Flow`] per direction.
 #[derive(Debug, Default)]
-pub(super) struct Hellos {
-    flows: HashMap<Endpoints, Pending>,
+pub(super) struct Streams {
+    flows: HashMap<Endpoints, Flow>,
+    buffered: usize,
     clock: u64,
+}
+
+#[derive(Debug)]
+struct Flow {
+    order: Order,
+    head: Head,
+    /// Start given by the last SYN, to tell a repeated SYN from a new connection.
+    syn: Option<u32>,
+    /// A message completed while the other side was sending, for this side's next packet.
+    ready: Option<Message>,
+    last_active: u64,
 }
 ```
 
 The key is *directional*: `10.0.0.1:51000 > 10.0.0.2:443` and its reverse are
-different keys. Only the client sends a ClientHello, so only the client's
-direction matters, and the server's replies never touch the client's bytes.
-(Chapter 25's conversations sorted the endpoints to make both directions one
-key. Here we want the opposite.)
+different keys, because each side numbers its own bytes. (Chapter 25's
+conversations sort the endpoints to make both directions one key. Here we want
+the opposite.)
 
-Each packet goes through `segment`:
+Each packet touches both directions, and the order matters:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/hellos.rs#L35-L100"><code>src/dissect/hellos.rs</code></a></p>
+1. **Its acknowledgment is about the other side's bytes,** so it goes to the
+   *reversed* flow first. That can close a gap there and complete a message.
+   The packet in hand isn't from that side, though, so the message is kept in
+   `ready` and reported on that side's next packet.
+2. **Its payload belongs to its own flow:** `Order` puts it in place, and `Head`
+   looks for messages in whatever comes out.
 
-```rust
-impl Hellos {
-    /// Feeds one packet; returns a ClientHello when this packet completes one.
-    pub(super) fn segment(&mut self, packet: &Packet<'_>) -> Option<ClientHello> {
-        let (Some(Transport::Tcp(tcp)), Some(endpoints)) = (&packet.transport, packet.endpoints())
-        else {
-            return None;
-        };
-        self.clock += 1;
-        let found = self.data(endpoints, tcp, packet.payload);
-        if tcp.flags.contains(TcpFlags::FIN) || tcp.flags.contains(TcpFlags::RST) {
-            self.flows.remove(&endpoints);
-        }
-        found
-    }
+When does a flow start? Two ways.
 
-    fn data(
-        &mut self,
-        endpoints: Endpoints,
-        tcp: &TcpHeader,
-        payload: &[u8],
-    ) -> Option<ClientHello> {
-        let syn = tcp.flags.contains(TcpFlags::SYN);
-        // A SYN takes one sequence number; data on it (TCP Fast Open) starts after.
-        let seq = if syn {
-            tcp.seq.wrapping_add(1)
-        } else {
-            tcp.seq
-        };
-        if syn && !tcp.flags.contains(TcpFlags::ACK) {
-            // Knowing where the client's data starts lets segments that arrive out
-            // of order be placed, even before the first one.
-            self.insert(endpoints, Pending::new(seq));
-        }
-        if payload.is_empty() {
-            return None;
-        }
+- **On a SYN,** the first packet of a connection, which carries the starting
+  sequence number. The first data byte is that number plus 1, because the SYN
+  itself uses one. Knowing it before any data arrives means even a second
+  segment that overtakes the first can be placed.
+- **On the first segment with data,** if the capture started after the SYN.
+  `next` is then wherever that segment starts.
 
-        let Some(pending) = self.flows.get_mut(&endpoints) else {
-            return match scan(payload) {
-                Scan::Done(hello) => Some(hello),
-                Scan::More => {
-                    let mut pending = Pending::new(seq);
-                    pending.add(seq, payload);
-                    self.insert(endpoints, pending);
-                    None
-                }
-                Scan::Not => None,
-            };
-        };
-        let result = if pending.add(seq, payload) {
-            scan(&pending.data)
-        } else {
-            Scan::Not
-        };
-        match result {
-            Scan::More => None,
-            Scan::Done(hello) => {
-                self.flows.remove(&endpoints);
-                Some(hello)
-            }
-            Scan::Not => {
-                self.flows.remove(&endpoints);
-                None
-            }
-        }
-    }
-```
+A connection's ports can also be used again later by a new one. A SYN with a
+different number, or a jump of more than 64 MiB in the sequence numbers, says
+that has happened, and the flow starts over.
 
-When does a connection start being tracked? Two ways.
-
-- **On the client's SYN.** The SYN, the first packet of a connection, carries
-  the client's starting sequence number. The first data byte is that number
-  plus 1, because the SYN itself uses one number. Knowing the base before any
-  data arrives means even a second segment that overtakes the first can be
-  placed.
-- **On a segment that scans as `More`.** If the capture started after the
-  SYN, the first segment that looks like the start of a ClientHello becomes
-  the base.
-
-`wrapping_add(1)` is `wrapping_sub`'s partner: a SYN sent at 4,294,967,295
-makes the next byte 0.
-
-When does tracking stop? As soon as there's an answer: `Done` reports the
-name and drops the bytes, and `Not` just drops them. A FIN or RST (the
-connection closing or being reset) drops them too, since no more bytes are
-coming.
-
-A connection that is tracked but never finishes, such as a SYN that's never
-followed by data, would stay forever. So the map has a size limit, and adding
-past it removes the oldest entry:
-
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/hellos.rs#L102-L115"><code>src/dissect/hellos.rs</code></a></p>
-
-```rust
-    fn insert(&mut self, endpoints: Endpoints, mut pending: Pending) {
-        if self.flows.len() >= MAX_FLOWS && !self.flows.contains_key(&endpoints) {
-            let oldest = self
-                .flows
-                .iter()
-                .min_by_key(|(_, pending)| pending.born)
-                .map(|(key, _)| *key);
-            if let Some(oldest) = oldest {
-                self.flows.remove(&oldest);
-            }
-        }
-        pending.born = self.clock;
-        self.flows.insert(endpoints, pending);
-    }
-```
-
-`clock` counts packets, and each `Pending` remembers the count when it was
-added (`born`), so "oldest" needs no real time. `min_by_key` finds the
-smallest, as it did for Chapter 25's quietest conversation.
-
-Adding up the limits gives the most memory this can ever take: 256
-connections × about 18 KiB each, a little under 5 MiB, whatever traffic
-arrives.
+A SYN that's never followed by data would stay in the map forever, and a port
+scan sends thousands. So the map holds at most 1024 flows, and adding one more
+removes the one that has been quiet longest. All flows together may hold back
+at most 16 MiB. `with` in `streams.rs` keeps that count: it subtracts a flow's
+bytes before changing it and adds them again after, so no code path can forget.
 
 ## The `Dissector`, and its callers
 
-`Hellos` is private. What the rest of yeyo sees is `Dissector`:
+All of that is private. What the rest of yeyo sees is `Dissector`, and what it
+returns for each packet:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/dissect/mod.rs#L45-L66"><code>src/dissect/mod.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/dissect/mod.rs#L49-L106"><code>src/dissect/mod.rs</code></a></p>
 
 ```rust
-/// Dissects packets in capture order, joining ClientHellos split across segments.
+/// Dissects packets in capture order, reassembling TCP streams.
 ///
-/// It holds the start of up to 256 TCP streams that may still become a
-/// ClientHello, each at most 18 KiB, so memory stays bounded whatever the traffic.
+/// Memory stays bounded whatever the traffic: at most 1024 stream directions are
+/// tracked, holding back at most 16 MiB between them. Past that, a gap in a stream
+/// is given up on early and marked.
 #[derive(Debug, Default)]
 pub struct Dissector {
-    hellos: Hellos,
+    streams: Streams,
 }
 
-impl Dissector {
-    /// A dissector that has seen no packets.
-    pub fn new() -> Self {
-        Dissector::default()
-    }
-
-    /// Like [`dissect`], but a ClientHello is reported on the packet that completes it.
+/// What one packet added: a message it completed, and stream bytes it released.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Dissected<'a> {
+    /// The message, if this packet completed one; see [`Message::app`].
+    pub message: Message,
+    /// UDP payload, or TCP stream bytes in sequence order.
     ///
-    /// Every packet must be passed, in order, for split hellos to be found.
-    pub fn dissect<'a>(&mut self, packet: &Packet<'a>) -> Option<App<'a>> {
-        single(packet).or_else(|| self.hellos.segment(packet).map(App::Tls))
-    }
+    /// Repeated bytes are left out and early ones held back until the bytes before
+    /// them arrive. Mostly from the packet's sender, but an acknowledgment can show
+    /// that the other side's missing bytes won't come, which releases what waited
+    /// behind them.
+    pub chunks: Vec<Chunk<'a>>,
+}
+
+/// Consecutive bytes of one sender's stream, or a gap in them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chunk<'a> {
+    /// Protocol and addresses, with the sender as the source.
+    pub sender: Endpoints,
+    /// The bytes or gap.
+    pub piece: Piece<'a>,
+}
+
+/// Stream bytes, or how many are missing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece<'a> {
+    /// The next bytes of the stream.
+    Data(Cow<'a, [u8]>),
+    /// This many bytes were sent but not captured.
+    Gap(u32),
+}
+
+/// Where the bytes of a packet's application message are.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Message {
+    /// The packet didn't complete a message.
+    #[default]
+    None,
+    /// The packet's own payload.
+    Payload,
+    /// Joined from several segments.
+    Joined {
+        /// The message from its start.
+        bytes: Box<[u8]>,
+        /// How many of the bytes came with earlier packets.
+        earlier: usize,
+    },
 }
 ```
 
-It does what `dissect` does, plus the joining. There are now two ways in, and
-the difference is state:
+`Dissected` answers two questions at once. **`message`** is for the filter and
+the summary: did this packet complete a message? **`chunks`** is for the
+followed stream: which bytes can be shown now? They're separate because they
+come at different times. A segment in the middle of a download completes no
+message, but its bytes belong in the stream.
+
+Each chunk names its own `sender`. Usually that's the packet's, but an
+acknowledgment can release the other side's bytes.
+
+`message.app(&packet)` turns the note into an `App`, parsing the packet's
+payload or the joined bytes. It borrows from one or the other, which is why it's
+a method called later and not a field: a struct can't hold bytes and also
+borrow from them.
+
+There are now two ways in, and the difference is state:
 
 | | `dissect(&packet)` | `Dissector::dissect(&mut self, &packet)` |
 |-|--------------------|------------------------------------------|
 | Remembers earlier packets | no | yes |
-| Split ClientHello | `None` | reported on the packet that completes it |
+| Split message | cut off, or `None` | reported on the packet that completes it |
 | Needs every packet, in order | no | yes |
 
 `&mut self` is the visible sign of the difference. A function that takes `&mut
 self` can change what it remembers, so calling it twice with the same packet
 can give different answers.
 
-"Needs every packet" shapes the render loops. Without a dissector, a loop
-could parse a frame, check the filter, and only then look at the payload, if
-at all. With one, the dissector must see every packet, including ones the filter will hide,
-because the first half of a ClientHello may not match `tls.sni`, while the
-second half does:
+"Needs every packet" shapes the render loops. Without a dissector, a loop could
+parse a frame, check the filter, and only then look at the payload, if at all.
+With one, the dissector must see every packet, including ones the filter will
+hide, because the first half of a ClientHello may not match `tls.sni`, while the
+second half does. This is the middle of the loop that prints plain lines:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/lines.rs#L74-L104"><code>src/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/lines.rs#L106-L128"><code>src/render/lines.rs</code></a></p>
 
 ```rust
-pub fn print_lines(
-    feed: &Feed,
-    link_type: LinkType,
-    filter: Option<&Filter>,
-) -> Result<(), YeyoError> {
-    let mut lines = Lines::new(io::stdout().lock());
-    let mut dissector = Dissector::new();
-    while let Some(frame) = feed.recv() {
-        let parsed = super::parse(link_type, &frame);
-        // Every packet goes through the dissector, shown or not, so hellos split
-        // across segments are joined.
-        let app = parsed
-            .as_ref()
-            .ok()
-            .and_then(|packet| dissector.dissect(packet));
-        let written = match (parsed, filter) {
-            (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => continue,
-            (Ok(packet), _) => lines.packet(frame.time, frame.len, &packet, app.as_ref()),
+        let written = match super::parse(link_type, &frame) {
+            Ok(packet) => {
+                // Every packet goes through the dissector, shown or not, so messages
+                // split across segments are joined.
+                let message = dissector.dissect(&packet).message;
+                let app = message.app(&packet);
+                if filter.is_some_and(|filter| !filter.matches_app(&packet, app.as_ref())) {
+                    continue;
+                }
+                match &mut writer {
+                    Writer::Text(lines) => {
+                        lines.packet(frame.time, frame.len, &packet, app.as_ref())
+                    }
+                    Writer::Json(json) => json.packet(&meta, &packet, app.as_ref()),
+                }
+            }
             // A packet that couldn't be parsed can't match a filter.
-            (Err(_), Some(_)) => continue,
-            (Err(e), None) => lines.bad(frame.time, frame.len, &e),
+            Err(_) if filter.is_some() => continue,
+            Err(e) => match &mut writer {
+                Writer::Text(lines) => lines.bad(frame.time, frame.len, &e),
+                Writer::Json(json) => json.bad(&meta, &e),
+            },
         };
-        match written {
-            Ok(()) => {}
-            // The reader went away (`yeyo | head`); stop quietly.
-            Err(e) if e.kind() == ErrorKind::BrokenPipe => break,
-            Err(e) => return Err(YeyoError::Output(e.to_string())),
-        }
-    }
-    Ok(())
-}
 ```
 
 The dissector runs first, on every packet that parses, and its result goes
 both to the filter and to the line. The filter can't call `dissect` itself
-any more, because it would see only the single packet. So it gained a
-second entry point that takes the result:
+any more, because it would see only the single packet. So it has a second
+entry point that takes the result:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/eval.rs#L17-L36"><code>src/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/eval.rs#L18-L37"><code>src/filter/eval.rs</code></a></p>
 
 ```rust
 impl Filter {
@@ -1454,7 +1585,7 @@ the same way.
 
 Finally, the summary line shows what was found. For DNS:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/summary.rs#L78-L110"><code>src/render/summary.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/summary.rs#L82-L114"><code>src/render/summary.rs</code></a></p>
 
 ```rust
 // On a query line the name asked about comes right before `len N`, so
@@ -1513,9 +1644,10 @@ messages field by field, so each test can break exactly one field.
 
 For joining, a helper feeds one client segment and reports what came out:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/dissect/hellos.rs#L18-L39"><code>tests/dissect/hellos.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/dissect/streams.rs#L18-L40"><code>tests/dissect/streams.rs</code></a></p>
 
 ```rust
+/// Feeds one client-to-server segment; returns the server name if a hello completed.
 fn feed(
     dissector: &mut Dissector,
     port: u16,
@@ -1526,7 +1658,7 @@ fn feed(
     let tcp = common::tcp_seq(port, 443, flags, seq, payload);
     let ip = common::ipv4(6, CLIENT, SERVER, &tcp);
     let packet = Packet::parse(LinkType::Raw, &ip)?;
-    Ok(match dissector.dissect(&packet) {
+    Ok(match dissector.dissect(&packet).message.app(&packet) {
         Some(App::Tls(ClientHello { sni })) => Some(sni),
         _ => None,
     })
@@ -1544,10 +1676,10 @@ fn halves() -> (Vec<u8>, Vec<u8>) {
 name and splits it at 1400, like a browser's two segments. A typical test then
 plays segments in an awkward order:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/dissect/hellos.rs#L87-L98"><code>tests/dissect/hellos.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/dissect/streams.rs#L88-L99"><code>tests/dissect/streams.rs</code></a></p>
 
 ```rust
-fn test_hellos_out_of_order_after_syn_ok() -> Result<(), Box<dyn Error>> {
+fn test_hello_out_of_order_after_syn_ok() -> Result<(), Box<dyn Error>> {
     let mut d = Dissector::new();
     let (first, second) = halves();
 
@@ -1561,16 +1693,60 @@ fn test_hellos_out_of_order_after_syn_ok() -> Result<(), Box<dyn Error>> {
 }
 ```
 
-The SYN fixes the base, the second half arrives first and is set aside, and
-the first half completes the message. The other tests cover a duplicate, an
-overlap, sequence numbers that wrap, a FIN or RST in the middle, more than 16
-segments, a segment a megabyte ahead, the 257th connection evicting the
-first, and two connections interleaved.
+The SYN fixes where the stream starts, the second half arrives first and is held
+back, and the first half completes the message.
 
-Finally, `proptest` (Chapter 14) feeds all three parsers random bytes and
-mutated real messages, and feeds the `Dissector` random pieces of a real
-ClientHello at random sequence numbers, ports and flags. None of those tests
-check an answer. They check that nothing panics, whatever arrives.
+The stream itself is tested with a few letters, so a wrong order is easy to see.
+`text` writes a gap as `<n>`:
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/dissect/streams.rs#L346-L363"><code>tests/dissect/streams.rs</code></a></p>
+
+```rust
+fn test_stream_reorders_and_drops_repeats_ok() -> Result<(), Box<dyn Error>> {
+    let mut d = Dissector::new();
+
+    let got = feed_all(
+        &mut d,
+        &[
+            client(100, b"ab"),
+            client(104, b"ef"),
+            client(104, b"ef"),
+            client(102, b"cd"),
+            client(100, b"abcdefgh"),
+            client(102, b"cd"),
+        ],
+    )?;
+
+    assert_eq!(got, "abcdefgh");
+    Ok(())
+}
+```
+
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/dissect/streams.rs#L366-L377"><code>tests/dissect/streams.rs</code></a></p>
+
+```rust
+fn test_stream_gap_marked_once_receiver_acknowledges_ok() -> Result<(), Box<dyn Error>> {
+    let mut d = Dissector::new();
+
+    let held = feed_all(&mut d, &[client(100, b"ab"), client(110, b"kl")])?;
+    let early = feed_all(&mut d, &[server_ack(102)])?;
+    let released = feed_all(&mut d, &[server_ack(112)])?;
+
+    assert_eq!(held, "ab");
+    assert_eq!(early, "");
+    assert_eq!(released, "<8>kl");
+    Ok(())
+}
+```
+
+The second test is the example from "When to stop waiting", number for number.
+
+Finally, `proptest` (Chapter 14) does two jobs here. It feeds the three parsers
+and the `Dissector` random bytes, mutated messages and random packets, and
+checks only that nothing panics. And it checks a real answer: it cuts random
+bytes into overlapping pieces, shuffles them, starts at a random sequence
+number, and expects the original bytes back, exactly once and in order. That
+one property covers more orderings than anyone would write by hand.
 
 ## What to take away
 
@@ -1585,11 +1761,16 @@ check an answer. They check that nothing panics, whatever arrives.
 - A parser that may see only part of a message needs three answers: done,
   more, or not. Each read checks two limits: the declared end of its
   structure (malformed if passed) and the bytes seen so far (wait if passed).
-- A segment's place is its sequence number minus the base, computed with
-  `wrapping_sub`; anything more than halfway round the number range is behind.
-- Joining needs state across packets, so `Dissector` takes `&mut self`, sees
-  every packet in order, and is bounded: 256 connections, 18 KiB and 16
-  segments each.
+- Every TCP byte has a number, so a stream can be put back in order by
+  remembering one: the next byte wanted. Earlier bytes are repeats, later ones
+  are held.
+- Sequence numbers wrap, so they're compared by signed distance, never with
+  `<`.
+- When the receiver acknowledges bytes the capture never saw, they won't come.
+  yeyo marks the gap and moves on.
+- Reassembly needs state across packets, so `Dissector` takes `&mut self`, sees
+  every packet in order, and is bounded: 1024 directions, 256 KiB held for
+  each, 16 MiB for all of them.
 
 ## Try it
 
@@ -1600,10 +1781,10 @@ check an answer. They check that nothing panics, whatever arrives.
    12 is earlier than 14?
 4. `ClientHello::parse` is given the first 60 bytes of the 72-byte example.
    What does `scan` return, and why not `Not`?
-5. The base is 1000. Segments arrive: seq 1000 (500 bytes), seq 2000 (300
-   bytes), seq 1500 (500 bytes). How many bytes are held after each?
-6. What is `10u32.wrapping_sub(4_294_967_290)`, and is that segment ahead of
-   or behind the base 4,294,967,290?
+5. `next` is 1000. Segments arrive: seq 1000 (500 bytes), seq 2000 (300
+   bytes), seq 1500 (500 bytes). What is `next` after each?
+6. What is `distance(4_294_967_290, 10)`? Is a segment at 10 ahead of or
+   behind `next` = 4,294,967,290?
 7. Why must the render loops call the dissector before the filter, even for
    packets the filter will hide?
 
@@ -1622,11 +1803,10 @@ check an answer. They check that nothing panics, whatever arrives.
 4. `More`. The cut falls inside the 2-byte length of the server name (offsets
    59 and 60), and every length read so far fits inside its container. Only
    bytes are missing; nothing contradicts itself.
-5. 500; still 500, because seq 2000 is offset 1000, past the end, so it's set
-   aside; then 1300: the 500 bytes at offset 500 are appended, and the
-   set-aside 300 at offset 1000 now fits.
-6. 16, so the segment is 16 bytes ahead: the base is 6 below the top, and 16
-   bytes on is 10.
+5. 1500; still 1500, because seq 2000 is 500 bytes ahead, so it's held; then
+   2300: the segment at 1500 takes `next` to 2000, and the held one now fits.
+6. 16, so it's 16 bytes ahead: `next` is 6 below the top, and 16 bytes on is
+   10.
 7. A ClientHello's first segment may not contain the server name, so it may
    not match `tls.sni`. If the filter ran first and hid it, the dissector
    would never see those bytes, and the second segment couldn't complete the

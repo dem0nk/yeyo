@@ -54,8 +54,8 @@ where it first appears and is explained.
 | ICMP         | Internet Control Message Protocol              | [Reading bytes safely](packets/reading-bytes.md#stage-3-the-transport-layer) |
 | ICMPv6       | Internet Control Message Protocol for IPv6     | [ICMP, ICMPv6 and ARP](packets/icmp-arp.md#icmp-and-icmpv6) |
 | IEEE         | Institute of Electrical and Electronics Engineers | [The link layer](packets/link-layer.md#vlan-tags) |
-| IGMP         | Internet Group Management Protocol             | [IPv4](packets/ipv4.md#the-first-byte) |
-| IHL          | Internet Header Length                         | [IPv4](packets/ipv4.md#the-first-byte) |
+| IGMP         | Internet Group Management Protocol             | [IPv4](packets/ipv4.md#reading-the-first-byte) |
+| IHL          | Internet Header Length                         | [IPv4](packets/ipv4.md#reading-the-first-byte) |
 | IP           | Internet Protocol                              | [What a packet sniffer is](foundations/packet-sniffer.md#packets-and-layers) |
 | IPsec        | IP Security                                    | [IPv6](packets/ipv6.md#extension-headers) |
 | IPv4         | Internet Protocol version 4                    | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
@@ -99,6 +99,7 @@ where it first appears and is explained.
 | SemVer       | Semantic Versioning                            | [A Rust project](foundations/rust-project.md#package) |
 | SHA          | Secure Hash Algorithm (as in SHA-256)          | [CI and cross-building](shipping/ci.md#fetching-the-sdk) |
 | SIGPIPE      | the broken-pipe signal (Unix)                  | [Plain lines and pipes](screen/lines.md#a-closed-pipe-is-a-normal-ending) |
+| SLL          | socket link layer (Linux cooked captures)      | [The link layer](packets/link-layer.md#linux-cooked-captures) |
 | SNI          | Server Name Indication                         | [Names in encrypted traffic](payload/names.md#the-clienthello) |
 | SPAN         | Switched Port Analyzer                         | [What a packet sniffer is](foundations/packet-sniffer.md#how-a-frame-reaches-your-machine) |
 | SSH          | Secure Shell                                   | [TCP and UDP](packets/tcp-udp.md) |

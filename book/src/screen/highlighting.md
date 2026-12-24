@@ -20,7 +20,7 @@ keyword.
 
 ## The marks
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L14-L29"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/highlight.rs#L14-L29"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 /// How a piece of payload text is highlighted.
@@ -47,7 +47,7 @@ code at all, and its tests compare marks rather than colours.
 
 ## The contract of `marks`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L47-L70"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/highlight.rs#L47-L70"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 /// Splits text into highlighted pieces that join back into exactly `text`.
@@ -98,7 +98,7 @@ documentation (a leading `# ` hides a line), but runs: it gives the example a
 `marks` works with byte positions into `text` and only turns them into
 slices at the end. While it works, the pieces are kept as ranges:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L31-L45"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/highlight.rs#L31-L45"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 struct Pieces {
@@ -133,7 +133,7 @@ The pattern `Some((last, _, last_end))` destructures the mutable reference
 
 ## Line by line
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L70-L103"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/highlight.rs#L70-L103"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 pub fn marks<'a>(text: &'a str, keywords: &Keywords) -> Vec<(Mark, &'a str)> {
@@ -274,7 +274,7 @@ Joined, that's the input again.
 
 ## Start lines
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L138-L164"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/highlight.rs#L138-L164"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 fn request_method(line: &str) -> Option<&str> {
@@ -306,7 +306,7 @@ fn is_status_line(line: &str) -> bool {
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L10-L13"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/highlight.rs#L10-L13"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 const VERSION_PREFIX: &str = "HTTP/1.";
@@ -356,7 +356,7 @@ status line.
 
 ## Headers
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L166-L188"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/highlight.rs#L166-L188"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 fn header_colon(line: &str) -> Option<usize> {
@@ -384,7 +384,7 @@ fn header(pieces: &mut Pieces, text: &str, start: usize, colon: usize, end: usiz
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L4-L9"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/highlight.rs#L4-L9"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 const SECRET_HEADERS: [&str; 4] = [
@@ -423,7 +423,7 @@ names are case-insensitive in HTTP, so the comparison uses
 
 ## Forms and query strings
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L190-L223"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/highlight.rs#L190-L223"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 // A urlencoded body has no raw whitespace, which keeps prose with '=' unmarked.
@@ -519,7 +519,7 @@ segment, that segment is cut into up to three parts. The keywords are found
 in the whole text, independently of the structure, and then laid over the
 pieces:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/highlight.rs#L105-L136"><code>src/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/highlight.rs#L105-L136"><code>src/render/highlight.rs</code></a></p>
 
 ```rust
 // Re-marks the parts of `pieces` covered by `hits` as found, keeping the rest.
@@ -596,7 +596,7 @@ common case of text with no keyword in it, without building a new list.
 
 ## `Keywords`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/keywords.rs#L9-L33"><code>src/render/keywords.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/keywords.rs#L9-L33"><code>src/render/keywords.rs</code></a></p>
 
 ```rust
 /// Keywords every capture starts with: common names of credential fields.
@@ -668,7 +668,7 @@ on every packet shown, so this is what makes a large list usable.
 `ascii_case_insensitive(true)` makes the automaton match `PASS`, `Pass` and
 `pass` alike, without lowercasing every payload first.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/keywords.rs#L107-L129"><code>src/render/keywords.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/keywords.rs#L107-L129"><code>src/render/keywords.rs</code></a></p>
 
 ```rust
     /// Whether `text` contains a keyword, ignoring ASCII case.
@@ -719,7 +719,7 @@ with no two ranges overlapping.
 
 ### Adding keywords
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/keywords.rs#L52-L105"><code>src/render/keywords.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/keywords.rs#L52-L105"><code>src/render/keywords.rs</code></a></p>
 
 ```rust
     /// Adds the keywords in a comma-separated list such as `"pam, boom"`.
@@ -778,7 +778,7 @@ with no two ranges overlapping.
     }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/keywords.rs#L194-L215"><code>src/render/keywords.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/keywords.rs#L194-L215"><code>src/render/keywords.rs</code></a></p>
 
 ```rust
 // The keyword lowercased, if it is short enough and made of allowed bytes.
@@ -837,7 +837,7 @@ case anyway; lowercasing means `-k PIN,pin` stores one word, not two.
 
 ### All or nothing
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/keywords.rs#L131-L152"><code>src/render/keywords.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/keywords.rs#L131-L152"><code>src/render/keywords.rs</code></a></p>
 
 ```rust
     fn extend(&mut self, new: Vec<String>) -> Result<(), YeyoError> {
@@ -883,7 +883,7 @@ that matters.
 
 ### `Default`, `PartialEq` and `FromStr`
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/keywords.rs#L155-L192"><code>src/render/keywords.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/keywords.rs#L155-L192"><code>src/render/keywords.rs</code></a></p>
 
 ```rust
 impl Default for Keywords {
@@ -945,7 +945,7 @@ holds for lists of strings.
 write `"pin,otp".parse::<Keywords>()`, and that's how the `-k` option is
 read. `main.rs` passes clap a small function:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L199-L201"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/main.rs#L216-L218"><code>src/main.rs</code></a></p>
 
 ```rust
 fn parse_keywords(list: &str) -> Result<Keywords, String> {
@@ -979,7 +979,7 @@ The view turns marks into ratatui styles in `tui.rs`. The stream box holds
 text from both sides of a conversation, each piece tagged with its `Side`
 (chapter 25), so a mark is combined with the side:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/tui.rs#L493-L539"><code>src/render/tui.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/tui.rs#L753-L799"><code>src/render/tui.rs</code></a></p>
 
 ```rust
 fn side_style(side: Option<Side>) -> Style {
@@ -1031,7 +1031,7 @@ fn mark_style(side: Option<Side>, mark: Mark) -> Style {
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/theme.rs#L28-L38"><code>src/render/theme.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/theme.rs#L28-L38"><code>src/render/theme.rs</code></a></p>
 
 ```rust
 // Muted 256-colour tones, easy on the eyes over long reads.
@@ -1092,7 +1092,7 @@ stream, and `View::stream()`, still hold the text exactly as received.
 With many keywords, the box beside the filter bar shows only the first few.
 `w` opens a list of all of them:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/wordlist.rs#L15-L86"><code>src/render/wordlist.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/wordlist.rs#L15-L86"><code>src/render/wordlist.rs</code></a></p>
 
 ```rust
 /// The scrollable list of every keyword, opened with `w`.
@@ -1198,7 +1198,7 @@ built-in keywords show `keywords 1–7 of 7`.
 **`Clear`** is a ratatui widget that blanks its area. Drawing it first stops
 the stream text underneath from showing through the gaps in the list.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/wordlist.rs#L88-L108"><code>src/render/wordlist.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/wordlist.rs#L88-L108"><code>src/render/wordlist.rs</code></a></p>
 
 ```rust
 fn popup_area(screen: Rect, rows: usize) -> Rect {
@@ -1234,7 +1234,7 @@ the space instead of at the start. `percent` multiplies in `u32`, because
 
 The highlighter tests check marks, not colours, through three small helpers:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/highlight.rs#L5-L57"><code>tests/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/highlight.rs#L5-L57"><code>tests/render/highlight.rs</code></a></p>
 
 ```rust
 fn marks(text: &str) -> Vec<(Mark, &str)> {
@@ -1297,7 +1297,7 @@ which keeps each assertion to one line. The second status-line assertion is
 the `bytes.get(12)` is `None` case: a status line with nothing after the
 code.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/highlight.rs#L118-L169"><code>tests/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/highlight.rs#L118-L169"><code>tests/render/highlight.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1369,7 +1369,7 @@ fn test_marks_prose_with_equals_is_plain_ok() {
 
 The contract itself is checked on a list of awkward inputs:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/highlight.rs#L186-L238"><code>tests/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/highlight.rs#L186-L238"><code>tests/render/highlight.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1441,7 +1441,7 @@ The overlap test has three cases: two different keywords overlapping
 
 The encoded-key tests from v0.2.1:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/highlight.rs#L320-L348"><code>tests/render/highlight.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/highlight.rs#L320-L348"><code>tests/render/highlight.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1483,7 +1483,7 @@ value uses the decoded form. The last test checks the other direction:
 
 The keyword list tests check each limit at its boundary, on both sides:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/keywords.rs#L100-L138"><code>tests/render/keywords.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/keywords.rs#L100-L138"><code>tests/render/keywords.rs</code></a></p>
 
 ```rust
 #[test]
@@ -1527,7 +1527,7 @@ fn test_keywords_failed_list_adds_nothing_ok() -> Result<(), Box<dyn Error>> {
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/render/keywords.rs#L210-L224"><code>tests/render/keywords.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/render/keywords.rs#L210-L224"><code>tests/render/keywords.rs</code></a></p>
 
 ```rust
 #[test]

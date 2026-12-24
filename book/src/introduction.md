@@ -46,7 +46,7 @@ previous stage's output, does one job, and passes its result on.
            │  Packet
            ▼
  ┌───────────────────┐
- │ dissect           │  read HTTP, forms, DNS and TLS names (Part IV)
+ │ dissect           │  join TCP streams; read HTTP, DNS, TLS names (Part IV)
  └─────────┬─────────┘
            ▼
  ┌───────────────────┐
@@ -54,7 +54,7 @@ previous stage's output, does one job, and passes its result on.
  └─────────┬─────────┘
            ▼
  ┌───────────────────┐
- │ render            │  live terminal view, or one line per packet (Part VI)
+ │ render            │  live view, or a line of text or JSON per packet (Part VI)
  └───────────────────┘
 ```
 
@@ -82,9 +82,9 @@ them are listed on the [Abbreviations](abbreviations.md) page at the end.
 
 ## The code in this book
 
-All code is taken from **yeyo v0.3.0**. Every excerpt links to its lines in
+All code is taken from **yeyo v0.4.0**. Every excerpt links to its lines in
 that release, for example
-[`src/main.rs`](https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L203-L212).
+[`src/main.rs`](https://github.com/dem0nk/yeyo/blob/v0.4.0/src/main.rs#L220-L229).
 A release's code never changes, so the links keep pointing at exactly what the
 book describes, even after the code moves on.
 
@@ -101,12 +101,12 @@ describes:
 ```bash
 git clone https://github.com/dem0nk/yeyo.git
 cd yeyo
-git switch --detach v0.3.0
+git switch --detach v0.4.0
 cargo test
 ```
 
-`git switch --detach v0.3.0` checks out the code exactly as it was released as
-v0.3.0. `cargo test` builds yeyo and runs its tests. If they pass, everything
+`git switch --detach v0.4.0` checks out the code exactly as it was released as
+v0.4.0. `cargo test` builds yeyo and runs its tests. If they pass, everything
 is in place.
 
 To see yeyo run, capture on the loopback interface, the virtual interface

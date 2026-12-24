@@ -16,17 +16,18 @@ it.
 
 ## The entry point
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/eval.rs#L1-L46"><code>src/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/eval.rs#L1-L47"><code>src/filter/eval.rs</code></a></p>
 
 ```rust
 use super::{Expr, Field, Filter, Op, Value};
 use crate::dissect::{App, Data, dissect};
+use crate::packet::tcp::TcpFlags;
 use crate::packet::{Packet, Transport};
 use std::net::IpAddr;
 
 enum Got<'a> {
     Ip(IpAddr),
-    Num(u16),
+    Num(u32),
     Text(&'a str),
 }
 
@@ -83,7 +84,7 @@ stored in the context and every application field reads from there.
 
 `matches_app` is the same evaluation with the dissecting already done. The
 renderers use it, as the end of this chapter shows. They run a `Dissector`
-(chapter 17) on every packet anyway, to join ClientHellos split across
+(chapter 17) on every packet anyway, to join messages split across TCP
 segments, so they hand the filter what it found instead of dissecting a
 second time. `matches` is for a caller that looks at one packet on its own,
 as the tests do.
@@ -130,7 +131,7 @@ elision fills it in.
 The evaluator separates two questions: does the packet have this thing
 (`has`), and what values does this field have in this packet (`values`).
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/eval.rs#L48-L158"><code>src/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/eval.rs#L49-L180"><code>src/filter/eval.rs</code></a></p>
 
 ```rust
 fn has(field: Field, context: &Context) -> bool {
@@ -153,9 +154,13 @@ fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>> {
     let packet = context.packet;
     let ip = packet.ip();
     let ports = |want_tcp: bool| match (&packet.transport, want_tcp) {
-        (Some(Transport::Tcp(tcp)), true) => Some((tcp.src_port, tcp.dst_port)),
-        (Some(Transport::Udp(udp)), false) => Some((udp.src_port, udp.dst_port)),
+        (Some(Transport::Tcp(tcp)), true) => Some((tcp.src_port.into(), tcp.dst_port.into())),
+        (Some(Transport::Udp(udp)), false) => Some((udp.src_port.into(), udp.dst_port.into())),
         _ => None,
+    };
+    let flag = |flag: TcpFlags| match &packet.transport {
+        Some(Transport::Tcp(tcp)) => vec![Got::Num(tcp.flags.contains(flag).into())],
+        _ => Vec::new(),
     };
     let app = context.app;
     let http = match app {
@@ -167,13 +172,20 @@ fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>> {
         _ => None,
     };
     match field {
+        // A length past u32 can't come from a capture; saturate rather than wrap.
+        Field::FrameLen => vec![Got::Num(u32::try_from(packet.wire_len).unwrap_or(u32::MAX))],
+        Field::TcpSyn => flag(TcpFlags::SYN),
+        Field::TcpAck => flag(TcpFlags::ACK),
+        Field::TcpFin => flag(TcpFlags::FIN),
+        Field::TcpReset => flag(TcpFlags::RST),
+        Field::TcpPush => flag(TcpFlags::PSH),
         Field::IpSrc => ip.map(|ip| Got::Ip(ip.src())).into_iter().collect(),
         Field::IpDst => ip.map(|ip| Got::Ip(ip.dst())).into_iter().collect(),
         Field::IpAddr => ip
             .map(|ip| vec![Got::Ip(ip.src()), Got::Ip(ip.dst())])
             .unwrap_or_default(),
         Field::IpProto => ip
-            .map(|ip| Got::Num(u16::from(ip.protocol())))
+            .map(|ip| Got::Num(ip.protocol().into()))
             .into_iter()
             .collect(),
         Field::TcpPort | Field::UdpPort => ports(field == Field::TcpPort)
@@ -188,16 +200,26 @@ fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>> {
             .into_iter()
             .collect(),
         Field::IcmpType => match &packet.transport {
-            Some(Transport::Icmp(icmp)) => vec![Got::Num(u16::from(icmp.kind))],
+            Some(Transport::Icmp(icmp)) => vec![Got::Num(icmp.kind.into())],
             _ => Vec::new(),
         },
         Field::Icmpv6Type => match &packet.transport {
-            Some(Transport::Icmpv6(icmp)) => vec![Got::Num(u16::from(icmp.kind))],
+            Some(Transport::Icmpv6(icmp)) => vec![Got::Num(icmp.kind.into())],
             _ => Vec::new(),
         },
         Field::HttpMethod => http
             .and_then(|http| http.method())
             .map(Got::Text)
+            .into_iter()
+            .collect(),
+        Field::HttpUri => http
+            .and_then(|http| http.path())
+            .map(Got::Text)
+            .into_iter()
+            .collect(),
+        Field::HttpCode => http
+            .and_then(|http| http.status())
+            .map(|status| Got::Num(status.into()))
             .into_iter()
             .collect(),
         Field::HttpHost => http
@@ -214,7 +236,7 @@ fn values<'c>(field: Field, context: &Context<'c>) -> Vec<Got<'c>> {
             })
             .unwrap_or_default(),
         Field::DnsResponse => dns
-            .map(|dns| Got::Num(u16::from(dns.response)))
+            .map(|dns| Got::Num(dns.response.into()))
             .into_iter()
             .collect(),
         Field::DnsA | Field::DnsAaaa => dns
@@ -297,16 +319,23 @@ Some idioms in it:
   AAAA and CNAME answers, and `dns.aaaa` skips A answers.
 - **`as_deref()`** turns the ClientHello's `Option<String>` into an
   `Option<&str>`, borrowing the name instead of copying it.
-- **Widening:** `u16::from(icmp.kind)` and `u16::from(ip.protocol())` turn the
-  `u8` header fields into the `u16` that `Value::Num` holds. `From` is only
-  implemented for lossless conversions (chapter 10).
+- **The `flag` closure** gives a TCP packet one value, 1 or 0, and any other
+  packet none. So `tcp.flags.syn == 0` matches TCP packets without SYN, not
+  every UDP packet too.
+- **Widening:** `.into()` turns the `u8` and `u16` header fields, and the
+  `bool` a flag gives, into the `u32` that `Value::Num` holds. `From` and
+  `Into` are only implemented for lossless conversions (chapter 10); `true`
+  becomes 1.
+- **`frame.len`** is the packet's length on the wire, `wire_len`, not the
+  number of bytes captured, so a short snapshot length doesn't change what
+  the filter matches.
 
 The match lists the presence fields explicitly at the end rather than using
 `_`, so a new `Field` variant must be handled here before the code compiles.
 
 ## Comparing
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/filter/eval.rs#L160-L187"><code>src/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/filter/eval.rs#L182-L216"><code>src/filter/eval.rs</code></a></p>
 
 ```rust
 fn compare(field: Field, op: Op, want: &Value, got: &[Got]) -> bool {
@@ -326,14 +355,21 @@ fn test(field: Field, op: Op, want: &Value, got: &Got) -> bool {
         (Value::Net(net), Got::Ip(ip)) => net.contains(*ip),
         (Value::Num(want), Got::Num(got)) => match op {
             Op::Eq | Op::Ne => got == want,
+            Op::Contains => false,
             Op::Gt => got > want,
             Op::Lt => got < want,
             Op::Ge => got >= want,
             Op::Le => got <= want,
         },
-        // Host names are case-insensitive; methods are not.
-        (Value::Text(want), Got::Text(got)) if field.is_name() => got.eq_ignore_ascii_case(want),
-        (Value::Text(want), Got::Text(got)) => got == want,
+        // Host names are case-insensitive; methods and URIs are not.
+        (Value::Text(want), Got::Text(got)) => match (op, field.is_name()) {
+            (Op::Contains, true) => got
+                .to_ascii_lowercase()
+                .contains(&want.to_ascii_lowercase()),
+            (Op::Contains, false) => got.contains(want.as_str()),
+            (_, true) => got.eq_ignore_ascii_case(want),
+            (_, false) => got == want,
+        },
         _ => false,
     }
 }
@@ -353,18 +389,18 @@ fn test(field: Field, op: Op, want: &Value, got: &Got) -> bool {
   equals". `!=` is computed as "not `==`" for each value, which gives exactly
   the opposite of `==` whenever the field is present.
 
-(The comment on the first rule says "as in Wireshark". That was true of older
-Wireshark versions; Wireshark 4 changed how its `!=` works, as chapter 18
-notes. The rule itself is what yeyo does.)
-
 `test` compares one found value with the wanted one. It matches on the
 **pair** of types:
 
 - an address against a network: `Net::contains` (chapter 18);
-- a number against a number: the operator, using the ordering of `u16`;
+- a number against a number: the operator, using the ordering of `u32`;
 - text against text: host names ignore case, since DNS names are
-  case-insensitive; methods compare exactly, since HTTP methods are
-  case-sensitive.
+  case-insensitive; methods and URIs compare exactly, since HTTP treats them
+  as case-sensitive. `contains` follows the same split: for a name, both sides
+  are lowercased before the search.
+
+`contains` on a number answers `false`. The parser rejects that filter, but
+`match` has to cover every operator.
 
 The last arm, `_ => false`, covers mismatched pairs such as a `Net` against a
 `Num`. The parser makes those impossible, since `value` converted the text to
@@ -398,10 +434,10 @@ result                                                               true
 ## Where filters are applied
 
 `main` parses the filter once, before opening the capture (chapter 4), and
-passes `Option<&Filter>` to whichever renderer runs. The plain-line renderer
-applies it like this:
+passes it to whichever renderer runs. The renderer for pipes and files applies
+it like this:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/render/lines.rs#L66-L104"><code>src/render/lines.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/render/lines.rs#L77-L137"><code>src/render/lines.rs</code></a></p>
 
 ```rust
 /// Prints a line for each frame from `feed` to stdout until the capture ends.
@@ -416,23 +452,45 @@ pub fn print_lines(
     feed: &Feed,
     link_type: LinkType,
     filter: Option<&Filter>,
+    format: Format,
 ) -> Result<(), YeyoError> {
-    let mut lines = Lines::new(io::stdout().lock());
+    let out = io::stdout().lock();
+    let mut writer = match format {
+        Format::Text => Writer::Text(Lines::new(out)),
+        Format::Json => Writer::Json(Json::new(out)),
+    };
     let mut dissector = Dissector::new();
+    let mut number = 0;
     while let Some(frame) = feed.recv() {
-        let parsed = super::parse(link_type, &frame);
-        // Every packet goes through the dissector, shown or not, so hellos split
-        // across segments are joined.
-        let app = parsed
-            .as_ref()
-            .ok()
-            .and_then(|packet| dissector.dissect(packet));
-        let written = match (parsed, filter) {
-            (Ok(packet), Some(filter)) if !filter.matches_app(&packet, app.as_ref()) => continue,
-            (Ok(packet), _) => lines.packet(frame.time, frame.len, &packet, app.as_ref()),
+        number += 1;
+        let meta = Meta {
+            number,
+            time: frame.time,
+            len: frame.len,
+            captured: frame.data.len(),
+        };
+        let written = match super::parse(link_type, &frame) {
+            Ok(packet) => {
+                // Every packet goes through the dissector, shown or not, so messages
+                // split across segments are joined.
+                let message = dissector.dissect(&packet).message;
+                let app = message.app(&packet);
+                if filter.is_some_and(|filter| !filter.matches_app(&packet, app.as_ref())) {
+                    continue;
+                }
+                match &mut writer {
+                    Writer::Text(lines) => {
+                        lines.packet(frame.time, frame.len, &packet, app.as_ref())
+                    }
+                    Writer::Json(json) => json.packet(&meta, &packet, app.as_ref()),
+                }
+            }
             // A packet that couldn't be parsed can't match a filter.
-            (Err(_), Some(_)) => continue,
-            (Err(e), None) => lines.bad(frame.time, frame.len, &e),
+            Err(_) if filter.is_some() => continue,
+            Err(e) => match &mut writer {
+                Writer::Text(lines) => lines.bad(frame.time, frame.len, &e),
+                Writer::Json(json) => json.bad(&meta, &e),
+            },
         };
         match written {
             Ok(()) => {}
@@ -445,30 +503,32 @@ pub fn print_lines(
 }
 ```
 
-The `match` on the pair `(parse result, filter)` covers the four cases in
-order:
+Four cases come out of it:
 
-| Parsed? | Filter?   | Action                                                  |
-|---------|-----------|---------------------------------------------------------|
+| Parsed? | Filter?       | Action                                              |
+|---------|---------------|-----------------------------------------------------|
 | yes     | yes, no match | skip (`continue`)                                   |
-| yes     | any       | print the packet                                        |
-| no      | yes       | skip: a frame that couldn't be parsed has no fields     |
-| no      | no        | print the error, so the user sees the bad frame         |
+| yes     | matches, or none given | print the packet                           |
+| no      | yes           | skip: a frame that couldn't be parsed has no fields |
+| no      | no            | print the error, so the user sees the bad frame     |
 
-Before the `match`, every packet that parsed goes through `dissector`, so
-that a ClientHello split across segments is joined (chapter 17), whether or
-not the packet is printed. The first arm then uses a match guard,
-`if !filter.matches_app(&packet, app.as_ref())`, which reuses what the
-dissector found; when the packet matches, the guard fails and the second arm
-prints it. The live view (Part VI) has the same four arms. Chapter 22 covers
-the rest of this function.
+A packet that parsed goes through `dissector` first, shown or not, so that a
+message split across TCP segments is joined (chapter 17). Only then does the
+filter look, and it reuses what the dissector found.
+**`filter.is_some_and(…)`** is true when there is a filter *and* the closure
+returns true for it, so with no filter nothing is skipped. The guard on
+`Err(_) if filter.is_some()` separates the last two rows of the table.
+
+`Writer` picks text or JSON, and `meta` is what a JSON line says about the
+frame itself. Chapter 22 covers both, and the rest of this function. The live
+view applies the same rules (chapter 23).
 
 ## Tests
 
 The evaluator tests parse a filter and a hand-built packet and check the
 answer, using two helpers:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/eval.rs#L53-L62"><code>tests/filter/eval.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/filter/eval.rs#L53-L62"><code>tests/filter/eval.rs</code></a></p>
 
 ```rust
 fn matches(expr: &str, bytes: &[u8]) -> Result<bool, Box<dyn Error>> {
@@ -483,7 +543,7 @@ fn check(expr: &str, bytes: &[u8], want: bool) -> Result<(), Box<dyn Error>> {
 }
 ```
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/filter/eval.rs#L157-L217"><code>tests/filter/eval.rs</code></a> (some tests left out)</p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/filter/eval.rs#L157-L177"><code>tests/filter/eval.rs</code></a> (some tests left out)</p>
 
 ```rust
 #[test]
@@ -555,7 +615,7 @@ port 80), HTTP inside a UDP payload, a later IPv4 fragment (no ports, but
 - A frame that couldn't be parsed never matches a filter, but is still
   shown when there's no filter.
 
-That completes the language: about 800 lines that read, check and run a
+That completes the language: about 900 lines that read, check and run a
 filter. Part VI puts the result on screen.
 
 ## Try it

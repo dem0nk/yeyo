@@ -184,13 +184,14 @@ there were in total. yeyo keeps both, because a header that runs past byte 96 is
 
 libpcap also reports one value for the whole capture: the **link type**,
 which says what the first header of every frame is. libpcap calls these
-**DLT (data link type)** numbers. The three kinds yeyo reads:
+**DLT (data link type)** numbers. The kinds yeyo reads:
 
 | DLT                   | Number         | First header                                              |
 |-----------------------|----------------|-----------------------------------------------------------|
 | `DLT_EN10MB`          | 1              | Ethernet (the name dates from 10 Mbit/s, megabits per second, Ethernet)         |
 | `DLT_NULL`, `DLT_LOOP`| 0, 108         | A 4-byte header naming the protocol, on BSD and macOS loopback |
 | `DLT_RAW` and others  | 12, 101, 228, 229 | None: the frame starts directly with the IP header     |
+| `DLT_LINUX_SLL`, `DLT_LINUX_SLL2` | 113, 276 | A 16- or 20-byte "cooked" header, from Linux's `any` device, which captures every interface at once |
 
 The **loopback interface** (`lo0` on macOS, `lo` on Linux) carries traffic
 between programs on the same machine, such as a browser talking to a local
@@ -219,7 +220,7 @@ Rust are enough to read it:
   "this value might be missing", without a null that every piece of code must
   remember to check.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/capture/frame.rs#L5-L14"><code>src/capture/frame.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/capture/frame.rs#L5-L14"><code>src/capture/frame.rs</code></a></p>
 
 ```rust
 /// One captured packet as libpcap delivered it.
@@ -270,7 +271,7 @@ frame they expected.
 
 ### `LinkType`: how to read the first header
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/link.rs"><code>src/packet/link.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/link.rs"><code>src/packet/link.rs</code></a></p>
 
 ```rust
 const DLT_NULL: i32 = 0;
@@ -278,18 +279,25 @@ const DLT_EN10MB: i32 = 1;
 const DLT_RAW: i32 = 12;
 const LINKTYPE_RAW: i32 = 101;
 const DLT_LOOP: i32 = 108;
+const DLT_LINUX_SLL: i32 = 113;
 const DLT_IPV4: i32 = 228;
 const DLT_IPV6: i32 = 229;
+const DLT_LINUX_SLL2: i32 = 276;
 
 /// Link layers yeyo can parse, built from a libpcap DLT number with `TryFrom<i32>`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LinkType {
     /// Ethernet II (DLT 1).
+    #[default]
     Ethernet,
     /// BSD loopback with a 4-byte family header (DLT 0 and 108).
     Loopback,
     /// Raw IP with no link header (DLT 12, 101, 228 and 229).
     Raw,
+    /// Linux cooked capture, from the `any` device (DLT 113).
+    Cooked,
+    /// Linux cooked capture version 2 (DLT 276).
+    Cooked2,
 }
 ```
 
@@ -299,17 +307,21 @@ type it means. `i32` is a signed 32-bit integer, the type libpcap uses for
 DLT numbers.
 
 An **`enum`** (enumeration) is a type whose value is exactly one of a fixed
-list of **variants**. A `LinkType` is `Ethernet`, `Loopback` or `Raw`, and
+list of **variants**. A `LinkType` is one of the five listed here, and
 nothing else. Compare that with passing the raw `i32` around: any code that
 receives an `i32` has to handle 4 billion possible values, most of them
-meaningless. Code that receives a `LinkType` handles three, and the compiler
-checks that it handles all three (chapter 9).
+meaningless. Code that receives a `LinkType` handles five, and the compiler
+checks that it handles all five (chapter 9).
 
 `LinkType` also derives **`Copy`**. A `Copy` type is duplicated
 automatically when assigned or passed to a function, like an integer. That is
 fine for a small value like this one; `Frame`, which holds a vector of bytes,
 can't be `Copy`, because copying it means copying all of its bytes and Rust
 makes that explicit with `.clone()`.
+
+It derives **`Default`** as well, the ability to produce a value when nobody
+has chosen one. The compiler can't guess which variant that should be, so
+**`#[default]`** marks it: `Ethernet`, the most common link layer.
 
 Several DLT numbers map to the same variant. `DLT_RAW` is 12 on most systems
 but 14 on OpenBSD, so capture files store a separate, portable number
@@ -329,7 +341,7 @@ reads. Before the code, two ideas it rests on:
 - A **`Result`** is either `Ok(value)` on success or `Err(error)` on failure.
   It is how a fallible function returns. Chapter 4 is all about it.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/link.rs#L24-L35"><code>src/packet/link.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/link.rs#L31-L44"><code>src/packet/link.rs</code></a></p>
 
 ```rust
 impl TryFrom<i32> for LinkType {
@@ -340,6 +352,8 @@ impl TryFrom<i32> for LinkType {
             DLT_EN10MB => Ok(LinkType::Ethernet),
             DLT_NULL | DLT_LOOP => Ok(LinkType::Loopback),
             DLT_RAW | LINKTYPE_RAW | DLT_IPV4 | DLT_IPV6 => Ok(LinkType::Raw),
+            DLT_LINUX_SLL => Ok(LinkType::Cooked),
+            DLT_LINUX_SLL2 => Ok(LinkType::Cooked2),
             other => Err(YeyoError::UnsupportedLinkType(other)),
         }
     }
@@ -385,7 +399,7 @@ stops with `yeyo: unsupported link type 187` before reading a single frame.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/packet/link.rs"><code>tests/packet/link.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/packet/link.rs"><code>tests/packet/link.rs</code></a></p>
 
 ```rust
 #[test]
@@ -430,7 +444,7 @@ crashing.
 the capture, and hands that `LinkType` to the rest of the pipeline. (The `?`
 after each call passes an error up to the caller; chapter 4 explains it.)
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/main.rs#L241-L246"><code>src/main.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/main.rs#L258-L263"><code>src/main.rs</code></a></p>
 
 ```rust
     let mut cap = match &args.read {

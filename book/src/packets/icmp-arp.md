@@ -48,7 +48,7 @@ processes, and a **sequence number**, which counts up with each request.
 
 ### The types
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/icmp.rs#L1-L71"><code>src/packet/icmp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/icmp.rs#L1-L71"><code>src/packet/icmp.rs</code></a></p>
 
 ```rust
 //! ICMP and ICMPv6 messages: type, code, and echo identifier and sequence.
@@ -140,7 +140,7 @@ sequence number, and other types use those 4 bytes for something else.
 
 ### Parsing
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/icmp.rs#L73-L122"><code>src/packet/icmp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/icmp.rs#L73-L122"><code>src/packet/icmp.rs</code></a></p>
 
 ```rust
 impl Icmp {
@@ -219,7 +219,7 @@ so the rest of the function is the same for both protocols.
 
 ### Names
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/icmp.rs#L139-L149"><code>src/packet/icmp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/icmp.rs#L139-L149"><code>src/packet/icmp.rs</code></a></p>
 
 ```rust
     /// Common name of the message type, e.g. `"echo request"`; `None` if unknown.
@@ -263,7 +263,7 @@ would be at this size, and simpler.
 
 ### Cut ICMP messages
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/icmp.rs#L124-L137"><code>src/packet/icmp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/icmp.rs#L124-L137"><code>src/packet/icmp.rs</code></a></p>
 
 ```rust
     // Type, code and checksum from a message the capture cut short; no echo fields.
@@ -308,7 +308,7 @@ visible instead of being hidden.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/packet/icmp.rs"><code>tests/packet/icmp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/packet/icmp.rs"><code>tests/packet/icmp.rs</code></a></p>
 
 ```rust
 #[test]
@@ -406,7 +406,7 @@ address, so the first four fields say which: hardware type 1 (Ethernet),
 protocol `0x0800` (IPv4), and their lengths, 6 and 4. Only with those values
 is the message 28 bytes laid out as above.
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/src/packet/arp.rs"><code>src/packet/arp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/src/packet/arp.rs"><code>src/packet/arp.rs</code></a></p>
 
 ```rust
 /// Size of an Ethernet/IPv4 ARP message.
@@ -525,7 +525,7 @@ reads exactly 28 bytes and ignores what follows.
 
 ### Tests
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/packet/arp.rs"><code>tests/packet/arp.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/packet/arp.rs"><code>tests/packet/arp.rs</code></a></p>
 
 ```rust
 fn malformed(bytes: &[u8]) {
@@ -585,7 +585,7 @@ The last arm of `layers`' transport `match` catches everything else:
 The packet keeps its IP header, a `Transport::Other` with the protocol
 number, and the whole IP payload as its payload:
 
-<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.3.0/tests/packet/packet.rs#L619-L628"><code>tests/packet/packet.rs</code></a></p>
+<p class="source">From <a href="https://github.com/dem0nk/yeyo/blob/v0.4.0/tests/packet/packet.rs#L619-L628"><code>tests/packet/packet.rs</code></a></p>
 
 ```rust
 #[test]
